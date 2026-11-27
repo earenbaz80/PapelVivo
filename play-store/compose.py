@@ -1,6 +1,7 @@
 """
 Compone el gráfico destacado 1024×500 para Google Play a partir de la captura
-del teléfono. Se ejecuta después de play-store/capture.mjs y de
+del lector en el teléfono (la primera del teléfono es la estantería vacía, que
+no sirve para el gráfico). Se ejecuta después de play-store/capture.mjs y de
 `make_fonts.py` (que convierte los woff2 de la app a los TTF de
 `play-store/fonts/`).
 
@@ -39,7 +40,7 @@ canvas = Image.new('RGB', (W, H), BG)
 draw = ImageDraw.Draw(canvas)
 
 # ── Captura del teléfono a la derecha ────────────────────────────────────────
-shot = Image.open(ROOT / 'play-store/phone/phone-01-inicio.png').convert('RGB')
+shot = Image.open(ROOT / 'play-store/phone/phone-03-lector.png').convert('RGB')
 target_h = 452
 scale = target_h / shot.height
 phone = shot.resize((round(shot.width * scale), target_h), Image.LANCZOS)

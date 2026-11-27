@@ -5,11 +5,16 @@
  * para que no aparezca ningún portal de descarga en las imágenes. No es parte de
  * la app: se ejecuta a mano cuando hay que regenerar los assets.
  *
- *   PV_DEMO=1 bun run --bun build:store   # la build de tienda va sin la
- *                                        # biblioteca de ejemplo; las capturas la
- *                                        # necesitan
+ * La build de tienda arranca sin biblioteca de ejemplo, así que las capturas no
+ * pueden mostrar libros que la app instalada no trae: los fixtures de
+ * `play-store/fixtures/` se importan por el mismo input que usa el usuario y la
+ * biblioteca de las capturas es la biblioteca real después de importar. La
+ * primera captura del teléfono muestra el estado inicial vacío, que es
+ * literalmente lo que ve quien instala.
+ *
+ *   bun play-store/fixtures/make-fixtures.mjs   # EPUB + CBZ de prueba
+ *   bun run --bun build:store
  *   bun run --bun vite preview --port 4173 --host 127.0.0.1
- *   bun add --no-save playwright && bun node_modules/playwright/cli.js install chromium
  *   bun play-store/capture.mjs
  *
  * Deja `play-store/phone` (6 capturas), `play-store/tablet-7` y
@@ -18,6 +23,7 @@
  * `play-store/ficha` con los tamaños que pide Play.
  */
 import fs from 'node:fs';
+import path from 'node:path';
 import {chromium} from 'playwright';
 import {PORTAL_MARKERS} from '../src/data/webPortals.ts';
 
@@ -25,6 +31,7 @@ const BASE = process.env.PV_URL ?? 'http://127.0.0.1:4173/';
 const OUT_PHONE = 'play-store/phone';
 const OUT_TABLET_7 = 'play-store/tablet-7';
 const OUT_TABLET_10 = 'play-store/tablet-10';
+const FIXTURES_DIR = 'play-store/fixtures';
 
 const PHONE = {viewport: {width: 594, height: 1056}, deviceScaleFactor: 2, isMobile: true, hasTouch: true};
 // Play pide juegos propios por tamaño de tablet: 7" en vertical y 10" en
@@ -35,9 +42,27 @@ const TABLET_10 = {viewport: {width: 1920, height: 1200}, deviceScaleFactor: 1, 
 // Misma lista que el guard de la build de tienda: sin duplicar el catálogo.
 const PORTAL_WORDS = PORTAL_MARKERS.map((word) => word.toLowerCase());
 
-fs.mkdirSync(OUT_PHONE, {recursive: true});
-fs.mkdirSync(OUT_TABLET_7, {recursive: true});
-fs.mkdirSync(OUT_TABLET_10, {recursive: true});
+/**
+ * Libros de prueba: texto e ilustraciones propios (sin obra de terceros), en
+ * `play-store/fixtures/`. `title` es lo que la app muestra en la estantería y
+ * sirve para comprobar que la importación terminó.
+ */
+const FIXTURES = [
+  {file: 'el-faro-y-la-marea.epub', title: 'El faro y la marea'},
+  {file: 'La casa de los relojes.cbz', title: 'La casa de los relojes'},
+  {file: 'El mapa de las mareas.cbz', title: 'El mapa de las mareas'},
+  {file: 'Cuaderno de invierno.cbz', title: 'Cuaderno de invierno'},
+];
+
+/** Prosa: llena la página del lector y muestra el pliego en la tablet de 10". */
+const READER_BOOK = 'El faro y la marea';
+
+// Las capturas se regeneran enteras: un archivo viejo con otro nombre quedaría
+// en la ficha sin que nada lo avise.
+for (const dir of [OUT_PHONE, OUT_TABLET_7, OUT_TABLET_10]) {
+  fs.rmSync(dir, {recursive: true, force: true});
+  fs.mkdirSync(dir, {recursive: true});
+}
 
 async function prepare(page) {
   // La app abre en inglés por defecto; la ficha se captura en español y sin
@@ -117,6 +142,56 @@ async function backToLibrary(page) {
   return null;
 }
 
+/** El input de importación vive en la estantería: si no está, no estamos ahí. */
+async function waitForLibrary(page) {
+  const input = page.locator('input[type="file"][multiple]');
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    if ((await input.count()) > 0) return;
+    await page.waitForTimeout(400);
+  }
+  throw new Error('No se pudo volver a la biblioteca: falta el input de importación.');
+}
+
+/**
+ * Importa los fixtures con el mismo input que usa el usuario. Cada importación
+ * abre el libro en el lector, así que se vuelve a la estantería antes de la
+ * siguiente. Si un libro no llega a la estantería, la captura falla: una ficha
+ * con la biblioteca vacía no puede pasar silenciosamente.
+ */
+async function seedLibrary(page) {
+  for (const book of FIXTURES) {
+    const file = path.resolve(FIXTURES_DIR, book.file);
+    if (!fs.existsSync(file)) {
+      throw new Error(`Falta el fixture ${file}. Generá los libros con: bun play-store/fixtures/make-fixtures.mjs`);
+    }
+    await waitForLibrary(page);
+    await page.locator('input[type="file"][multiple]').first().setInputFiles(file);
+    const back = page.getByRole('button', {name: 'Volver a biblioteca', exact: true});
+    await back.first().waitFor({state: 'visible', timeout: 20000});
+    await back.first().click();
+    await page.waitForTimeout(700);
+  }
+
+  await waitForLibrary(page);
+  for (const book of FIXTURES) {
+    const card = page.getByText(book.title, {exact: false});
+    if ((await card.count()) === 0) {
+      throw new Error(`La biblioteca no muestra «${book.title}»: la importación no terminó.`);
+    }
+  }
+  console.log(`   ${FIXTURES.length} libros importados`);
+}
+
+/** Abre un libro concreto por su portada y deja una página llena de texto. */
+async function openBook(page, title) {
+  const cover = page.getByRole('button', {name: new RegExp(title)});
+  if ((await cover.count()) === 0) throw new Error(`No se encontró «${title}» en la estantería.`);
+  await cover.first().click();
+  await page.waitForTimeout(1400);
+  await ensureFullReaderPage(page);
+  await page.waitForTimeout(500);
+}
+
 /**
  * Juego de tres capturas por tamaño de tablet: biblioteca, lector y
  * estadísticas. Play exige al menos dos por tipo de dispositivo y separa 7" de
@@ -126,6 +201,7 @@ async function captureTablet({context, dir, prefix}) {
   const ctx = await browser.newContext({...context, locale: 'es-ES'});
   const page = await ctx.newPage();
   await prepare(page);
+  await seedLibrary(page);
 
   // La biblioteca llena el ancho de la tablet; la portada de Inicio deja medio
   // lienzo en blanco.
@@ -138,12 +214,7 @@ async function captureTablet({context, dir, prefix}) {
 
   // Un libro que abre en su primera página: el último leído abriría en el final
   // y el pliego mostraría una columna vacía y «Fin del libro».
-  const cover = page.getByRole('button', {name: /Atlas de Flora Austral/});
-  if ((await cover.count()) === 0) throw new Error(`No se encontró el libro de ejemplo en ${prefix}.`);
-  await cover.first().click();
-  await page.waitForTimeout(1200);
-  await ensureFullReaderPage(page);
-  await page.waitForTimeout(500);
+  await openBook(page, READER_BOOK);
   await shot(page, dir, `${prefix}-02-lector`);
 
   const back = await backToLibrary(page);
@@ -164,10 +235,6 @@ try {
   const p = await phone.newPage();
   await prepare(p);
 
-  // Inicio y biblioteca son pantallas distintas: cada archivo lleva el nombre
-  // de lo que muestra, para no confundir la ficha al subirla.
-  await shot(p, OUT_PHONE, 'phone-01-inicio');
-
   // La barra inferior muestra etiquetas cortas («Libros») pero se anuncia con
   // el nombre largo («Biblioteca»), que es el que ve el lector de pantalla.
   const tab = (name) => p.getByRole('button', {name, exact: true});
@@ -175,17 +242,14 @@ try {
   if ((await booksTab.count()) === 0) throw new Error('No se encontró la pestaña Biblioteca.');
   await booksTab.first().click();
   await p.waitForTimeout(900);
+
+  // Primera captura: la estantería vacía, el estado real de una instalación.
+  await shot(p, OUT_PHONE, 'phone-01-biblioteca-vacia');
+
+  await seedLibrary(p);
   await shot(p, OUT_PHONE, 'phone-02-biblioteca');
 
-  const homeTab = tab('Inicio');
-  if ((await homeTab.count()) === 0) throw new Error('No se encontró la pestaña Inicio.');
-  await homeTab.first().click();
-  await p.waitForTimeout(700);
-
-  await p.getByRole('button', {name: 'Continuar leyendo'}).click();
-  await p.waitForTimeout(1200);
-  await ensureFullReaderPage(p);
-  await p.waitForTimeout(500);
+  await openBook(p, READER_BOOK);
   await shot(p, OUT_PHONE, 'phone-03-lector');
 
   await p.getByRole('button', {name: 'Tipografía y modo de lectura'}).click();
