@@ -55,7 +55,9 @@ jobs:
       - name: Instalar Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          # Fijado a la serie con la que se generó bun.lock: un Bun más nuevo
+          # puede migrar el lockfile y hacer fallar --frozen-lockfile.
+          bun-version: 1.4.x
 
       - name: Instalar dependencias
         run: bun install --frozen-lockfile
@@ -83,7 +85,17 @@ jobs:
           security import /tmp/cert.p12 -k "$keychain" -P "$CERT_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
           rm -f /tmp/cert.p12
-          security find-identity -v -p codesigning "$keychain"
+          security find-identity -v -p codesigning "$keychain" > /tmp/identities.txt
+          cat /tmp/identities.txt
+          # Sin identidad válida xcodebuild falla más adelante con un error
+          # opaco: si el .p12 está caducado o sin clave privada, conviene
+          # saberlo acá. (grep lee el archivo, no una tubería, para no
+          # disparar SIGPIPE bajo pipefail.)
+          if ! grep -q 'Apple ' /tmp/identities.txt; then
+            echo "El .p12 no dejó ninguna identidad de firma utilizable." >&2
+            echo "Revisá que el certificado no esté caducado y que incluya la clave privada." >&2
+            exit 1
+          fi
 
       - name: Instalar el provisioning profile
         env:
@@ -93,10 +105,33 @@ jobs:
           dir="$HOME/Library/MobileDevice/Provisioning Profiles"
           mkdir -p "$dir"
           printf '%s' "$PROFILE" | base64 --decode > /tmp/profile.mobileprovision
-          uuid=$(security cms -D -i /tmp/profile.mobileprovision | plutil -extract UUID raw -o - -)
-          name=$(security cms -D -i /tmp/profile.mobileprovision | plutil -extract Name raw -o - -)
+          security cms -D -i /tmp/profile.mobileprovision > /tmp/profile.plist
+          uuid=$(plutil -extract UUID raw -o - /tmp/profile.plist)
+          name=$(plutil -extract Name raw -o - /tmp/profile.plist)
+          app_id=$(plutil -extract Entitlements.application-identifier raw -o - /tmp/profile.plist)
+          expires=$(plutil -extract ExpirationDate raw -o - /tmp/profile.plist)
+          case "$app_id" in
+            *com.papelvivo.app) ;;
+            *)
+              echo "El perfil es para $app_id, no para com.papelvivo.app." >&2
+              exit 1
+              ;;
+          esac
+          if ! python3 -c 'import sys, datetime; d = datetime.datetime.strptime(sys.argv[1][:19], "%Y-%m-%dT%H:%M:%S"); now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None); sys.exit(0 if d > now else 1)' "$expires"; then
+            echo "El perfil caducó el $expires: renovalo y actualizá el secreto." >&2
+            exit 1
+          fi
+          if [ "$IOS_EXPORT_METHOD" = "ad-hoc" ]; then
+            devices=$(plutil -extract ProvisionedDevices json -o - /tmp/profile.plist 2> /dev/null || echo '[]')
+            if [ -z "$devices" ] || [ "$devices" = "[]" ]; then
+              echo "El método es ad-hoc y el perfil no tiene ProvisionedDevices." >&2
+              echo "Un perfil de App Store no instala por ad-hoc: usá uno ad-hoc con UDIDs, o cambiá IOS_EXPORT_METHOD." >&2
+              exit 1
+            fi
+            echo "Perfil ad-hoc con dispositivos registrados."
+          fi
           cp /tmp/profile.mobileprovision "$dir/$uuid.mobileprovision"
-          rm -f /tmp/profile.mobileprovision
+          rm -f /tmp/profile.mobileprovision /tmp/profile.plist
           {
             echo "PROFILE_NAME=$name"
             echo "PROFILE_UUID=$uuid"
@@ -169,10 +204,26 @@ jobs:
           set -euo pipefail
           tag="${GITHUB_REF_NAME#v}"
           ipa="dist/papelvivo-${tag}.ipa"
-          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --title "PapelVivo $tag" --generate-notes \
-            || gh release view "$GITHUB_REF_NAME" > /dev/null
-          gh release upload "$GITHUB_REF_NAME" "$ipa" --clobber
+          # El workflow del APK corre en paralelo y puede estar creando el mismo
+          # release: reintentamos en vez de suponer que ya existe.
+          for attempt in 1 2 3 4 5; do
+            if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+              break
+            fi
+            gh release create "$GITHUB_REF_NAME" --title "PapelVivo $tag" --generate-notes > /dev/null 2>&1 || true
+            sleep 3
+          done
+          gh release view "$GITHUB_REF_NAME" > /dev/null
+          for attempt in 1 2 3 4 5; do
+            if gh release upload "$GITHUB_REF_NAME" "$ipa" --clobber; then
+              break
+            fi
+            if [ "$attempt" = "5" ]; then
+              echo "No se pudo subir el IPA al release tras 5 intentos." >&2
+              exit 1
+            fi
+            sleep 5
+          done
 
       - name: Guardar el IPA como artefacto
         if: always()
@@ -188,5 +239,6 @@ jobs:
         run: |
           set +e
           security delete-keychain build.keychain 2> /dev/null
+          rm -f /tmp/identities.txt /tmp/profile.mobileprovision /tmp/profile.plist /tmp/cert.p12
           rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
           rm -rf build

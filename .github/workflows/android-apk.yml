@@ -40,30 +40,7 @@ jobs:
             echo "Ejecución manual: versión de package.json $version"
           fi
 
-      - name: Instalar Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-
-      - name: Instalar JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Instalar Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Instalar plataforma y build-tools
-        run: |
-          set -euo pipefail
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "platform-tools"
-          yes | sdkmanager --licenses > /dev/null || true
-
-      - name: Instalar dependencias
-        run: bun install --frozen-lockfile
-
-      - name: Preparar la clave de subida desde los secretos
+      - name: Comprobar los secretos de firma
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -82,13 +59,61 @@ jobs:
             echo "Ver README → «APK universal desde GitHub Actions»." >&2
             exit 1
           fi
+          echo "Secretos completos (alias $ANDROID_KEY_ALIAS)."
+
+      - name: Instalar Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          # Fijado a la serie con la que se generó bun.lock: un Bun más nuevo
+          # puede migrar el lockfile y hacer fallar --frozen-lockfile.
+          bun-version: 1.4.x
+
+      - name: Instalar JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Instalar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar plataforma y build-tools
+        run: |
+          set -euo pipefail
+          # Las licencias van primero: sdkmanager se niega a instalar paquetes
+          # nuevos con la licencia sin aceptar.
+          yes | sdkmanager --sdk_root="${ANDROID_HOME}" --licenses > /dev/null || true
+          sdkmanager --sdk_root="${ANDROID_HOME}" --install \
+            "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+          for tool in aapt2 apksigner; do
+            if [ ! -x "${ANDROID_HOME}/build-tools/36.0.0/$tool" ]; then
+              echo "El SDK no trajo $tool en build-tools/36.0.0; revisá el paquete instalado." >&2
+              exit 1
+            fi
+          done
+          echo "SDK listo: android-36 y build-tools 36.0.0."
+
+      - name: Instalar dependencias
+        run: bun install --frozen-lockfile
+
+      - name: Preparar la clave de subida desde los secretos
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/papelvivo-upload.jks
           chmod 600 android/papelvivo-upload.jks
+          # En las .properties de Java la barra invertida es el carácter de
+          # escape: sin duplicarla, una contraseña con `\` rompe la firma.
+          escape() { printf '%s' "$1" | sed 's/\\/\\\\/g'; }
           {
             echo "storeFile=papelvivo-upload.jks"
-            echo "storePassword=${ANDROID_KEYSTORE_PASSWORD}"
-            echo "keyAlias=${ANDROID_KEY_ALIAS}"
-            echo "keyPassword=${ANDROID_KEY_PASSWORD}"
+            echo "storePassword=$(escape "$ANDROID_KEYSTORE_PASSWORD")"
+            echo "keyAlias=$(escape "$ANDROID_KEY_ALIAS")"
+            echo "keyPassword=$(escape "$ANDROID_KEY_PASSWORD")"
           } > android/keystore.properties
           chmod 600 android/keystore.properties
           keytool -list -keystore android/papelvivo-upload.jks \
@@ -112,10 +137,26 @@ jobs:
           set -euo pipefail
           tag="${GITHUB_REF_NAME#v}"
           apk="dist/papelvivo-${tag}.apk"
-          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --title "PapelVivo $tag" --generate-notes \
-            || gh release view "$GITHUB_REF_NAME" > /dev/null
-          gh release upload "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --clobber
+          # El workflow del IPA corre en paralelo y puede estar creando el mismo
+          # release: reintentamos en vez de suponer que ya existe.
+          for attempt in 1 2 3 4 5; do
+            if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+              break
+            fi
+            gh release create "$GITHUB_REF_NAME" --title "PapelVivo $tag" --generate-notes > /dev/null 2>&1 || true
+            sleep 3
+          done
+          gh release view "$GITHUB_REF_NAME" > /dev/null
+          for attempt in 1 2 3 4 5; do
+            if gh release upload "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --clobber; then
+              break
+            fi
+            if [ "$attempt" = "5" ]; then
+              echo "No se pudo subir el APK al release tras 5 intentos." >&2
+              exit 1
+            fi
+            sleep 5
+          done
 
       - name: Guardar el APK como artefacto
         if: always()
