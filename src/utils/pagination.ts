@@ -84,14 +84,6 @@ const LINES_AFTER_HEADING = 2;
 const SAFETY_PX = 4;
 
 /**
- * Reserva del borde irregular: una línea que mide justo el ancho disponible
- * puede desbordar por el bearing de la última palabra o por redondeo del
- * navegador, y entonces el texto pide una línea más de las previstas. Se
- * descuenta al fijar el ancho de composición para que el corte sea holgado.
- */
-const RAGGED_EDGE_PX = 1;
-
-/**
  * Ancho que ocupa la barra de scroll vertical. La página lo reserva con
  * `scrollbar-gutter: stable`, así que hay que descontarlo del ancho de texto: si
  * no, la barra aparece, roba ancho y el texto necesita más líneas de las
@@ -249,7 +241,10 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
       : Math.max(240, maxContentCap - hPad);
 
   const usableHeight = Math.max(180, containerHeight - vPad - SAFETY_PX);
-  const textWidth = Math.max(180, singlePageWidth - scrollbarGutter() - RAGGED_EDGE_PX);
+  // El medidor de canvas da el mismo corte que el DOM con las cuatro familias,
+  // así que el ancho de composición es el ancho real de la columna: descontarle
+  // unos píxeles de más sólo adelantaba saltos de página sin evitar desbordes.
+  const textWidth = Math.max(180, singlePageWidth - scrollbarGutter());
   const linePx = fontSize * LINE_HEIGHT_MULTIPLIER[lineHeight];
   const headingFontPx = Math.round(fontSize * HEADING_SCALE);
   const headingLinePx = headingFontPx * HEADING_LINE_HEIGHT;
