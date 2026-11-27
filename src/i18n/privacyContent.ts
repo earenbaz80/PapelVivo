@@ -47,7 +47,7 @@ const ES: PrivacyContent = {
       body: 'No hay registro, publicidad, rastreadores ni informes de uso.',
     },
     {
-      title: 'Internet, sólo si lo pedís',
+      title: 'Internet, sólo si lo pides',
       body: 'El navegador integrado es la única salida a la red, y sólo si lo abres.',
     },
   ],
