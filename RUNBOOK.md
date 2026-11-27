@@ -55,7 +55,7 @@ El remoto quedó en SSH y la clave vive fuera del repo, en el home:
 
 | Qué | Dónde |
 |---|---|
-| clave privada | `~/.ssh/papelvivo_ed25519` (permisos `600`, sin passphrase) |
+| clave privada | `~/.ssh/papelvivo_ed25519` (permisos `600`, cifrada con passphrase) |
 | clave pública | `~/.ssh/papelvivo_ed25519.pub` |
 | comando ssh del repo | `core.sshCommand` **local** con `-i` y `-o IdentitiesOnly=yes` |
 | remoto | `git@github.com:earenbaz80/PapelVivo.git` |
@@ -63,12 +63,21 @@ El remoto quedó en SSH y la clave vive fuera del repo, en el home:
 Con estos comandos quedó así:
 
 ```bash
-ssh-keygen -t ed25519 -C "papelvivo@<máquina>" -f ~/.ssh/papelvivo_ed25519 -N ""
-git config core.sshCommand "ssh -i ~/.ssh/papelvivo_ed25519 -o IdentitiesOnly=yes"
+ssh-keygen -t ed25519 -C "papelvivo@<máquina>" -f ~/.ssh/papelvivo_ed25519   # pide passphrase
+git config core.sshCommand "ssh -i ~/.ssh/papelvivo_ed25519 -o IdentitiesOnly=yes -o AddKeysToAgent=yes"
 git remote set-url origin git@github.com:earenbaz80/PapelVivo.git
 ```
 
 El `-o IdentitiesOnly=yes` es lo que impide que SSH ofrezca otras claves antes y que GitHub corte la conexión por demasiados intentos. La configuración es por repo: no toca `~/.ssh/config` ni la global de git.
+
+La clave tiene passphrase y nunca se escribe en el repo. Para que `git push` no la pida en cada operación está cargada en el agente del escritorio: `gcr-ssh-agent`, con `SSH_AUTH_SOCK=/run/user/1000/gcr/ssh`, levantado por `gcr-ssh-agent.socket` de `systemd --user`, así que sobrevive a cerrar la terminal. El `-o AddKeysToAgent=yes` cubre el caso de que la clave no esté cargada: ssh la pide una vez y la deja en el agente.
+
+Después de reiniciar, si el llavero no se desbloqueó solo, se recarga a mano una vez:
+
+```bash
+ssh-add ~/.ssh/papelvivo_ed25519
+ssh-add -l          # tiene que listar la huella SHA256:H1Td/…
+```
 
 La pública se carga una sola vez en GitHub → *Settings → SSH and GPG keys → New SSH key*:
 
