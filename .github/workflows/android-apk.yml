@@ -110,7 +110,8 @@ jobs:
           tag="${GITHUB_REF_NAME#v}"
           apk="dist/papelvivo-${tag}.apk"
           gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --title "PapelVivo $tag" --generate-notes
+            || gh release create "$GITHUB_REF_NAME" --title "PapelVivo $tag" --generate-notes \
+            || gh release view "$GITHUB_REF_NAME" > /dev/null
           gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
 
       - name: Guardar el APK como artefacto
