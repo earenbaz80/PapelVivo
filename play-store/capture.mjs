@@ -5,7 +5,9 @@
  * para que no aparezca ningún portal de descarga en las imágenes. No es parte de
  * la app: se ejecuta a mano cuando hay que regenerar los assets.
  *
- *   bun run --bun build:store
+ *   PV_DEMO=1 bun run --bun build:store   # la build de tienda va sin la
+ *                                        # biblioteca de ejemplo; las capturas la
+ *                                        # necesitan
  *   bun run --bun vite preview --port 4173 --host 127.0.0.1
  *   bun add --no-save playwright && bun node_modules/playwright/cli.js install chromium
  *   bun play-store/capture.mjs

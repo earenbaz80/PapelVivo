@@ -8,9 +8,13 @@ genera el proyecto:
 - `grafico-destacado-1024x500.png`: copia del gráfico de `compose.py`.
 - `capturas/telefono`, `capturas/tablet-7`, `capturas/tablet-10`: las capturas
   de `capture.mjs`, pasadas a RGB (Play no acepta transparencia en capturas).
+- `descripcion-corta.txt` y `descripcion-larga.txt`: copiados de
+  `play-store/textos/`, que es donde se escriben.
 
-Falla si alguna imagen queda fuera de los límites de Play: 320–3840 px por lado
-y proporción entre 1:2 y 2:1.
+`play-store/ficha/` es salida generada y no se versiona: los originales son el
+icono, el gráfico destacado, las capturas y los textos. Falla si alguna imagen
+queda fuera de los límites de Play (320–3840 px por lado, proporción entre 1:2 y
+2:1) o si un texto se pasa de los 80 / 4000 caracteres.
 """
 import pathlib
 import shutil
@@ -23,6 +27,11 @@ OUT = ROOT / 'play-store' / 'ficha'
 
 ICON_SRC = ROOT / 'assets' / 'icon.png'
 FEATURE_SRC = ROOT / 'play-store' / 'feature-graphic-1024x500.png'
+TEXT_SRC = ROOT / 'play-store' / 'textos'
+TEXTS = (
+    ('descripcion-corta.txt', 80),
+    ('descripcion-larga.txt', 4000),
+)
 
 SETS = [
     ('telefono', ROOT / 'play-store' / 'phone'),
@@ -92,6 +101,19 @@ for folder, source in SETS:
         destination = target / file.name
         image.save(destination, optimize=True)
         note(destination, f'{folder}/{file.stem}')
+
+# ── Textos ───────────────────────────────────────────────────────────────────
+for name, limit in TEXTS:
+    source = TEXT_SRC / name
+    if not source.exists():
+        sys.exit(f'Falta {source.relative_to(ROOT)}')
+    text = source.read_text(encoding='utf-8')
+    length = len(text.strip())
+    if length > limit:
+        problems.append(f'{name}: {length} caracteres, Play admite {limit}')
+    destination = OUT / name
+    destination.write_text(text, encoding='utf-8')
+    rows.append((name, f'{length} car.', str(destination.relative_to(ROOT))))
 
 print(f'{"pieza":34} {"peso":>8}  ruta')
 for label, size, path in rows:

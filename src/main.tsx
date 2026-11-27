@@ -1,5 +1,7 @@
 import {createRoot} from 'react-dom/client';
-import {registerSW} from 'virtual:pwa-register';
+// `#pwa` apunta al registro real de la PWA; en la build de tienda resuelve a un
+// módulo vacío, para que sw.js y workbox no entren al AAB.
+import {registerAppServiceWorker} from '#pwa';
 import App from './App.tsx';
 import './index.css';
 
@@ -32,7 +34,7 @@ async function clearDevServiceWorker(): Promise<void> {
 if (import.meta.env.DEV) {
   if (!isNativeApp) clearDevServiceWorker().catch(() => undefined);
 } else if (!isNativeApp) {
-  registerSW({immediate: true});
+  registerAppServiceWorker();
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

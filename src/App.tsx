@@ -5,7 +5,9 @@ import {
   saveInstalledDictionaryPacks,
   type DownloadedPackRecord,
 } from './data/dictionaryCatalog';
-import { INITIAL_LIBRARY } from './data/library';
+// `#initial-library` es la biblioteca de ejemplo en web y una lista vacía en la
+// build de tienda (ver `src/data/library.empty.ts`).
+import { INITIAL_LIBRARY } from '#initial-library';
 import { localeForLanguage } from './utils/speechSegments';
 import { detectInitialLanguage } from './i18n/detectLanguage';
 import { LibraryView, type LibrarySection } from './components/LibraryView';
