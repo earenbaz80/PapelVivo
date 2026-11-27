@@ -12,6 +12,12 @@
  * primera captura del teléfono muestra el estado inicial vacío, que es
  * literalmente lo que ve quien instala.
  *
+ * Las estadísticas tampoco se inyectan: la build de tienda arranca sin historial
+ * (`#default-stats`), y el script abre el libro, pasa páginas y espera a que la
+ * app sume los minutos con su propio contador, así que la gráfica muestra sólo
+ * lo leído en esta corrida. Las barras quedan bajas, que es la verdad de una
+ * sesión de capturas.
+ *
  *   bun play-store/fixtures/make-fixtures.mjs   # EPUB + CBZ de prueba
  *   bun run --bun build:store
  *   bun run --bun vite preview --port 4173 --host 127.0.0.1
@@ -57,6 +63,12 @@ const FIXTURES = [
 /** Prosa: llena la página del lector y muestra el pliego en la tablet de 10". */
 const READER_BOOK = 'El faro y la marea';
 
+// La app suma 0,25 min cada 15 s con un libro abierto y cuenta una página por
+// cada avance. Cinco minutos es lo que tarda en contar como día de racha, así
+// que la captura de estadísticas sale con números reales y coherentes.
+const READ_MINUTES = 5;
+const PAGE_TURN_MS = 20_000;
+
 // Las capturas se regeneran enteras: un archivo viejo con otro nombre quedaría
 // en la ficha sin que nada lo avise.
 for (const dir of [OUT_PHONE, OUT_TABLET_7, OUT_TABLET_10]) {
@@ -70,27 +82,8 @@ async function prepare(page) {
   await page.addInitScript(() => {
     localStorage.setItem('papelvivo_onboarding_v1', JSON.stringify({done: true}));
     localStorage.setItem('papelvivo_settings_v1', JSON.stringify({uiLanguage: 'es'}));
-    // Una semana de lectura de ejemplo: la captura de estadísticas no puede
-    // salir con todo en cero.
-    const minutesByDay = [0, 64, 27, 45, 71, 52, 38]; // de hace 6 días a hoy
-    const logs = {};
-    const now = new Date();
-    for (let i = 6; i >= 0; i -= 1) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-        d.getDate()
-      ).padStart(2, '0')}`;
-      const minutes = minutesByDay[6 - i];
-      if (minutes > 0) {
-        logs[key] = {date: key, minutes, pagesRead: Math.round(minutes * 1.4)};
-      }
-    }
-    // Sin historial mensual inventado: "Libros terminados" se deriva de la
-    // estantería real, así la captura no muestra cifras contradictorias.
-    localStorage.setItem(
-      'papelvivo_stats_v1',
-      JSON.stringify({dailyGoalMinutes: 30, logs, monthlyHistory: []})
-    );
+    // Las estadísticas no se tocan: la build de tienda arranca sin historial y
+    // lo llena la lectura real de `readReal`.
   });
   await page.goto(BASE, {waitUntil: 'networkidle'});
   await page.evaluate(() => document.fonts.ready);
@@ -193,6 +186,43 @@ async function openBook(page, title) {
 }
 
 /**
+ * Lectura real antes de la captura de estadísticas: no se escribe ningún minuto.
+ * Con el libro abierto la app suma tiempo con su propio contador y cada página
+ * que avanza cuenta como página leída, así que acá sólo se pasa página de vez en
+ * cuando y se espera a llegar a `minutes`. Si al final no hay minutos
+ * registrados, falla: una gráfica vacía no puede pasar por una sesión de lectura.
+ */
+async function readReal(page, minutes) {
+  const next = page.getByRole('button', {name: 'Página siguiente'});
+  const end = Date.now() + minutes * 60_000;
+  let turns = 0;
+  while (Date.now() < end) {
+    if ((await next.count()) > 0 && !(await next.first().isDisabled())) {
+      await next.first().click();
+      turns += 1;
+    }
+    const left = end - Date.now();
+    if (left > 0) await page.waitForTimeout(Math.min(PAGE_TURN_MS, left));
+  }
+
+  const logged = await page.evaluate(() => {
+    const raw = localStorage.getItem('papelvivo_stats_v1');
+    const stats = raw ? JSON.parse(raw) : {};
+    const entries = Object.values(stats.logs ?? {});
+    return {
+      minutes: entries.reduce((acc, entry) => acc + Number(entry.minutes ?? 0), 0),
+      pages: entries.reduce((acc, entry) => acc + Number(entry.pagesRead ?? 0), 0),
+    };
+  });
+  if (logged.minutes < minutes - 0.25) {
+    throw new Error(
+      `La app registró ${logged.minutes} min de ${minutes}. ¿Se cerró el libro o la pestaña quedó oculta?`
+    );
+  }
+  console.log(`   ${logged.minutes} min y ${logged.pages} páginas de lectura real (${turns} giros)`);
+}
+
+/**
  * Juego de tres capturas por tamaño de tablet: biblioteca, lector y
  * estadísticas. Play exige al menos dos por tipo de dispositivo y separa 7" de
  * 10"; la biblioteca abre en cálido-carbón, así que antes se vuelve a ella.
@@ -216,6 +246,9 @@ async function captureTablet({context, dir, prefix}) {
   // y el pliego mostraría una columna vacía y «Fin del libro».
   await openBook(page, READER_BOOK);
   await shot(page, dir, `${prefix}-02-lector`);
+
+  // La estadística de la tablet sale de esta misma lectura, no de un historial.
+  await readReal(page, READ_MINUTES);
 
   const back = await backToLibrary(page);
   if (!back) throw new Error(`No se pudo volver a la biblioteca en ${prefix}.`);
@@ -257,6 +290,8 @@ try {
   await shot(p, OUT_PHONE, 'phone-04-tipografia');
   await p.keyboard.press('Escape');
   await p.waitForTimeout(400);
+
+  await readReal(p, READ_MINUTES);
 
   const back = await backToLibrary(p);
   if (!back) throw new Error('No se pudo volver a la biblioteca para las capturas 05 y 06.');

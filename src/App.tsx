@@ -36,7 +36,10 @@ import {
   loadBooksFromIndexedDB,
   saveBookToIndexedDB,
 } from './utils/bookStorage';
-import { buildDefaultStats, toLocalDateKey } from './utils/readingStats';
+// `#default-stats` trae la semana de ejemplo en web y estadísticas vacías en la
+// build de tienda (ver `src/data/defaultStats.empty.ts`).
+import { buildDefaultStats } from '#default-stats';
+import { toLocalDateKey } from './utils/readingStats';
 import { THEME_TOKENS } from './utils/themeTokens';
 
 const STORAGE_SETTINGS_KEY = 'papelvivo_settings_v1';
