@@ -39,7 +39,7 @@ canvas = Image.new('RGB', (W, H), BG)
 draw = ImageDraw.Draw(canvas)
 
 # ── Captura del teléfono a la derecha ────────────────────────────────────────
-shot = Image.open(ROOT / 'play-store/phone/phone-01-biblioteca.png').convert('RGB')
+shot = Image.open(ROOT / 'play-store/phone/phone-01-inicio.png').convert('RGB')
 target_h = 452
 scale = target_h / shot.height
 phone = shot.resize((round(shot.width * scale), target_h), Image.LANCZOS)

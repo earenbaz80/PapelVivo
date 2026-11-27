@@ -9,6 +9,11 @@
  *   bun run --bun vite preview --port 4173 --host 127.0.0.1
  *   bun add --no-save playwright && bun node_modules/playwright/cli.js install chromium
  *   bun play-store/capture.mjs
+ *
+ * Deja `play-store/phone` (6 capturas), `play-store/tablet-7` y
+ * `play-store/tablet-10` (3 cada uno). Cada archivo lleva el nombre de la
+ * pantalla que muestra. `prepare-listing.py` arma la carpeta
+ * `play-store/ficha` con los tamaños que pide Play.
  */
 import fs from 'node:fs';
 import {chromium} from 'playwright';
@@ -16,16 +21,21 @@ import {PORTAL_MARKERS} from '../src/data/webPortals.ts';
 
 const BASE = process.env.PV_URL ?? 'http://127.0.0.1:4173/';
 const OUT_PHONE = 'play-store/phone';
-const OUT_TABLET = 'play-store/tablet';
+const OUT_TABLET_7 = 'play-store/tablet-7';
+const OUT_TABLET_10 = 'play-store/tablet-10';
 
 const PHONE = {viewport: {width: 594, height: 1056}, deviceScaleFactor: 2, isMobile: true, hasTouch: true};
-const TABLET = {viewport: {width: 1024, height: 1536}, deviceScaleFactor: 1.5, isMobile: false, hasTouch: true};
+// Play pide juegos propios por tamaño de tablet: 7" en vertical y 10" en
+// apaisado, que es donde la app muestra el pliego de dos páginas.
+const TABLET_7 = {viewport: {width: 1200, height: 1920}, deviceScaleFactor: 1, isMobile: false, hasTouch: true};
+const TABLET_10 = {viewport: {width: 1920, height: 1200}, deviceScaleFactor: 1, isMobile: false, hasTouch: true};
 
 // Misma lista que el guard de la build de tienda: sin duplicar el catálogo.
 const PORTAL_WORDS = PORTAL_MARKERS.map((word) => word.toLowerCase());
 
 fs.mkdirSync(OUT_PHONE, {recursive: true});
-fs.mkdirSync(OUT_TABLET, {recursive: true});
+fs.mkdirSync(OUT_TABLET_7, {recursive: true});
+fs.mkdirSync(OUT_TABLET_10, {recursive: true});
 
 async function prepare(page) {
   // La app abre en inglés por defecto; la ficha se captura en español y sin
@@ -105,55 +115,103 @@ async function backToLibrary(page) {
   return null;
 }
 
+/**
+ * Juego de tres capturas por tamaño de tablet: biblioteca, lector y
+ * estadísticas. Play exige al menos dos por tipo de dispositivo y separa 7" de
+ * 10"; la biblioteca abre en cálido-carbón, así que antes se vuelve a ella.
+ */
+async function captureTablet({context, dir, prefix}) {
+  const ctx = await browser.newContext({...context, locale: 'es-ES'});
+  const page = await ctx.newPage();
+  await prepare(page);
+
+  // La biblioteca llena el ancho de la tablet; la portada de Inicio deja medio
+  // lienzo en blanco.
+  const library = page.getByRole('button', {name: 'Biblioteca', exact: true});
+  if ((await library.count()) > 0) {
+    await library.first().click();
+    await page.waitForTimeout(800);
+  }
+  await shot(page, dir, `${prefix}-01-biblioteca`);
+
+  // Un libro que abre en su primera página: el último leído abriría en el final
+  // y el pliego mostraría una columna vacía y «Fin del libro».
+  const cover = page.getByRole('button', {name: /Atlas de Flora Austral/});
+  if ((await cover.count()) === 0) throw new Error(`No se encontró el libro de ejemplo en ${prefix}.`);
+  await cover.first().click();
+  await page.waitForTimeout(1200);
+  await ensureFullReaderPage(page);
+  await page.waitForTimeout(500);
+  await shot(page, dir, `${prefix}-02-lector`);
+
+  const back = await backToLibrary(page);
+  if (!back) throw new Error(`No se pudo volver a la biblioteca en ${prefix}.`);
+  const stats = page.getByRole('button', {name: /Estadísticas/i});
+  if ((await stats.count()) === 0) throw new Error(`No se encontró la pestaña de estadísticas en ${prefix}.`);
+  await stats.first().click();
+  await page.waitForTimeout(1000);
+  await shot(page, dir, `${prefix}-03-estadisticas`);
+
+  await ctx.close();
+}
+
 const browser = await chromium.launch();
 try {
   // ── Teléfono ────────────────────────────────────────────────────────────
   const phone = await browser.newContext({...PHONE, locale: 'es-ES'});
   const p = await phone.newPage();
   await prepare(p);
-  await shot(p, OUT_PHONE, 'phone-01-biblioteca');
+
+  // Inicio y biblioteca son pantallas distintas: cada archivo lleva el nombre
+  // de lo que muestra, para no confundir la ficha al subirla.
+  await shot(p, OUT_PHONE, 'phone-01-inicio');
+
+  // La barra inferior muestra etiquetas cortas («Libros») pero se anuncia con
+  // el nombre largo («Biblioteca»), que es el que ve el lector de pantalla.
+  const tab = (name) => p.getByRole('button', {name, exact: true});
+  const booksTab = tab('Biblioteca');
+  if ((await booksTab.count()) === 0) throw new Error('No se encontró la pestaña Biblioteca.');
+  await booksTab.first().click();
+  await p.waitForTimeout(900);
+  await shot(p, OUT_PHONE, 'phone-02-biblioteca');
+
+  const homeTab = tab('Inicio');
+  if ((await homeTab.count()) === 0) throw new Error('No se encontró la pestaña Inicio.');
+  await homeTab.first().click();
+  await p.waitForTimeout(700);
 
   await p.getByRole('button', {name: 'Continuar leyendo'}).click();
   await p.waitForTimeout(1200);
   await ensureFullReaderPage(p);
   await p.waitForTimeout(500);
-  await shot(p, OUT_PHONE, 'phone-02-lector');
+  await shot(p, OUT_PHONE, 'phone-03-lector');
 
   await p.getByRole('button', {name: 'Tipografía y modo de lectura'}).click();
   await p.waitForTimeout(700);
-  await shot(p, OUT_PHONE, 'phone-03-tipografia');
+  await shot(p, OUT_PHONE, 'phone-04-tipografia');
   await p.keyboard.press('Escape');
   await p.waitForTimeout(400);
 
   const back = await backToLibrary(p);
-  if (!back) throw new Error('No se pudo volver a la biblioteca para las capturas 04 y 05.');
+  if (!back) throw new Error('No se pudo volver a la biblioteca para las capturas 05 y 06.');
 
   const stats = p.getByRole('button', {name: /Estadísticas/i});
   if ((await stats.count()) === 0) throw new Error('No se encontró la pestaña de estadísticas.');
   await stats.first().click();
   await p.waitForTimeout(1000);
-  await shot(p, OUT_PHONE, 'phone-04-estadisticas');
+  await shot(p, OUT_PHONE, 'phone-05-estadisticas');
 
   const settings = p.getByRole('button', {name: /^Ajustes$/i});
   if ((await settings.count()) === 0) throw new Error('No se encontró la pestaña de ajustes.');
   await settings.first().click();
   await p.waitForTimeout(900);
-  await shot(p, OUT_PHONE, 'phone-05-ajustes');
+  await shot(p, OUT_PHONE, 'phone-06-ajustes');
 
   await phone.close();
 
-  // ── Tablet ──────────────────────────────────────────────────────────────
-  const tablet = await browser.newContext({...TABLET, locale: 'es-ES'});
-  const t = await tablet.newPage();
-  await prepare(t);
-  await shot(t, OUT_TABLET, 'tablet-01-biblioteca');
-
-  await t.getByRole('button', {name: 'Continuar leyendo'}).click();
-  await t.waitForTimeout(1200);
-  await ensureFullReaderPage(t);
-  await t.waitForTimeout(500);
-  await shot(t, OUT_TABLET, 'tablet-02-lector');
-  await tablet.close();
+  // ── Tablets ─────────────────────────────────────────────────────────────
+  await captureTablet({context: TABLET_7, dir: OUT_TABLET_7, prefix: 'tablet-7'});
+  await captureTablet({context: TABLET_10, dir: OUT_TABLET_10, prefix: 'tablet-10'});
 } finally {
   await browser.close();
 }
