@@ -23,6 +23,7 @@
     "check:anchor": "bun scripts/check-reading-anchor.mjs",
     "verify": "bun run lint && bun run check:classes && bun run check:ui-strings && bun run check:pagination && bun run check:anchor && bun run check:artifacts",
     "check:privacy": "bun scripts/check-public-privacy.mjs",
+    "privacy:page": "bun scripts/build-privacy-page.mjs",
     "apks": "bun scripts/build-apks.mjs",
     "apks:build": "bun scripts/build-apks.mjs --build",
     "apk": "bun scripts/build-apk.mjs",

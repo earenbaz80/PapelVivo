@@ -8,6 +8,9 @@ import type { AppLanguage } from '../types/reader';
  * `**texto**` se renderiza en negrita; `{email}` se sustituye por el enlace de
  * contacto.
  */
+/** Único canal de contacto del desarrollador; lo usan la app y la página estática. */
+export const PRIVACY_CONTACT_EMAIL = 'edelarencibiabaez@gmail.com';
+
 export type PrivacyBlock =
   | { kind: 'p'; text: string }
   | { kind: 'ul'; items: string[] };

@@ -1,7 +1,11 @@
 import {useEffect, useState, type ReactNode} from 'react';
 import {ArrowLeft, CheckCircle2, FileText, Globe2, HardDrive} from 'lucide-react';
 import {isNativeShell, privacyUrl} from '../utils/privacyRoute';
-import {PRIVACY_CONTENT, type PrivacyBlock} from '../i18n/privacyContent';
+import {
+  PRIVACY_CONTACT_EMAIL,
+  PRIVACY_CONTENT,
+  type PrivacyBlock,
+} from '../i18n/privacyContent';
 import {
   SUPPORTED_UI_LANGUAGES,
   detectInitialLanguage,
@@ -15,8 +19,6 @@ interface PrivacyViewProps {
   /** Idioma de la app; la URL (`?lang=`) y el sistema pueden sobrescribirlo. */
   language?: AppLanguage;
 }
-
-const CONTACT_EMAIL = 'edelarencibiabaez@gmail.com';
 
 /** Negritas simples (`**texto**`) sin depender de Markdown. */
 function RichText({text}: {text: string}) {
@@ -196,10 +198,10 @@ export function PrivacyView({onBack, language}: PrivacyViewProps) {
                   {part}
                   {index < parts.length - 1 && (
                     <a
-                      href={`mailto:${CONTACT_EMAIL}`}
+                      href={`mailto:${PRIVACY_CONTACT_EMAIL}`}
                       className="font-medium text-[#B45309] underline underline-offset-2 [overflow-wrap:break-word]"
                     >
-                      {CONTACT_EMAIL}
+                      {PRIVACY_CONTACT_EMAIL}
                     </a>
                   )}
                 </span>
