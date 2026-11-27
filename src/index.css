@@ -1,0 +1,246 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-ui: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-serif-classic: 'Lora', Georgia, serif;
+    --font-serif-editorial: 'Fraunces', Georgia, serif;
+    --font-dyslexic: 'Atkinson Hyperlegible', system-ui, sans-serif;
+    --button-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.4),
+      0 1px 2px rgba(35, 30, 24, 0.13),
+      0 2px 4px rgba(35, 30, 24, 0.05);
+    --button-shadow-active:
+      inset 0 2px 4px rgba(35, 30, 24, 0.17),
+      0 1px 0 rgba(255, 255, 255, 0.24);
+    --button-bare-shadow:
+      drop-shadow(0 1px 0 rgba(255, 255, 255, 0.42))
+      drop-shadow(0 1px 2px rgba(35, 30, 24, 0.2));
+    /*
+     * Sombra de "flotar" sólo para superficies grandes que el sistema de
+     * botones no alcanza (las carátulas son bg-transparent): una sombra de
+     * contacto y otra amplia. Los iconos con borde ya usan --button-shadow,
+     * que trae reposo y :active.
+     */
+    --float-shadow:
+      0 2px 4px rgba(35, 30, 24, 0.12),
+      0 12px 24px rgba(35, 30, 24, 0.12);
+  }
+
+  .dark {
+    --button-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.055),
+      0 1px 2px rgba(0, 0, 0, 0.46),
+      0 2px 5px rgba(0, 0, 0, 0.24);
+    --button-shadow-active:
+      inset 0 2px 4px rgba(0, 0, 0, 0.5),
+      0 1px 0 rgba(255, 255, 255, 0.04);
+    --button-bare-shadow:
+      drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5))
+      drop-shadow(0 2px 4px rgba(0, 0, 0, 0.32));
+    --float-shadow:
+      0 2px 4px rgba(0, 0, 0, 0.5),
+      0 14px 28px rgba(0, 0, 0, 0.38);
+  }
+
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    transition: box-shadow 140ms ease, filter 140ms ease;
+  }
+
+  /*
+   * Controles contenidos: sólo cuentan los tokens reales de fondo, borde o
+   * sombra. Así `hover:bg-*` o `hover:border-*` no convierten un enlace de
+   * texto en una caja con sombra.
+   */
+  button:not(:disabled):is(
+      [class^='border'],
+      [class*=' border'],
+      [class^='bg-'],
+      [class*=' bg-'],
+      [class^='shadow'],
+      [class*=' shadow']
+    ):not([class^='bg-transparent'], [class*=' bg-transparent']),
+  [role='button']:not([aria-disabled='true']):is(
+      [class^='border'],
+      [class*=' border'],
+      [class^='bg-'],
+      [class*=' bg-'],
+      [class^='shadow'],
+      [class*=' shadow']
+    ):not([class^='bg-transparent'], [class*=' bg-transparent']) {
+    box-shadow: var(--button-shadow);
+  }
+
+  button:not(:disabled):is(
+      [class^='border'],
+      [class*=' border'],
+      [class^='bg-'],
+      [class*=' bg-'],
+      [class^='shadow'],
+      [class*=' shadow']
+    ):not([class^='bg-transparent'], [class*=' bg-transparent']):active,
+  [role='button']:not([aria-disabled='true']):is(
+      [class^='border'],
+      [class*=' border'],
+      [class^='bg-'],
+      [class*=' bg-'],
+      [class^='shadow'],
+      [class*=' shadow']
+    ):not([class^='bg-transparent'], [class*=' bg-transparent']):active {
+    box-shadow: var(--button-shadow-active);
+  }
+
+  /* Controles sólo de texto o icono: sombra sobre el trazo, sin caja. */
+  button:not(:disabled):not(
+      :is(
+        [class^='border'],
+        [class*=' border'],
+        [class^='bg-'],
+        [class*=' bg-'],
+        [class^='shadow'],
+        [class*=' shadow']
+      )
+    ),
+  [role='button']:not([aria-disabled='true']):not(
+      :is(
+        [class^='border'],
+        [class*=' border'],
+        [class^='bg-'],
+        [class*=' bg-'],
+        [class^='shadow'],
+        [class*=' shadow']
+      )
+    ) {
+    filter: var(--button-bare-shadow);
+  }
+
+  /*
+   * La navegación no lleva sombra de caja ni halos: los enlaces ya se
+   * distinguen por su estado activo y así no aparecen rectángulos sueltos.
+   */
+  nav button:not(:disabled),
+  nav button:not(:disabled):active {
+    box-shadow: none !important;
+    filter: none !important;
+  }
+
+  button:disabled,
+  [role='button'][aria-disabled='true'] {
+    box-shadow: none;
+    filter: none;
+  }
+
+  html,
+  body {
+    font-family: var(--font-ui);
+    /* iOS no debe inflar el texto al girar a horizontal. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior-y: contain;
+  }
+}
+
+/*
+ * Flotar: fuera de @layer para ganar a las utilidades `shadow-*` y a la sombra
+ * base de botones, que las carátulas no reciben por ser bg-transparent. Sin
+ * transición propia, para no pisar la que anima el carrusel.
+ */
+.pv-float {
+  box-shadow: var(--float-shadow);
+}
+
+/* Subtle E-Ink matte micro-grain texture */
+.eink-paper-texture {
+  background-image: radial-gradient(rgba(24, 24, 22, 0.035) 1px, transparent 0);
+  background-size: 3px 3px;
+}
+
+.dark .eink-paper-texture {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 0);
+  background-size: 4px 4px;
+}
+
+/* E-Ink optical refresh flash */
+@keyframes eink-flash {
+  0% {
+    filter: invert(0.82) contrast(1.2);
+    opacity: 0.72;
+  }
+  55% {
+    filter: invert(0.18) contrast(1.05);
+    opacity: 0.92;
+  }
+  100% {
+    filter: none;
+    opacity: 1;
+  }
+}
+
+.animate-eink-refresh {
+  animation: eink-flash 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Giro de página sutil para el lector horizontal. */
+@keyframes page-turn-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-page-turn {
+  animation: page-turn-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-eink-refresh,
+  .animate-page-turn {
+    animation: none;
+  }
+}
+
+/* Safe area padding helpers for Android/iOS notched viewports */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: max(0px, env(safe-area-inset-top));
+}
+
+/* En horizontal, iPhone y algunos plegables recortan los laterales. */
+.safe-x {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* Paneles anclados al borde izquierdo (índice). */
+.safe-l {
+  padding-left: env(safe-area-inset-left);
+}
+
+/* Tabular figures for page numbers & progress */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ajustes plegables: quita el triángulo nativo y gira el chevron. */
+.settings-disclosure > summary {
+  list-style: none;
+}
+
+.settings-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-disclosure[open] .settings-disclosure-chevron {
+  transform: rotate(180deg);
+}
