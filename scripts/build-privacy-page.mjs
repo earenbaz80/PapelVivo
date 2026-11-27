@@ -267,7 +267,9 @@ async function emit(relativePath, html) {
 // capturas de `docs/`). Sólo se limpia lo que genera este script.
 await rm(path.join(outDir, 'privacidad'), { recursive: true, force: true });
 await emit('index.html', renderIndex());
-await emit('.nojekyll', '');
+// Un byte (salto de línea) para que regenerar no cambie el archivo ya
+// publicado, que Pages creó con ese contenido.
+await emit('.nojekyll', '\n');
 for (const lang of LANGS) {
   const relative = lang === DEFAULT_LANG ? 'privacidad/index.html' : `privacidad/${lang}/index.html`;
   await emit(relative, renderPrivacyPage(lang));
