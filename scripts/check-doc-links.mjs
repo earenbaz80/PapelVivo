@@ -5,20 +5,33 @@
  * usa GitHub al renderizar un heading, así que renombrar una sección rompe el
  * chequeo en vez de dejar un enlace muerto.
  *
- *   bun scripts/check-doc-links.mjs              # README.md y RUNBOOK.md
+ *   bun scripts/check-doc-links.mjs              # todos los .md versionados
  *   bun scripts/check-doc-links.mjs RUNBOOK.md   # sólo los que se indiquen
+ *
+ * Un enlace a una ruta ignorada por git (por ejemplo `play-store/ficha/`, que
+ * se genera en local) no falla: avisa. Así el chequeo distingue «roto» de
+ * «existe sólo en tu máquina».
  */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dir, '..');
-const DEFAULT_FILES = ['README.md', 'RUNBOOK.md'];
 
-const requested = process.argv.slice(2).filter((arg) => !arg.startsWith('-'));
-const files = (requested.length > 0 ? requested : DEFAULT_FILES).map((name) => ({
-  relative: name,
-  absolute: path.resolve(ROOT, name),
-}));
+/** Los .md que git versiona: la lista no envejece cuando se agrega un doc. */
+function versionedMarkdown() {
+  const result = spawnSync('git', ['ls-files', '-z', '--', '*.md'], { cwd: ROOT, encoding: 'utf8' });
+  if (result.status !== 0) return ['README.md', 'RUNBOOK.md'];
+  return result.stdout.split('\0').filter(Boolean).sort();
+}
+
+/** ¿La ruta está en .gitignore? (no se puede chequear fuera del repo) */
+function isIgnored(absolute) {
+  const relative = path.relative(ROOT, absolute);
+  if (!relative || relative.startsWith('..')) return false;
+  const result = spawnSync('git', ['check-ignore', '-q', '--', relative], { cwd: ROOT });
+  return result.status === 0;
+}
 
 /** Ancla que genera GitHub para un heading: minúsculas, sin puntuación, guiones. */
 function slugify(heading) {
@@ -48,7 +61,14 @@ function readMarkdown(target) {
   return cache.get(target);
 }
 
+const requested = process.argv.slice(2).filter((arg) => !arg.startsWith('-'));
+const files = (requested.length > 0 ? requested : versionedMarkdown()).map((name) => ({
+  relative: name,
+  absolute: path.resolve(ROOT, name),
+}));
+
 const failures = [];
+const warnings = [];
 const summary = [];
 
 for (const file of files) {
@@ -66,18 +86,27 @@ for (const file of files) {
 
     const [rawPath, anchor] = target.split('#');
     const resolved = rawPath === '' ? file.absolute : path.resolve(path.dirname(file.absolute), rawPath);
+    const relative = path.relative(ROOT, resolved) || '.';
 
     if (!fs.existsSync(resolved)) {
-      failures.push(`${file.relative} → ${target}: no existe ${path.relative(ROOT, resolved)}`);
+      if (isIgnored(resolved)) {
+        warnings.push(`${file.relative} → ${target}: ${relative} está en .gitignore (sólo existe en local)`);
+      } else {
+        failures.push(`${file.relative} → ${target}: no existe ${relative}`);
+      }
+      continue;
+    }
+
+    if (isIgnored(resolved)) {
+      warnings.push(`${file.relative} → ${target}: ${relative} está en .gitignore y no se publica con el repo`);
+      checked += 1;
       continue;
     }
 
     if (anchor && resolved.endsWith('.md')) {
       const anchors = anchorsOf(readMarkdown(resolved));
       if (!anchors.has(anchor)) {
-        failures.push(
-          `${file.relative} → ${target}: el ancla «${anchor}» no está en ${path.relative(ROOT, resolved)}`
-        );
+        failures.push(`${file.relative} → ${target}: el ancla «${anchor}» no está en ${relative}`);
         continue;
       }
     }
@@ -87,10 +116,15 @@ for (const file of files) {
   summary.push(`${file.relative}: ${checked}`);
 }
 
+for (const warning of warnings) console.warn(`⚠ ${warning}`);
+
 if (failures.length > 0) {
   for (const failure of failures) console.error(`✖ ${failure}`);
   console.error(`\n${failures.length} enlace(s) roto(s) en la documentación.`);
   process.exit(1);
 }
 
-console.log(`Enlaces internos revisados (${summary.join(', ')}): todos apuntan a archivos y anclas existentes.`);
+const warningNote = warnings.length > 0 ? ` ${warnings.length} aviso(s) por rutas en .gitignore.` : '';
+console.log(
+  `Enlaces internos revisados (${summary.join(', ')}): todos apuntan a archivos y anclas existentes.${warningNote}`
+);
