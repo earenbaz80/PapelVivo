@@ -376,7 +376,6 @@ const LibraryCarousel: React.FC<LibraryCarouselProps> = ({
 
   const step = compact ? 128 : 200;
   const depth = compact ? 110 : 170;
-  const cardWidth = compact ? 'w-56' : 'w-60 sm:w-64 md:w-72 lg:w-80';
   const currentProgress = progressMap[current.id];
   const currentCollections = collectionsState.assignments[current.id] ?? [];
   const collectionOptions = [
@@ -388,7 +387,7 @@ const LibraryCarousel: React.FC<LibraryCarouselProps> = ({
   ];
 
   return (
-    <div className="mx-auto w-full max-w-7xl">
+    <div className="mx-auto w-full max-w-7xl lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-center lg:gap-x-8 lg:gap-y-3">
       <div
         role="region"
         aria-roledescription="carousel"
@@ -396,7 +395,7 @@ const LibraryCarousel: React.FC<LibraryCarouselProps> = ({
         tabIndex={0}
         onKeyDown={handleCarouselKeyDown}
         {...swipeHandlers}
-        className="relative flex h-[400px] sm:h-[480px] lg:h-[560px] items-center justify-center overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309] sm:rounded-2xl"
+        className="relative flex h-[46svh] max-h-[26rem] min-h-[16rem] items-center justify-center overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309] sm:h-[52svh] sm:max-h-[30rem] lg:col-start-1 lg:row-start-1 lg:h-[calc(100svh-20rem)] lg:max-h-[34rem] lg:min-h-[18rem] xl:h-[calc(100svh-17rem)] sm:rounded-2xl"
         style={{ perspective: '1400px', touchAction: 'pan-y pinch-zoom' }}
       >
         <div
@@ -440,7 +439,7 @@ const LibraryCarousel: React.FC<LibraryCarouselProps> = ({
                 aria-label={offset === 0 ? `${ui.openBook}: ${book.title}` : book.title}
                 aria-current={offset === 0 ? 'true' : undefined}
                 tabIndex={offset === 0 ? 0 : -1}
-                className={`absolute left-1/2 top-1/2 ${cardWidth} aspect-[3/4] overflow-hidden rounded-2xl bg-transparent pv-float cursor-pointer transition-all duration-500 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]`}
+                className="absolute left-1/2 top-1/2 h-[calc(100%-2.5rem)] w-auto aspect-[3/4] overflow-hidden rounded-2xl bg-transparent pv-float cursor-pointer transition-all duration-500 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]"
                 style={{
                   transform: `translate(-50%, -50%) translateX(${offset * step}px) translateZ(${-distance * depth}px) rotateY(${offset * -30}deg) scale(${1 - distance * 0.055})`,
                   opacity: distance === 0 ? 1 : distance === 1 ? 0.78 : 0.38,
@@ -469,7 +468,7 @@ const LibraryCarousel: React.FC<LibraryCarouselProps> = ({
       </div>
 
       <div
-        className="mt-3 flex items-center justify-center gap-2"
+        className="mt-3 flex items-center justify-center gap-2 lg:col-start-1 lg:row-start-2 lg:mt-0"
         role="group"
         aria-label={ui.libraryCarouselView}
       >
@@ -506,10 +505,10 @@ const LibraryCarousel: React.FC<LibraryCarouselProps> = ({
         </button>
       </div>
 
-      <div className="mx-auto mt-4 max-w-3xl">
-        <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+      <div className="mx-auto mt-4 max-w-3xl lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:mt-0 lg:max-w-none lg:self-center">
+        <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 lg:flex-col lg:items-start lg:gap-5">
           <div className="min-w-0 text-center sm:text-left">
-            <h3 className="text-2xl sm:text-3xl font-semibold leading-tight text-balance">
+            <h3 className="text-2xl sm:text-3xl lg:text-2xl font-semibold leading-tight text-balance">
               {current.title}
             </h3>
             <p className={`mt-1 text-sm truncate ${t.mutedClass}`}>{current.author}</p>
@@ -519,7 +518,7 @@ const LibraryCarousel: React.FC<LibraryCarouselProps> = ({
             </p>
           </div>
 
-          <div className="flex w-full max-w-xs items-center justify-center gap-2 sm:w-auto sm:max-w-none sm:justify-end">
+          <div className="flex w-full max-w-xs items-center justify-center gap-2 sm:w-auto sm:max-w-none sm:justify-end lg:w-full lg:justify-start">
             <button
               type="button"
               onClick={() => onOpenBook(current)}
