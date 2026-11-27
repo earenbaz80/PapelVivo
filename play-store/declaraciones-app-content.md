@@ -18,7 +18,7 @@ junto con la ficha y la versión.
 | 5 | Apps de salud | **Ninguna función de salud** |
 | 6 | Anuncios | **No, mi app no contiene anuncios** |
 | 7 | Detalles de acceso | **La app no está restringida**: todo disponible sin acceso especial |
-| 8 | Política de privacidad | `https://papelvivo-4f4eqc.freebuff.site/privacidad` |
+| 8 | Política de privacidad | `https://earenbaz80.github.io/PapelVivo/privacidad/` |
 | 9 | Funciones financieras | **Mi app no ofrece ninguna función financiera** |
 | 10 | Apps gubernamentales | **No**: ni un gobierno ni alguien en su nombre desarrolló la app |
 

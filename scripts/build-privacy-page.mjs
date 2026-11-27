@@ -45,6 +45,19 @@ const outDir = path.resolve(readFlag('out', 'pages-dist'));
 const base = readFlag('base', 'https://earenbaz80.github.io/PapelVivo').replace(/\/+$/, '');
 const email = PRIVACY_CONTACT_EMAIL;
 
+// `--langs es,en` limita los idiomas publicados; por defecto van los seis. Sirve
+// para publicar sólo el español sin dejar enlaces a traducciones que no existen.
+const requestedLangs = readFlag('langs', LANGUAGES.join(','))
+  .split(',')
+  .map((code) => code.trim())
+  .filter(Boolean);
+for (const code of requestedLangs) {
+  if (!LANGUAGES.includes(code)) {
+    throw new Error(`Idioma desconocido: ${code} (disponibles: ${LANGUAGES.join(', ')})`);
+  }
+}
+const LANGS = requestedLangs;
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (char) => HTML_ESCAPES[char] ?? char);
 }
@@ -152,11 +165,11 @@ function renderPrivacyPage(lang) {
   const langHref = (code) =>
     code === DEFAULT_LANG ? prefix || './' : `${prefix}${code}/`;
 
-  const alternates = LANGUAGES.map(
+  const alternates = LANGS.map(
     (code) => `<link rel="alternate" hreflang="${code}" href="${langHref(code)}">`
   ).join('\n  ');
 
-  const languageLinks = LANGUAGES.map((code) => {
+  const languageLinks = LANGS.map((code) => {
     const current = code === lang ? ' aria-current="page"' : '';
     return `<a href="${langHref(code)}" hreflang="${code}"${current}>${code}</a>`;
   }).join('\n      ');
@@ -250,10 +263,12 @@ async function emit(relativePath, html) {
   written.push(relativePath);
 }
 
-await rm(outDir, { recursive: true, force: true });
+// No se borra `outDir` entero: puede contener otros archivos (por ejemplo, las
+// capturas de `docs/`). Sólo se limpia lo que genera este script.
+await rm(path.join(outDir, 'privacidad'), { recursive: true, force: true });
 await emit('index.html', renderIndex());
 await emit('.nojekyll', '');
-for (const lang of LANGUAGES) {
+for (const lang of LANGS) {
   const relative = lang === DEFAULT_LANG ? 'privacidad/index.html' : `privacidad/${lang}/index.html`;
   await emit(relative, renderPrivacyPage(lang));
 }
