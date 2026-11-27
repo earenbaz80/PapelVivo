@@ -49,6 +49,42 @@ Variable opcional del repositorio, sólo si no querés el método por defecto (`
 
 - [ ] `IOS_EXPORT_METHOD` = `development` o `app-store-connect`
 
+### Acceso al remoto por SSH (configurado en esta máquina)
+
+El remoto quedó en SSH y la clave vive fuera del repo, en el home:
+
+| Qué | Dónde |
+|---|---|
+| clave privada | `~/.ssh/papelvivo_ed25519` (permisos `600`, sin passphrase) |
+| clave pública | `~/.ssh/papelvivo_ed25519.pub` |
+| comando ssh del repo | `core.sshCommand` **local** con `-i` y `-o IdentitiesOnly=yes` |
+| remoto | `git@github.com:earenbaz80/PapelVivo.git` |
+
+Con estos comandos quedó así:
+
+```bash
+ssh-keygen -t ed25519 -C "papelvivo@<máquina>" -f ~/.ssh/papelvivo_ed25519 -N ""
+git config core.sshCommand "ssh -i ~/.ssh/papelvivo_ed25519 -o IdentitiesOnly=yes"
+git remote set-url origin git@github.com:earenbaz80/PapelVivo.git
+```
+
+El `-o IdentitiesOnly=yes` es lo que impide que SSH ofrezca otras claves antes y que GitHub corte la conexión por demasiados intentos. La configuración es por repo: no toca `~/.ssh/config` ni la global de git.
+
+La pública se carga una sola vez en GitHub → *Settings → SSH and GPG keys → New SSH key*:
+
+```bash
+cat ~/.ssh/papelvivo_ed25519.pub
+```
+
+Verificación: tiene que saludar con el usuario y aclarar que no hay shell.
+
+```bash
+ssh -T git@github.com
+# Hi earenbaz80! You've successfully authenticated, but GitHub does not provide shell access.
+```
+
+Mientras la clave no esté cargada, cualquier operación contra el remoto falla con `Permission denied (publickey)`; eso es esperado. Para volver a HTTPS —por ejemplo para leer sin credenciales, ya que el repo es público— alcanza con `git remote set-url origin https://github.com/earenbaz80/PapelVivo.git`.
+
 ## 2. Orden de empuje
 
 ```bash
