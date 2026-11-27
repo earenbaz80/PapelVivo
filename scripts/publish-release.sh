@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Adjunta archivos al release del tag y lo publica recién cuando están el APK y
+# el IPA. Lo llaman los dos workflows (APK e IPA), que corren en paralelo.
+#
+#   bash scripts/publish-release.sh v1.0.1 dist/papelvivo-1.0.1.apk dist/papelvivo-1.0.1.apk.sha256
+#
+# El release se crea como **borrador**: nadie lo ve hasta que el último workflow
+# termina de subir lo suyo. Si el otro archivo todavía no está, el release queda
+# en borrador y lo publica el workflow que suba el último. Necesita `gh` en el
+# PATH y `GH_TOKEN` con permiso de escritura sobre los releases.
+set -euo pipefail
+
+tag="${1:-}"
+if [ -z "$tag" ]; then
+  echo "Uso: bash scripts/publish-release.sh <tag> <archivo>..." >&2
+  exit 1
+fi
+shift
+if [ "$#" -eq 0 ]; then
+  echo "Falta al menos un archivo para adjuntar al release $tag." >&2
+  exit 1
+fi
+
+version="${tag#v}"
+apk_name="papelvivo-${version}.apk"
+ipa_name="papelvivo-${version}.ipa"
+
+# 1. Asegurar que el release existe, en borrador. Los dos workflows pueden
+#    intentar crearlo a la vez: el que pierde reintenta y sigue.
+for attempt in 1 2 3 4 5; do
+  if gh release view "$tag" > /dev/null 2>&1; then
+    break
+  fi
+  gh release create "$tag" --draft --title "PapelVivo $version" --generate-notes > /dev/null 2>&1 || true
+  sleep 3
+done
+if ! gh release view "$tag" > /dev/null; then
+  echo "No se pudo crear ni encontrar el release $tag." >&2
+  exit 1
+fi
+
+# 2. Subir cada archivo, con reintentos por si la API falla transitoriamente.
+for file in "$@"; do
+  if [ ! -f "$file" ]; then
+    echo "No existe el archivo a adjuntar: $file" >&2
+    exit 1
+  fi
+  uploaded=""
+  for attempt in 1 2 3 4 5; do
+    if gh release upload "$tag" "$file" --clobber; then
+      uploaded=1
+      break
+    fi
+    sleep 5
+  done
+  if [ -z "$uploaded" ]; then
+    echo "No se pudo subir $file al release $tag tras 5 intentos." >&2
+    exit 1
+  fi
+done
+
+# 3. Publicar sólo cuando están los dos archivos y el release sigue en borrador.
+if [ "$(gh release view "$tag" --json isDraft -q .isDraft)" != "true" ]; then
+  echo "El release $tag ya estaba publicado; sólo se actualizaron los archivos."
+  exit 0
+fi
+
+assets=$(gh release view "$tag" --json assets -q '.assets[].name')
+missing=""
+grep -qx "$apk_name" <<< "$assets" || missing="$missing $apk_name"
+grep -qx "$ipa_name" <<< "$assets" || missing="$missing $ipa_name"
+if [ -n "$missing" ]; then
+  echo "Release $tag en borrador: falta$missing. Lo publica el workflow que suba el último archivo."
+  exit 0
+fi
+
+if gh release edit "$tag" --draft=false; then
+  echo "Release $tag publicado con APK e IPA."
+  exit 0
+fi
+# Los dos workflows pueden llegar acá en el mismo instante: si el otro publicó
+# primero, esto no es un fallo.
+if [ "$(gh release view "$tag" --json isDraft -q .isDraft)" = "false" ]; then
+  echo "El release $tag ya estaba publicado."
+  exit 0
+fi
+echo "No se pudo publicar el release $tag." >&2
+exit 1
