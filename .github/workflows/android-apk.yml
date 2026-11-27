@@ -85,13 +85,21 @@ jobs:
           yes | sdkmanager --sdk_root="${ANDROID_HOME}" --licenses > /dev/null || true
           sdkmanager --sdk_root="${ANDROID_HOME}" --install \
             "platforms;android-36" "build-tools;36.0.0" "platform-tools"
-          for tool in aapt2 apksigner; do
-            if [ ! -x "${ANDROID_HOME}/build-tools/36.0.0/$tool" ]; then
-              echo "El SDK no trajo $tool en build-tools/36.0.0; revisá el paquete instalado." >&2
-              exit 1
+          # La carpeta se resuelve en vez de fijarla: el runner puede traer
+          # otra versión de build-tools además de la que se instala acá, y
+          # build-apk.mjs busca aapt2 y apksigner por su cuenta.
+          build_tools=""
+          while IFS= read -r dir; do
+            if [ -x "$dir/aapt2" ] && [ -x "$dir/apksigner" ]; then
+              build_tools="$dir"
+              break
             fi
-          done
-          echo "SDK listo: android-36 y build-tools 36.0.0."
+          done < <(ls -d "${ANDROID_HOME}"/build-tools/*/ 2> /dev/null | sort -rV)
+          if [ -z "$build_tools" ]; then
+            echo "Ninguna carpeta de build-tools trae aapt2 y apksigner." >&2
+            exit 1
+          fi
+          echo "SDK listo: android-36 y build-tools $(basename "$build_tools")."
 
       - name: Instalar dependencias
         run: bun install --frozen-lockfile

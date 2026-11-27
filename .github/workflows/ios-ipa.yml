@@ -87,15 +87,18 @@ jobs:
           rm -f /tmp/cert.p12
           security find-identity -v -p codesigning "$keychain" > /tmp/identities.txt
           cat /tmp/identities.txt
-          # Sin identidad válida xcodebuild falla más adelante con un error
-          # opaco: si el .p12 está caducado o sin clave privada, conviene
-          # saberlo acá. (grep lee el archivo, no una tubería, para no
-          # disparar SIGPIPE bajo pipefail.)
-          if ! grep -q 'Apple ' /tmp/identities.txt; then
-            echo "El .p12 no dejó ninguna identidad de firma utilizable." >&2
+          # `-v` lista sólo las identidades válidas, así que se cuentan las
+          # líneas numeradas en vez de buscar un nombre concreto: según el
+          # método sirven «Apple Distribution», «iPhone Distribution» o «Apple
+          # Development». (grep lee el archivo, no una tubería, para no disparar
+          # SIGPIPE bajo pipefail.)
+          valid=$(grep -cE '^[[:space:]]*[0-9]+\)[[:space:]]' /tmp/identities.txt || true)
+          if [ "${valid:-0}" -eq 0 ]; then
+            echo "El .p12 no dejó ninguna identidad de firma válida." >&2
             echo "Revisá que el certificado no esté caducado y que incluya la clave privada." >&2
             exit 1
           fi
+          echo "$valid identidad(es) de firma disponibles en el llavero."
 
       - name: Instalar el provisioning profile
         env:
