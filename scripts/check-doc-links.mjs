@@ -1,24 +1,24 @@
 #!/usr/bin/env bun
 /**
- * Comprueba que los enlaces internos de RUNBOOK.md apunten a archivos y anclas
- * que existen de verdad. Las anclas se calculan con la misma regla que usa
- * GitHub al renderizar un heading, así que un renombre de sección en el README
- * rompe el chequeo en vez de dejar un enlace muerto.
+ * Comprueba que los enlaces internos de la documentación apunten a archivos y
+ * anclas que existen de verdad. Las anclas se calculan con la misma regla que
+ * usa GitHub al renderizar un heading, así que renombrar una sección rompe el
+ * chequeo en vez de dejar un enlace muerto.
  *
- *   bun scripts/check-doc-links.mjs
- *   bun scripts/check-doc-links.mjs RUNBOOK.md
+ *   bun scripts/check-doc-links.mjs              # README.md y RUNBOOK.md
+ *   bun scripts/check-doc-links.mjs RUNBOOK.md   # sólo los que se indiquen
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dir, '..');
-const relative = process.argv[2] ?? 'RUNBOOK.md';
-const file = path.resolve(ROOT, relative);
+const DEFAULT_FILES = ['README.md', 'RUNBOOK.md'];
 
-if (!fs.existsSync(file)) {
-  console.error(`✖ No existe ${relative}`);
-  process.exit(1);
-}
+const requested = process.argv.slice(2).filter((arg) => !arg.startsWith('-'));
+const files = (requested.length > 0 ? requested : DEFAULT_FILES).map((name) => ({
+  relative: name,
+  absolute: path.resolve(ROOT, name),
+}));
 
 /** Ancla que genera GitHub para un heading: minúsculas, sin puntuación, guiones. */
 function slugify(heading) {
@@ -48,40 +48,49 @@ function readMarkdown(target) {
   return cache.get(target);
 }
 
-const markdown = readMarkdown(file);
-const links = [...markdown.matchAll(/\[([^\]]*)\]\(([^)\s]+)\)/g)].map((match) => ({
-  text: match[1],
-  target: match[2],
-}));
-
 const failures = [];
-let checked = 0;
+const summary = [];
 
-for (const link of links) {
-  if (/^(https?:|mailto:|tel:)/i.test(link.target)) continue;
-
-  const [rawPath, anchor] = link.target.split('#');
-  const target = rawPath === '' ? file : path.resolve(path.dirname(file), rawPath);
-
-  if (!fs.existsSync(target)) {
-    failures.push(`${link.target}: no existe ${path.relative(ROOT, target)}`);
+for (const file of files) {
+  if (!fs.existsSync(file.absolute)) {
+    failures.push(`${file.relative}: el archivo no existe`);
     continue;
   }
 
-  if (anchor && target.endsWith('.md')) {
-    const anchors = anchorsOf(readMarkdown(target));
-    if (!anchors.has(anchor)) {
-      failures.push(`${link.target}: el ancla «${anchor}» no está en ${path.relative(ROOT, target)}`);
+  const markdown = readMarkdown(file.absolute);
+  const links = [...markdown.matchAll(/\[([^\]]*)\]\(([^)\s]+)\)/g)].map((match) => match[2]);
+  let checked = 0;
+
+  for (const target of links) {
+    if (/^(https?:|mailto:|tel:)/i.test(target)) continue;
+
+    const [rawPath, anchor] = target.split('#');
+    const resolved = rawPath === '' ? file.absolute : path.resolve(path.dirname(file.absolute), rawPath);
+
+    if (!fs.existsSync(resolved)) {
+      failures.push(`${file.relative} → ${target}: no existe ${path.relative(ROOT, resolved)}`);
       continue;
     }
+
+    if (anchor && resolved.endsWith('.md')) {
+      const anchors = anchorsOf(readMarkdown(resolved));
+      if (!anchors.has(anchor)) {
+        failures.push(
+          `${file.relative} → ${target}: el ancla «${anchor}» no está en ${path.relative(ROOT, resolved)}`
+        );
+        continue;
+      }
+    }
+    checked += 1;
   }
-  checked += 1;
+
+  summary.push(`${file.relative}: ${checked}`);
 }
 
 if (failures.length > 0) {
-  for (const failure of failures) console.error(`✖ ${relative} → ${failure}`);
-  console.error(`\n${failures.length} enlace(s) roto(s) en ${relative}.`);
+  for (const failure of failures) console.error(`✖ ${failure}`);
+  console.error(`\n${failures.length} enlace(s) roto(s) en la documentación.`);
   process.exit(1);
 }
 
-console.log(`Enlaces de ${relative}: ${checked} apuntan a archivos y anclas existentes.`);
+console.log(`Enlaces internos revisados (${summary.join(', ')}): todos apuntan a archivos y anclas existentes.`);
