@@ -65,6 +65,7 @@ import {
   LINE_HEIGHT_VALUES,
   MARGIN_CLASSES,
   PARAGRAPH_SPACING_CLASSES,
+  READING_HEADING,
   THEME_TOKENS,
   VERTICAL_MARGIN_CLASSES,
 } from '../utils/themeTokens';
@@ -219,11 +220,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   } | null>(null);
   const refreshTimerRef = useRef<number | null>(null);
   const mainCanvasRef = useRef<HTMLElement | null>(null);
+  const canvasObserverRef = useRef<ResizeObserver | null>(null);
   const brightnessOverlayRef = useRef<HTMLDivElement | null>(null);
   const [canvasSize, setCanvasSize] = useState<{ width: number; height: number }>(() => ({
     width: adaptive.width,
     height: Math.max(240, adaptive.height - 104),
   }));
+  const [fontsReady, setFontsReady] = useState(0);
 
   // Lectura en voz alta: Web Speech API en la web, motor TTS del sistema en
   // las apps nativas (el WebView de Android no tiene speechSynthesis).
@@ -390,23 +393,69 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }
   }, [focusMode, anyReaderOverlayOpen]);
 
+  // Se mide al montar y en cada cambio de tamaño. Con un efecto de montaje el
+  // primer measurement llegaba antes de que el header y el footer tuvieran su
+  // alto final, y el paginador trabajaba con una altura de más: la última línea
+  // se salía de la página.
+  const measureCanvas = useCallback((el: HTMLElement) => {
+    const styles = getComputedStyle(el);
+    const rect = el.getBoundingClientRect();
+    const w = Math.round(
+      rect.width - (parseFloat(styles.paddingLeft) || 0) - (parseFloat(styles.paddingRight) || 0)
+    );
+    const h = Math.round(
+      rect.height - (parseFloat(styles.paddingTop) || 0) - (parseFloat(styles.paddingBottom) || 0)
+    );
+    if (w <= 0 || h <= 0) return;
+    setCanvasSize((prev) =>
+      Math.abs(prev.width - w) >= 2 || Math.abs(prev.height - h) >= 2
+        ? { width: w, height: h }
+        : prev
+    );
+  }, []);
+
+  const attachCanvas = useCallback(
+    (el: HTMLElement | null) => {
+      canvasObserverRef.current?.disconnect();
+      canvasObserverRef.current = null;
+      mainCanvasRef.current = el;
+      if (!el) return;
+      measureCanvas(el);
+      if (typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(() => measureCanvas(el));
+      observer.observe(el);
+      canvasObserverRef.current = observer;
+    },
+    [measureCanvas]
+  );
+
+  // El observador del canvas no siempre dispara cuando cambia la ventana (por
+  // ejemplo al rotar o al cambiar el ancho de la app): se vuelve a medir aquí.
   useEffect(() => {
-    const el = mainCanvasRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver((entries) => {
-      const rect = entries[0]?.contentRect;
-      if (!rect) return;
-      const w = Math.round(rect.width);
-      const h = Math.round(rect.height);
-      if (w <= 0 || h <= 0) return;
-      setCanvasSize((prev) =>
-        Math.abs(prev.width - w) >= 2 || Math.abs(prev.height - h) >= 2
-          ? { width: w, height: h }
-          : prev
-      );
+    const remeasure = () => {
+      const el = mainCanvasRef.current;
+      if (el) measureCanvas(el);
+    };
+    window.addEventListener('resize', remeasure);
+    window.addEventListener('orientationchange', remeasure);
+    return () => {
+      window.removeEventListener('resize', remeasure);
+      window.removeEventListener('orientationchange', remeasure);
+    };
+  }, [measureCanvas]);
+
+  // El paginador mide con canvas: si las tipografías todavía no están cargadas
+  // mide la de reserva y la página quedaría corta o recortada. Se repagina
+  // cuando el navegador termina de cargarlas.
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.fonts) return;
+    let alive = true;
+    document.fonts.ready.then(() => {
+      if (alive) setFontsReady((value) => value + 1);
     });
-    observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      alive = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -507,20 +556,27 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       verticalMargins: settings.verticalMargins ?? 'minimal',
       contentWidth: settings.contentWidth ?? 'full',
       paragraphSpacing: settings.paragraphSpacing ?? 'compact',
+      chapterFlow: settings.chapterFlow ?? false,
       columns: effectiveColumns,
       uiLanguage: settings.uiLanguage ?? 'en',
+      // El paginador mide el texto con esta familia: si no coincide con la que
+      // pinta el lector, la última línea de la página se recorta.
+      fontFamily: FONT_FAMILY_META[settings.fontFamily]?.cssFont,
     });
   }, [
     isComic,
     book.chapters,
     canvasSize.width,
     canvasSize.height,
+    fontsReady,
+    settings.fontFamily,
     settings.fontSize,
     settings.lineHeight,
     settings.margins,
     settings.verticalMargins,
     settings.contentWidth,
     settings.paragraphSpacing,
+    settings.chapterFlow,
     settings.uiLanguage,
     effectiveColumns,
   ]);
@@ -1794,10 +1850,20 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     const rect = range.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) return;
 
+    // Índice y capítulo del bloque seleccionado, no de la página que abrió el
+    // pliego: en dos columnas la columna derecha es `pageIndex + 1` y puede ser
+    // de otro capítulo (un subrayado guardado con el índice de la izquierda
+    // saltaba una página antes y se etiquetaba con el capítulo equivocado).
+    const pageEl = anchorEl?.closest('[data-page-index]');
+    const parsedPage = pageEl ? Number(pageEl.getAttribute('data-page-index')) : NaN;
+    const selectedPageIndex =
+      Number.isInteger(parsedPage) && parsedPage >= 0 && parsedPage < pages.length
+        ? parsedPage
+        : pageIndex;
     const sectionChapter = anchorEl?.closest('[data-chapter-title]')?.getAttribute('data-chapter-title');
     const chapterTitle =
       sectionChapter ||
-      (!isComic ? pages[pageIndex]?.chapterTitle : undefined) ||
+      (!isComic ? pages[selectedPageIndex]?.chapterTitle : undefined) ||
       book.title;
 
     setDictLookup(null);
@@ -1806,7 +1872,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       text: rawText,
       rect: { top: rect.top, bottom: rect.bottom, left: rect.left },
       chapterTitle,
-      pageIndex,
+      pageIndex: selectedPageIndex,
       noteMode: prev?.text === rawText ? prev.noteMode : false,
       noteDraft: prev?.text === rawText ? prev.noteDraft : '',
       selectedColor: prev?.selectedColor ?? 'amber',
@@ -2134,9 +2200,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const rightComic =
     isComic && effectiveColumns === 2 ? book.comicPages![pageIndex + 1] ?? null : null;
 
+  // En un pliego que mezcla dos capítulos la cabecera nombra los dos: quedarse
+  // con el de la página izquierda dejaba la columna derecha sin identificar.
   const currentChapterLabel = isComic
     ? leftComic?.title ?? book.title
-    : leftPage?.chapterTitle ?? book.title;
+    : rightPage && rightPage.chapterTitle !== leftPage?.chapterTitle
+      ? `${leftPage?.chapterTitle ?? book.title} · ${rightPage.chapterTitle}`
+      : leftPage?.chapterTitle ?? book.title;
 
   const readingTimeLabel = useMemo(() => {
     let minutes: number;
@@ -2296,16 +2366,23 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     const speechHighlightClass = isSpokenBlock
       ? `${themeToken.surfaceClass} ring-1 ring-[#B45309]/50 rounded-xl px-2 py-1 transition-colors`
       : 'transition-colors';
+    // El bloque trae su capítulo desde el paginador; el de la página es sólo el
+    // respaldo para los bloques que no pasaron por él (modo vertical, cómics).
+    const blockChapter = block.chapterTitle ?? chapterTitle;
 
     if (block.type === 'heading') {
       return (
         <h2
           key={bIdx}
           data-speech-id={speechBlockId}
-          className={`font-bold tracking-tight text-left mb-3 ${speechHighlightClass}`}
-          style={{ fontSize: `${Math.round(settings.fontSize * 1.32)}px`, lineHeight: 1.25 }}
+          className={`font-bold tracking-tight text-left ${speechHighlightClass}`}
+          style={{
+            fontSize: `${Math.round(settings.fontSize * READING_HEADING.scale)}px`,
+            lineHeight: READING_HEADING.lineHeight,
+            marginBottom: `${READING_HEADING.marginBottom}px`,
+          }}
         >
-          {renderInteractiveText(block.text ?? '', `${prefix}-h-${bIdx}`, chapterTitle)}
+          {renderInteractiveText(block.text ?? '', `${prefix}-h-${bIdx}`, blockChapter)}
         </h2>
       );
     }
@@ -2318,7 +2395,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             isSpokenBlock ? 'ring-1 ring-[#B45309]/60' : ''
           }`}
         >
-          {renderInteractiveText(block.text ?? '', `${prefix}-q-${bIdx}`, chapterTitle)}
+          {renderInteractiveText(block.text ?? '', `${prefix}-q-${bIdx}`, blockChapter)}
         </blockquote>
       );
     }
@@ -2344,7 +2421,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }
     return (
       <p key={bIdx} data-speech-id={speechBlockId} className={speechHighlightClass}>
-        {renderInteractiveText(block.text ?? '', `${prefix}-p-${bIdx}`, chapterTitle)}
+        {renderInteractiveText(block.text ?? '', `${prefix}-p-${bIdx}`, blockChapter)}
       </p>
     );
   };
@@ -3116,7 +3193,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
       {/* Main Page Canvas */}
       <main
-        ref={mainCanvasRef}
+        ref={attachCanvas}
         onClick={handleCanvasTap}
         onDoubleClick={handleCanvasDoubleClick}
         onTouchStart={handleTouchStart}
@@ -3255,6 +3332,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             {/* Left / Single Page */}
             <article
               data-chapter-title={leftPage.chapterTitle}
+              data-page-index={pageIndex}
               className={`select-text flex-1 h-full flex flex-col justify-start overflow-y-auto ${
                 effectiveColumns === 2
                   ? `${settings.margins === 'minimal' ? 'pr-4' : 'pr-7'} border-r ${themeToken.borderClass}`
@@ -3267,6 +3345,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 fontSize: `${settings.fontSize}px`,
                 lineHeight: LINE_HEIGHT_VALUES[settings.lineHeight],
                 textAlign: settings.alignment,
+                // Reserva el canal del scroll: el paginador descuenta ese ancho
+                // y así la barra no cambia el ancho del texto a mitad de página.
+                scrollbarGutter: 'stable',
               }}
             >
               <div className={PARAGRAPH_SPACING_CLASSES[settings.paragraphSpacing ?? 'compact']}>
@@ -3286,6 +3367,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             {effectiveColumns === 2 && (
               <article
                 data-chapter-title={rightPage?.chapterTitle ?? leftPage.chapterTitle}
+                data-page-index={pageIndex + 1}
                 className={`select-text flex-1 h-full ${
                   settings.margins === 'minimal' ? 'pl-4' : 'pl-7'
                 } flex flex-col justify-start overflow-y-auto`}
@@ -3294,6 +3376,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   fontSize: `${settings.fontSize}px`,
                   lineHeight: LINE_HEIGHT_VALUES[settings.lineHeight],
                   textAlign: settings.alignment,
+                  scrollbarGutter: 'stable',
                 }}
               >
                 {rightPage ? (

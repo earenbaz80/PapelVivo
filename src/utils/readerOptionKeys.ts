@@ -1,3 +1,4 @@
+import { Moon, Palette, Sun, Sunset, type LucideIcon } from 'lucide-react';
 import type { UIStrings } from '../i18n/translations';
 import type {
   MarginPreset,
@@ -25,6 +26,18 @@ export const THEME_LABEL_KEYS: Record<ReadingTheme, keyof UIStrings> = {
   sepia: 'themeSepia',
   night: 'themeNight',
   color: 'themeColor',
+};
+
+/**
+ * Icono de cada tema, como componente de lucide y no como JSX: el consumidor
+ * decide tamaño y clases (`const Icon = THEME_ICONS[key]`). Así sumar un tema
+ * es agregar una fila acá, sin tocar las dos pantallas que lo muestran.
+ */
+export const THEME_ICONS: Record<ReadingTheme, LucideIcon> = {
+  eink: Sun,
+  sepia: Sunset,
+  night: Moon,
+  color: Palette,
 };
 
 /** Descripción larga del tema, para las tarjetas de ajustes. */

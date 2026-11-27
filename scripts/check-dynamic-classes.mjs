@@ -6,6 +6,7 @@
  *   `${t.bgClass}/95`        alfa concatenado → `bg-[#F3F2EC]/95` no existe
  *   `hover:${t.bgClass}`     modificador concatenado → `hover:bg-[#F3F2EC]` no existe
  *   `${t.bgClass}!`          `!important` concatenado → `bg-[#F3F2EC]!` no existe
+ *   `bg-${t.bgClass}`        utilidad concatenada → `bg-bg-[#F3F2EC]` no existe
  *
  * En los tres casos la clase no se genera y la superficie queda sin el color o
  * sin el estado (hover, foco, breakpoint) que se pretendía: es la misma familia
@@ -84,6 +85,51 @@ const BRACKET_VARIANT = /(?:aria|data|supports)-\[[^\]\n]{1,60}\]/;
 
 const INTERPOLATION = String.raw`\$\{[^}\n]{1,120}\}`;
 
+/**
+ * Utilidades cuyo prefijo no se usa en este proyecto para otra cosa. Quedan
+ * fuera `p-` y `m-` porque las claves de bloque de lectura y voz tienen esa
+ * forma (`p-${pageIndex}-b-${bIdx}`) y marcarían falso positivo.
+ */
+const BASE_UTILITIES = [
+  'bg',
+  'text',
+  'border',
+  'ring',
+  'ring-offset',
+  'fill',
+  'stroke',
+  'from',
+  'via',
+  'to',
+  'divide',
+  'outline',
+  'decoration',
+  'placeholder',
+  'caret',
+  'accent',
+  'shadow',
+  'opacity',
+  'font',
+  'leading',
+  'tracking',
+  'rounded',
+  'inset',
+  'translate',
+  'scale',
+  'rotate',
+  'gap',
+  'z',
+  'w',
+  'h',
+  'min-w',
+  'max-w',
+  'grid-cols',
+  'col-span',
+  'row-span',
+  'basis',
+  'order',
+];
+
 const CHECKS = [
   {
     kind: 'alfa',
@@ -105,6 +151,12 @@ const CHECKS = [
     reason: '`!` concatenado',
     // `${x}!` (Tailwind 4) y `!${x}` (Tailwind 3).
     pattern: new RegExp(`(?:${INTERPOLATION}!|!${INTERPOLATION})`, 'g'),
+  },
+  {
+    kind: 'base',
+    reason: 'utilidad concatenada',
+    // `bg-${t.bgClass}`, `text-${algo}`: la clase resultante no existe como literal.
+    pattern: new RegExp(`(?<![\\w-])(?:${BASE_UTILITIES.join('|')})-${INTERPOLATION}`, 'g'),
   },
 ];
 

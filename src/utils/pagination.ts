@@ -10,6 +10,7 @@ import type {
   VerticalMarginPreset,
 } from '../types/reader';
 import { getUIStrings } from '../i18n/translations';
+import { READING_HEADING } from './themeTokens';
 
 interface PaginationOptions {
   chapters: BookChapter[];
@@ -21,8 +22,15 @@ interface PaginationOptions {
   verticalMargins?: VerticalMarginPreset;
   contentWidth?: ContentWidthMode;
   paragraphSpacing?: ParagraphSpacingPreset;
+  /**
+   * Deja que el capítulo siguiente siga en la página en curso. Apagado (por
+   * defecto) cada capítulo abre página nueva.
+   */
+  chapterFlow?: boolean;
   columns: 1 | 2;
   uiLanguage?: AppLanguage;
+  /** `fontMeta.cssFont`; admite `var(--font-…)`, que se resuelve en el DOM. */
+  fontFamily?: string;
 }
 
 const LINE_HEIGHT_MULTIPLIER: Record<LineHeightPreset, number> = {
@@ -31,37 +39,177 @@ const LINE_HEIGHT_MULTIPLIER: Record<LineHeightPreset, number> = {
   relaxed: 1.88,
 };
 
-const MARGIN_HORIZONTAL_PX: Record<MarginPreset, number> = {
-  minimal: 24,
-  narrow: 48,
-  medium: 80,
-  wide: 128,
+/** Relleno horizontal de `MARGIN_CLASSES`, en px por lado. */
+const HORIZONTAL_PADDING: Record<MarginPreset, { mobile: number; desktop: number }> = {
+  minimal: { mobile: 8, desktop: 12 },
+  narrow: { mobile: 16, desktop: 24 },
+  medium: { mobile: 24, desktop: 40 },
+  wide: { mobile: 32, desktop: 64 },
 };
 
-const MARGIN_VERTICAL_PX: Record<VerticalMarginPreset, number> = {
-  minimal: 16,
-  compact: 36,
-  normal: 60,
+/** Relleno vertical de `VERTICAL_MARGIN_CLASSES`, en px por lado. */
+const VERTICAL_PADDING: Record<VerticalMarginPreset, { mobile: number; desktop: number }> = {
+  minimal: { mobile: 4, desktop: 6 },
+  compact: { mobile: 10, desktop: 16 },
+  normal: { mobile: 20, desktop: 28 },
 };
 
-const PARAGRAPH_GAP_LINES: Record<ParagraphSpacingPreset, number> = {
-  compact: 0.35,
-  normal: 0.65,
-  relaxed: 0.95,
+/** Separación entre bloques de `PARAGRAPH_SPACING_CLASSES`, en px. */
+const PARAGRAPH_GAP_PX: Record<ParagraphSpacingPreset, number> = {
+  compact: 6,
+  normal: 14,
+  relaxed: 20,
 };
 
-/** Alto estimado de un título de capítulo, en líneas de texto. */
-const HEADING_LINES = 3.2;
-
-/** Líneas de texto que deben acompañar a un título de capítulo en la misma página. */
-const LINES_AFTER_HEADING = 4;
-
-/** Líneas mínimas para abrir un capítulo sin título en la página en curso. */
-const MIN_LINES_FOR_CHAPTER_START = 4;
+/** Breakpoint `sm` de Tailwind: por debajo cambian los rellenos. */
+const SM_BREAKPOINT = 640;
 
 /**
- * Estimates real readable lines per page from the live canvas container
- * so book content dynamically fills the entire available screen area.
+ * Alto de un título, derivado del estilo real del `h2` (`READING_HEADING`) y no
+ * de un número de líneas fijo: un título de una línea costaba 3,2 líneas cuando
+ * se estimaba a ojo.
+ */
+const HEADING_SCALE = READING_HEADING.scale;
+const HEADING_LINE_HEIGHT = READING_HEADING.lineHeight;
+const HEADING_MARGIN_PX = READING_HEADING.marginBottom;
+
+/** `blockquote`: `px-4` (32 en total) y `py-3` (24 en total). */
+const QUOTE_INSET_PX = 32;
+const QUOTE_PADDING_PX = 24;
+
+/** Líneas de texto que deben acompañar a un título para no dejarlo huérfano. */
+const LINES_AFTER_HEADING = 2;
+
+/** Margen para redondeos de subpíxel: nunca se apunta al 100 % exacto. */
+const SAFETY_PX = 4;
+
+/**
+ * Reserva del borde irregular: una línea que mide justo el ancho disponible
+ * puede desbordar por el bearing de la última palabra o por redondeo del
+ * navegador, y entonces el texto pide una línea más de las previstas. Se
+ * descuenta al fijar el ancho de composición para que el corte sea holgado.
+ */
+const RAGGED_EDGE_PX = 1;
+
+/**
+ * Ancho que ocupa la barra de scroll vertical. La página lo reserva con
+ * `scrollbar-gutter: stable`, así que hay que descontarlo del ancho de texto: si
+ * no, la barra aparece, roba ancho y el texto necesita más líneas de las
+ * previstas.
+ */
+function scrollbarGutter(): number {
+  if (typeof document === 'undefined') return 0;
+  const probe = document.createElement('div');
+  probe.style.cssText =
+    'position:absolute;top:-9999px;left:-9999px;width:100px;height:100px;overflow-y:scroll';
+  document.body.appendChild(probe);
+  const gutter = probe.offsetWidth - probe.clientWidth;
+  probe.remove();
+  return Math.max(0, gutter);
+}
+
+/**
+ * Reparte palabras en líneas con el ancho real del texto. Sin DOM (tests,
+ * SSR) cae a una estimación por caracteres, que sólo sirve para no romper.
+ */
+interface Measurer {
+  wrap(
+    words: string[],
+    from: number,
+    font: string,
+    width: number,
+    maxLines: number
+  ): { lines: number; words: number };
+}
+
+function resolveFontFamily(cssFont?: string): string {
+  if (!cssFont) return 'serif';
+  if (typeof document === 'undefined' || !cssFont.startsWith('var(')) return cssFont;
+  const name = cssFont.slice(4, cssFont.lastIndexOf(')')).trim();
+  const resolved = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return resolved || 'serif';
+}
+
+function createMeasurer(): Measurer {
+  let ctx: CanvasRenderingContext2D | null = null;
+  if (typeof document !== 'undefined') {
+    ctx = document.createElement('canvas').getContext('2d');
+  }
+
+  const widths = new Map<string, number>();
+  const widthOf = (font: string, text: string): number => {
+    const key = `${font}\u0000${text}`;
+    const cached = widths.get(key);
+    if (cached !== undefined) return cached;
+    if (!ctx) return 0;
+    ctx.font = font;
+    const measured = ctx.measureText(text).width;
+    widths.set(key, measured);
+    return measured;
+  };
+
+  const avgCharWidth = (font: string): number => {
+    const match = /(\d+(?:\.\d+)?)px/.exec(font);
+    const size = match ? Number(match[1]) : 16;
+    return size * 0.54;
+  };
+
+  return {
+    wrap(words, from, font, width, maxLines) {
+      if (from >= words.length || maxLines < 1) return { lines: 0, words: 0 };
+
+      const hasCanvas = ctx !== null && widthOf(font, 'mmm') > 0;
+      const space = hasCanvas ? widthOf(font, ' ') : 0;
+      const perLine = Math.max(8, Math.floor(width / avgCharWidth(font)));
+
+      let lines = 1;
+      let used = 0;
+      let count = 0;
+      let chars = 0;
+
+      for (let i = from; i < words.length; i += 1) {
+        const word = words[i];
+        if (hasCanvas) {
+          const wordWidth = widthOf(font, word);
+          if (count === 0) {
+            used = wordWidth;
+            count = 1;
+            continue;
+          }
+          if (used + space + wordWidth <= width) {
+            used += space + wordWidth;
+            count += 1;
+            continue;
+          }
+          if (lines >= maxLines) break;
+          lines += 1;
+          used = wordWidth;
+          count += 1;
+          continue;
+        }
+
+        const nextChars = count === 0 ? word.length : chars + 1 + word.length;
+        if (count > 0 && nextChars > perLine) {
+          if (lines >= maxLines) break;
+          lines += 1;
+          chars = word.length;
+          count += 1;
+          continue;
+        }
+        chars = nextChars;
+        count += 1;
+      }
+
+      return { lines, words: count };
+    },
+  };
+}
+
+/**
+ * Estima las páginas de un libro midiendo el texto real. Cada bloque se corta
+ * por líneas que caben de verdad en el alto útil, de modo que la última línea
+ * nunca queda recortada; el corte de párrafo se cobra una sola vez y sólo
+ * cuando el nuevo bloque abre página o sigue a otro bloque del mismo tipo.
  */
 export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
   const {
@@ -74,15 +222,18 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
     verticalMargins = 'minimal',
     contentWidth = 'full',
     paragraphSpacing = 'compact',
+    chapterFlow = false,
     columns,
     uiLanguage = 'en',
+    fontFamily,
   } = options;
   const ui = getUIStrings(uiLanguage);
 
-  const isSmallScreen = containerWidth < 600;
-  const hPad = isSmallScreen
-    ? Math.min(MARGIN_HORIZONTAL_PX[margins], margins === 'minimal' ? 16 : 40)
-    : MARGIN_HORIZONTAL_PX[margins];
+  const isSmallScreen = containerWidth < SM_BREAKPOINT;
+  const horizontal = HORIZONTAL_PADDING[margins];
+  const vertical = VERTICAL_PADDING[verticalMargins];
+  const hPad = 2 * (isSmallScreen ? horizontal.mobile : horizontal.desktop);
+  const vPad = 2 * (isSmallScreen ? vertical.mobile : vertical.desktop);
 
   const spreadGap = margins === 'minimal' ? 32 : 64;
   const maxContentCap =
@@ -97,22 +248,27 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
       ? Math.max(240, (maxContentCap - hPad - spreadGap) / 2)
       : Math.max(240, maxContentCap - hPad);
 
-  const vPad = MARGIN_VERTICAL_PX[verticalMargins] + 16;
-  const usableHeight = Math.max(180, containerHeight - vPad);
+  const usableHeight = Math.max(180, containerHeight - vPad - SAFETY_PX);
+  const textWidth = Math.max(180, singlePageWidth - scrollbarGutter() - RAGGED_EDGE_PX);
   const linePx = fontSize * LINE_HEIGHT_MULTIPLIER[lineHeight];
-  const avgCharWidth = fontSize * 0.52;
-  const charsPerLine = Math.max(20, Math.floor(singlePageWidth / avgCharWidth));
-  const linesPerPage = Math.max(5, Math.floor(usableHeight / linePx));
-  const gapCost = PARAGRAPH_GAP_LINES[paragraphSpacing];
+  const headingFontPx = Math.round(fontSize * HEADING_SCALE);
+  const headingLinePx = headingFontPx * HEADING_LINE_HEIGHT;
+  const gapPx = PARAGRAPH_GAP_PX[paragraphSpacing];
+
+  const family = resolveFontFamily(fontFamily);
+  const bodyFont = `${fontSize}px ${family}`;
+  const headingFont = `700 ${headingFontPx}px ${family}`;
+  const quoteFont = `italic ${fontSize}px ${family}`;
+  const measurer = createMeasurer();
 
   const pages: PaginatedPage[] = [];
   let pageCounter = 1;
 
-  // Estado de la página en curso. Vive fuera del bucle de capítulos para que el
-  // texto siga llenando la misma página cuando un capítulo termina: el salto de
-  // capítulo no debe dejar media hoja en blanco.
+  // Estado de la página en curso. Se vacía al empezar cada capítulo, así que
+  // una página nunca lleva bloques de dos capítulos distintos.
   let currentBlocks: ContentBlock[] = [];
-  let usedLines = 0;
+  let usedPx = 0;
+  let lastType: ContentBlock['type'] | null = null;
   let pageChapterIndex = 0;
   let pageChapterTitle = '';
   let activeChapterIndex = 0;
@@ -127,93 +283,115 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
       blocks: currentBlocks,
     });
     currentBlocks = [];
-    usedLines = 0;
+    usedPx = 0;
+    lastType = null;
   };
 
-  /** La página hereda el capítulo donde empezó, no el que la está llenando. */
+  /**
+   * La página pertenece al capítulo con el que abrió, pero cada bloque lleva su
+   * propio capítulo: si una página llegara a mezclar dos, la cabecera y los
+   * subrayados siguen sabiendo de qué capítulo viene cada texto.
+   */
   const pushBlock = (block: ContentBlock) => {
     if (currentBlocks.length === 0) {
       pageChapterIndex = activeChapterIndex;
       pageChapterTitle = activeChapterTitle;
     }
-    currentBlocks.push(block);
+    currentBlocks.push({
+      ...block,
+      chapterIndex: activeChapterIndex,
+      chapterTitle: activeChapterTitle,
+    });
+    lastType = block.type;
+  };
+
+  /** Separación que aporta `space-y` y el `mb-3` del título (márgenes colapsados). */
+  const gapBefore = (): number => {
+    if (currentBlocks.length === 0) return 0;
+    if (lastType === 'heading') return Math.max(HEADING_MARGIN_PX, gapPx);
+    return gapPx;
   };
 
   chapters.forEach((chapter, chapterIndex) => {
     activeChapterIndex = chapterIndex;
     activeChapterTitle = chapter.title;
 
-    // El capítulo abre en la página en curso si tiene sitio real para empezar:
-    // un título necesita además sus primeras líneas de texto al lado, o quedaría
-    // huérfano al pie. Si no cabe, se pasa a la página siguiente.
-    const startsWithHeading = chapter.blocks[0]?.type === 'heading';
-    const chapterReserve = startsWithHeading
-      ? HEADING_LINES + LINES_AFTER_HEADING
-      : MIN_LINES_FOR_CHAPTER_START;
-    if (currentBlocks.length > 0 && usedLines > linesPerPage - chapterReserve) {
+    // Por defecto cada capítulo abre en página nueva: es la convención del
+    // libro impreso. Con `chapterFlow` activo el texto sigue donde terminó el
+    // capítulo anterior, y la página puede mezclar dos capítulos; los bloques
+    // llevan su propio capítulo para que la cabecera y los subrayados no se
+    // confundan.
+    if (!chapterFlow && currentBlocks.length > 0) {
       flushPage();
     }
 
     for (const block of chapter.blocks) {
       if (block.type === 'image') {
-        const imageLineCost = Math.max(8, Math.round(linesPerPage * 0.68));
-        if (usedLines + imageLineCost > linesPerPage && currentBlocks.length > 0) {
+        const imagePx = Math.round(usableHeight * 0.68);
+        if (currentBlocks.length > 0 && usedPx + gapBefore() + imagePx > usableHeight) {
           flushPage();
         }
+        const imageGap = gapBefore();
         pushBlock(block);
-        usedLines += imageLineCost;
-        if (usedLines >= linesPerPage - 2) {
-          flushPage();
-        }
+        usedPx += imageGap + imagePx;
         continue;
       }
 
       if (block.type === 'heading') {
-        const headingCost = HEADING_LINES;
-        if (usedLines + headingCost + LINES_AFTER_HEADING > linesPerPage && currentBlocks.length > 0) {
+        const text = block.text ?? '';
+        if (!text.trim()) continue;
+        const width = textWidth;
+        const lines = Math.max(1, measurer.wrap(text.split(/\s+/), 0, headingFont, width, 99).lines);
+        const height = lines * headingLinePx;
+        // Un título al pie sin sus primeras líneas queda huérfano: se pasa entero.
+        const orphanGuard = height + LINES_AFTER_HEADING * linePx;
+        if (currentBlocks.length > 0 && usedPx + gapBefore() + orphanGuard > usableHeight) {
           flushPage();
         }
+        const headingGap = gapBefore();
         pushBlock(block);
-        usedLines += headingCost;
+        usedPx += headingGap + height;
         continue;
       }
 
       const text = block.text ?? '';
       if (!text.trim()) continue;
 
-      const words = text.split(/\s+/);
-      let wordCursor = 0;
+      const words = text.split(/\s+/).filter(Boolean);
+      const isQuote = block.type === 'quote';
+      const font = isQuote ? quoteFont : bodyFont;
+      const width = isQuote ? Math.max(120, textWidth - QUOTE_INSET_PX) : textWidth;
+      const paddingPx = isQuote ? QUOTE_PADDING_PX : 0;
+      let cursor = 0;
 
-      while (wordCursor < words.length) {
-        const remainingLines = Math.max(1, Math.floor(linesPerPage - usedLines));
-        const maxChars = Math.max(charsPerLine, remainingLines * charsPerLine);
+      while (cursor < words.length) {
+        // Un trozo que continúa el mismo bloque no separa párrafos: cobrar el
+        // `space-y` otra vez dejaba la página corta sin motivo.
+        const continuation = cursor > 0;
+        const gap = continuation ? 0 : gapBefore();
+        const available = usableHeight - usedPx - gap - paddingPx;
+        let budget = Math.floor(available / linePx);
 
-        if (usedLines >= linesPerPage - 1.5 && currentBlocks.length > 0) {
-          flushPage();
-          continue;
-        }
-
-        let chunk = '';
-        while (wordCursor < words.length) {
-          const nextWord = words[wordCursor];
-          const candidate = chunk ? `${chunk} ${nextWord}` : nextWord;
-          if (candidate.length > maxChars && chunk.length > 0) {
-            break;
+        if (budget < 1) {
+          if (currentBlocks.length > 0) {
+            flushPage();
+            continue;
           }
-          chunk = candidate;
-          wordCursor++;
+          // Página más baja que una línea: se fuerza una para no repetir el bucle.
+          budget = 1;
         }
 
-        const chunkLines = Math.max(1, Math.ceil(chunk.length / charsPerLine)) + gapCost;
-        pushBlock({
-          type: block.type,
-          text: chunk,
-        });
-        usedLines += chunkLines;
+        const fitted = measurer.wrap(words, cursor, font, width, budget);
+        const take = fitted.words > 0 ? fitted.words : 1;
+        const lines = fitted.words > 0 ? fitted.lines : 1;
 
-        if (wordCursor < words.length || usedLines >= linesPerPage - 0.85) {
-          flushPage();
-        }
+        pushBlock({ type: block.type, text: words.slice(cursor, cursor + take).join(' ') });
+        // El relleno de la cita (py-3) sí se cobra por trozo: cada página pinta
+        // su propio `blockquote`.
+        usedPx += gap + lines * linePx + paddingPx;
+        cursor += take;
+
+        if (cursor < words.length) flushPage();
       }
     }
   });
@@ -225,7 +403,14 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
       pageNumber: 1,
       chapterIndex: 0,
       chapterTitle: chapters[0]?.title ?? ui.pageFallbackTitle,
-      blocks: [{ type: 'paragraph', text: ui.pageNoContent }],
+      blocks: [
+        {
+          type: 'paragraph',
+          text: ui.pageNoContent,
+          chapterIndex: 0,
+          chapterTitle: chapters[0]?.title ?? ui.pageFallbackTitle,
+        },
+      ],
     });
   }
 

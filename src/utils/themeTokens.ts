@@ -127,8 +127,25 @@ export const LINE_HEIGHT_VALUES: Record<LineHeightPreset, number> = {
   relaxed: 1.88,
 };
 
-export const MARGIN_CLASSES: Record<MarginPreset, string> = {
-  minimal: 'px-2 sm:px-3',
+/**
+ * Estilo real del `h2` de un bloque `heading` (`renderBlock` en ReaderView).
+ * El paginador deriva de acá el alto de los títulos en vez de repetir los
+ * números: si el título cambia de tamaño o de margen, la maquetación lo sigue
+ * sin tocar dos archivos.
+ */
+export const READING_HEADING = {
+  /** `fontSize` del título respecto del texto: redondeado, como en el `h2`. */
+  scale: 1.32,
+  /** `line-height` del `h2`. */
+  lineHeight: 1.25,
+  /** `mb-3` de Tailwind, en px; colapsa con el `space-y` del contenedor. */
+  marginBottom: 12,
+  /** `tracking-tight`: −0.025em, que el canvas no sabe medir. */
+  trackingEm: -0.025,
+} as const;
+
+
+export const MARGIN_CLASSES: Record<MarginPreset, string> = {  minimal: 'px-2 sm:px-3',
   narrow: 'px-4 sm:px-6',
   medium: 'px-6 sm:px-10',
   wide: 'px-8 sm:px-16',

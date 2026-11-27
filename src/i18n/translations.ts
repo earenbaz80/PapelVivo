@@ -157,6 +157,8 @@ export interface UIStrings {
   spacingCompact: string;
   spacingNormal: string;
   spacingRelaxed: string;
+  chapterFlowTitle: string;
+  chapterFlowDesc: string;
   focusMode: string;
   focusModeDesc: string;
   hapticsTitle: string;
@@ -717,6 +719,9 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     spacingCompact: 'Compacto',
     spacingNormal: 'Normal',
     spacingRelaxed: 'Amplio',
+    chapterFlowTitle: 'Flujo entre capítulos',
+    chapterFlowDesc:
+      'El texto del capítulo siguiente continúa en la misma página en vez de abrir una nueva',
     focusMode: 'Modo Enfoque',
     focusModeDesc:
       'Oculta automáticamente las barras y elementos de UI al empezar a leer; muéstralos tocando el centro',
@@ -1276,6 +1281,9 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     spacingCompact: 'Compact',
     spacingNormal: 'Normal',
     spacingRelaxed: 'Relaxed',
+    chapterFlowTitle: 'Flow between chapters',
+    chapterFlowDesc:
+      'The next chapter continues on the same page instead of starting a new one',
     focusMode: 'Focus mode',
     focusModeDesc:
       'Automatically hides bars and UI while reading; tap the centre to show them',
@@ -1833,6 +1841,9 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     spacingCompact: 'Kompakt',
     spacingNormal: 'Normal',
     spacingRelaxed: 'Weit',
+    chapterFlowTitle: 'Fluss zwischen Kapiteln',
+    chapterFlowDesc:
+      'Der Text des nächsten Kapitels läuft auf derselben Seite weiter, statt eine neue zu beginnen',
     focusMode: 'Fokusmodus',
     focusModeDesc:
       'Blendet Leisten und Bedienelemente beim Lesen aus; tippe in die Mitte, um sie zu zeigen',
@@ -2394,6 +2405,9 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     spacingCompact: 'Compact',
     spacingNormal: 'Normal',
     spacingRelaxed: 'Large',
+    chapterFlowTitle: 'Enchaînement des chapitres',
+    chapterFlowDesc:
+      'Le texte du chapitre suivant continue sur la même page au lieu d’en ouvrir une nouvelle',
     focusMode: 'Mode concentration',
     focusModeDesc:
       'Masque automatiquement les barres et éléments d’interface pendant la lecture ; touchez le centre pour les afficher',
@@ -2954,6 +2968,9 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     spacingCompact: 'Compatto',
     spacingNormal: 'Normale',
     spacingRelaxed: 'Ampio',
+    chapterFlowTitle: 'Flusso tra capitoli',
+    chapterFlowDesc:
+      'Il testo del capitolo successivo continua sulla stessa pagina invece di aprirne una nuova',
     focusMode: 'Modalità concentrazione',
     focusModeDesc:
       'Nasconde automaticamente barre e controlli durante la lettura; tocca il centro per mostrarli',
@@ -3514,6 +3531,9 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     spacingCompact: 'Compacto',
     spacingNormal: 'Normal',
     spacingRelaxed: 'Amplo',
+    chapterFlowTitle: 'Fluxo entre capítulos',
+    chapterFlowDesc:
+      'O texto do capítulo seguinte continua na mesma página em vez de abrir uma nova',
     focusMode: 'Modo foco',
     focusModeDesc:
       'Oculta automaticamente as barras e controlos durante a leitura; toque no centro para os mostrar',

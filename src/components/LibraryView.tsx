@@ -26,7 +26,6 @@ import {
   Settings,
   ShieldCheck,
   Sun,
-  Sunset,
   Trash2,
   Vibrate,
   WifiOff,
@@ -76,6 +75,7 @@ import {
   MARGIN_LABEL_KEYS,
   PARAGRAPH_SPACING_KEYS,
   THEME_DESC_KEYS,
+  THEME_ICONS,
   THEME_LABEL_KEYS,
   VERTICAL_MARGIN_LABEL_KEYS,
 } from '../utils/readerOptionKeys';
@@ -2086,16 +2086,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 {(Object.keys(THEME_TOKENS) as ReadingTheme[]).map((themeKey) => {
                   const item = THEME_TOKENS[themeKey];
                   const active = settings.theme === themeKey;
-                  const icon =
-                    themeKey === 'eink' ? (
-                      <Sun className="w-4 h-4" />
-                    ) : themeKey === 'sepia' ? (
-                      <Sunset className="w-4 h-4" />
-                    ) : themeKey === 'night' ? (
-                      <Moon className="w-4 h-4" />
-                    ) : (
-                      <Palette className="w-4 h-4" />
-                    );
+                  const ThemeIcon = THEME_ICONS[themeKey];
                   return (
                     <button
                       key={themeKey}
@@ -2114,7 +2105,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         className="w-9 h-9 rounded-lg border border-black/15 flex items-center justify-center shrink-0"
                         style={{ backgroundColor: item.swatchBg, color: item.swatchInk }}
                       >
-                        {icon}
+                        <ThemeIcon className="w-4 h-4" />
                       </span>
                       <span className="min-w-0">
                         <span className="block text-sm font-semibold">

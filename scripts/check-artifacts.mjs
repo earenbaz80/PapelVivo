@@ -17,6 +17,7 @@
  */
 import { readdir, stat, readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 
 const ROOT = process.cwd();
@@ -39,6 +40,16 @@ const ARTIFACTS = [
 // un build no debe marcarse como viejo por escribir fuente en el mismo segundo.
 const SLACK_MS = 1000;
 const MAX_LISTED = 5;
+
+// Rechazos del hosting al publicar `sites/app`: un `_redirects` con catch-all en
+// modo SPA forma un bucle que Cloudflare rechaza (error 100324), y los
+// originales de `dist/src/assets/images` (4,9 MiB) empujan el paquete por encima
+// del límite de subida. Los dos aparecen cuando alguien arma `sites/app` con
+// `rsync` de `dist` en vez de `sites/prepare.py`.
+const DEPLOY_DIR = 'sites/app';
+const DEPLOY_MAX_BYTES = 10 * 1024 * 1024;
+const IMAGES_SUBDIR = 'src/assets/images';
+const IMAGE_MAX_BYTES = 512 * 1024;
 
 const asJson = process.argv.slice(2).includes('--json');
 
@@ -135,15 +146,81 @@ async function checkArtifact(artifact, source) {
   return result;
 }
 
+async function hashOf(file) {
+  return crypto.createHash('sha256').update(await readFile(file)).digest('hex');
+}
+
+async function dirBytes(dir) {
+  const entries = await readdir(path.join(ROOT, dir), { withFileTypes: true });
+  let total = 0;
+  for (const entry of entries) {
+    const rel = path.posix.join(dir, entry.name);
+    if (entry.isDirectory()) total += await dirBytes(rel);
+    else if (entry.isFile()) total += (await stat(path.join(ROOT, rel))).size;
+  }
+  return total;
+}
+
+/**
+ * Comprueba que `sites/app` sea salida de `sites/prepare.py` y no un copia de
+ * `dist`: sin `_redirects`, sin imágenes a tamaño completo y dentro del límite
+ * de subida. Si no se preparó, el deploy falla con 100324.
+ */
+async function checkDeployCopy() {
+  const deployPath = path.join(ROOT, DEPLOY_DIR);
+  if (!existsSync(path.join(deployPath, 'index.html'))) return null;
+
+  const problems = [];
+
+  if (existsSync(path.join(deployPath, '_redirects'))) {
+    problems.push('_redirects presente: Cloudflare rechaza el upload con 100324');
+  }
+
+  const imagesPath = path.join(deployPath, IMAGES_SUBDIR);
+  if (existsSync(imagesPath)) {
+    for (const name of (await readdir(imagesPath)).sort()) {
+      const file = path.join(imagesPath, name);
+      const info = await stat(file).catch(() => null);
+      if (!info || !info.isFile()) continue;
+
+      const original = path.join(ROOT, 'dist', IMAGES_SUBDIR, name);
+      const isCopy =
+        existsSync(original) &&
+        (await stat(original)).size === info.size &&
+        (await hashOf(original)) === (await hashOf(file));
+
+      if (isCopy) {
+        problems.push(`${IMAGES_SUBDIR}/${name} es el original de dist, sin reducir`);
+      } else if (info.size > IMAGE_MAX_BYTES) {
+        problems.push(
+          `${IMAGES_SUBDIR}/${name} pesa ${(info.size / 1024).toFixed(0)} KiB (tope ${IMAGE_MAX_BYTES / 1024} KiB)`
+        );
+      }
+    }
+  }
+
+  const bytes = await dirBytes(DEPLOY_DIR);
+  if (bytes > DEPLOY_MAX_BYTES) {
+    problems.push(
+      `el paquete pesa ${(bytes / 1048576).toFixed(2)} MiB (tope ${DEPLOY_MAX_BYTES / 1048576} MiB)`
+    );
+  }
+
+  return { label: `${DEPLOY_DIR} listo para publicar`, problems, bytes };
+}
+
 const source = await newestSource();
 const artifacts = [];
 for (const artifact of ARTIFACTS) {
   artifacts.push(await checkArtifact(artifact, source));
 }
 
+const deploy = await checkDeployCopy();
+
 const failures = artifacts.filter(
   (artifact) => artifact.state === 'stale' || artifact.state === 'broken'
 );
+const deployFailed = Boolean(deploy && deploy.problems.length > 0);
 
 if (asJson) {
   console.log(
@@ -154,7 +231,8 @@ if (asJson) {
           mtime: source.mtime ? new Date(source.mtime).toISOString() : null,
         },
         artifacts,
-        ok: failures.length === 0,
+        deploy,
+        ok: failures.length === 0 && !deployFailed,
       },
       null,
       2
@@ -185,11 +263,25 @@ if (asJson) {
       console.log(`✓ ${artifact.label}: al día (${artifact.mtime})`);
     }
   }
+  if (deploy) {
+    if (deployFailed) {
+      for (const problem of deploy.problems) {
+        console.log(`✗ ${DEPLOY_DIR}: ${problem}`);
+      }
+      console.log(`  armalo con: bun run sites:app (usa sites/prepare.py)`);
+    } else {
+      console.log(
+        `✓ ${deploy.label}: ${(deploy.bytes / 1048576).toFixed(2)} MiB, sin _redirects ni originales`
+      );
+    }
+  }
+
+  const total = failures.length + (deployFailed ? 1 : 0);
   console.log(
-    failures.length === 0
-      ? '\nArtefactos al día.'
-      : `\n${failures.length} artefacto(s) desfasado(s) o incompleto(s).`
+    total === 0
+      ? '\nArtefactos al día y paquete de publicación limpio.'
+      : `\n${total} comprobación(es) de artefactos fallida(s).`
   );
 }
 
-process.exit(failures.length === 0 ? 0 : 1);
+process.exit(failures.length === 0 && !deployFailed ? 0 : 1);
