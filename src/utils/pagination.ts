@@ -11,12 +11,14 @@ import type {
   VerticalMarginPreset,
 } from '../types/reader';
 import { getUIStrings } from '../i18n/translations';
-import { LINE_MEASURE_MAX_PX, READING_HEADING } from './themeTokens';
+import { LINE_MEASURE_MAX_PX, READING_HEADING, READING_IMAGE } from './themeTokens';
 
 export interface PaginationOptions {
   chapters: BookChapter[];
   containerWidth: number;
   containerHeight: number;
+  /** Alto de la ventana; ver `PageGeometryOptions`. */
+  viewportHeight?: number;
   fontSize: number;
   lineHeight: LineHeightPreset;
   margins: MarginPreset;
@@ -81,12 +83,17 @@ const LINES_AFTER_HEADING = 2;
 /** Margen para redondeos de subpíxel: nunca se apunta al 100 % exacto. */
 const SAFETY_PX = 4;
 
-/** Alto que se le supone a una imagen suelta, en fracción del alto útil. */
-const IMAGE_HEIGHT_RATIO = 0.68;
+/** `text-xs` del pie de foto, fijo: no escala con el cuerpo del texto. */
+const CAPTION_FONT_PX = 12;
 
 export interface PageGeometryOptions {
   containerWidth: number;
   containerHeight: number;
+  /**
+   * Alto de la ventana. La imagen se topa a 42vh, así que la reserva se calcula
+   * sobre la ventana y no sobre la página; sin dato, se usa el de la página.
+   */
+  viewportHeight?: number;
   fontSize: number;
   lineHeight: LineHeightPreset;
   margins: MarginPreset;
@@ -183,8 +190,39 @@ export function pageGeometry(options: PageGeometryOptions): PageGeometry {
     headingFontPx,
     headingLinePx: headingFontPx * HEADING_LINE_HEIGHT,
     gapPx: PARAGRAPH_GAP_PX[paragraphSpacing],
-    imagePx: Math.round(usableHeight * IMAGE_HEIGHT_RATIO),
+    // Marco (borde) más la imagen topada a 42vh, que es lo que pinta el lector.
+    imagePx:
+      READING_IMAGE.borderPx +
+      Math.round(((options.viewportHeight ?? containerHeight) * READING_IMAGE.maxViewportVh) / 100),
   };
+}
+
+/**
+ * Alto pintado de un bloque `image`: marco, imagen y pie de foto. El pie se mide
+ * con el mismo canvas que el texto —igual que los títulos— porque envuelve según
+ * el ancho de la columna; suponerlo de una línea dejaba la figura corta.
+ *
+ * La figura lleva `my-2` y el contenedor de bloques `space-y-*`: los márgenes
+ * colapsan al mayor, así que el paginador sólo tiene que sumar lo que el
+ * `space-y` no cubre.
+ */
+function imageBlockPx(
+  block: ContentBlock,
+  geometry: PageGeometry,
+  measurer: ReturnType<typeof createMeasurer>,
+  captionFont: string
+): number {
+  const frameExtra = 2 * Math.max(0, READING_IMAGE.figureMarginPx - geometry.gapPx);
+  const caption = (block.caption ?? '').trim();
+  const captionPx = caption
+    ? READING_IMAGE.captionGapPx +
+      Math.max(
+        1,
+        measurer.wrap(caption.split(/\s+/), 0, captionFont, geometry.textWidth, 99).lines
+      ) *
+        READING_IMAGE.captionLinePx
+    : 0;
+  return geometry.imagePx + frameExtra + captionPx;
 }
 
 /**
@@ -329,12 +367,14 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
     columns,
     uiLanguage = 'en',
     fontFamily,
+    viewportHeight,
   } = options;
   const ui = getUIStrings(uiLanguage);
 
   const geometry = pageGeometry({
     containerWidth,
     containerHeight,
+    viewportHeight,
     fontSize,
     lineHeight,
     margins,
@@ -350,6 +390,7 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
   const bodyFont = `${fontSize}px ${family}`;
   const headingFont = `700 ${headingFontPx}px ${family}`;
   const quoteFont = `italic ${fontSize}px ${family}`;
+  const captionFont = `${CAPTION_FONT_PX}px ${family}`;
   const measurer = createMeasurer();
 
   const pages: PaginatedPage[] = [];
@@ -409,7 +450,7 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
 
     for (const block of chapter.blocks) {
       if (block.type === 'image') {
-        const imagePx = geometry.imagePx;
+        const imagePx = imageBlockPx(block, geometry, measurer, captionFont);
         if (currentBlocks.length > 0 && usedPx + gapBefore() + imagePx > usableHeight) {
           flushPage();
         }
@@ -520,6 +561,7 @@ export function measurePageFill(
   const bodyFont = `${options.fontSize}px ${family}`;
   const headingFont = `700 ${geometry.headingFontPx}px ${family}`;
   const quoteFont = `italic ${options.fontSize}px ${family}`;
+  const captionFont = `${CAPTION_FONT_PX}px ${family}`;
   const measurer = createMeasurer();
 
   const lines = (text: string, font: string, width: number): number => {
@@ -537,7 +579,7 @@ export function measurePageFill(
           previous === 'heading' ? Math.max(HEADING_MARGIN_PX, geometry.gapPx) : geometry.gapPx;
       }
       if (block.type === 'image') {
-        usedPx += geometry.imagePx;
+        usedPx += imageBlockPx(block, geometry, measurer, captionFont);
       } else if (block.type === 'heading') {
         usedPx += lines(block.text ?? '', headingFont, geometry.textWidth) * geometry.headingLinePx;
       } else if (block.type === 'quote') {

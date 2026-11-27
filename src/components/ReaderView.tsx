@@ -65,6 +65,7 @@ import {
   FONT_FAMILY_META,
   LINE_HEIGHT_VALUES,
   LINE_MEASURE_MAX_PX,
+  READING_IMAGE,
   MARGIN_CLASSES,
   PARAGRAPH_SPACING_CLASSES,
   READING_HEADING,
@@ -562,6 +563,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       chapters: book.chapters ?? [],
       containerWidth: canvasSize.width,
       containerHeight: canvasSize.height,
+      // La imagen se topa a 42vh de la ventana, así que el paginador necesita el
+      // alto de la ventana y no el de la página para reservarle su alto.
+      viewportHeight: adaptive.height,
       fontSize: settings.fontSize,
       lineHeight: settings.lineHeight,
       margins: settings.margins,
@@ -580,6 +584,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     book.chapters,
     canvasSize.width,
     canvasSize.height,
+    adaptive.height,
     fontsReady,
     settings.fontFamily,
     settings.fontSize,
@@ -2447,7 +2452,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               alt={block.caption ?? book.title}
               title={book.title}
               filterStyle={themeToken.imageFilter}
-              className="w-full max-h-[42vh] object-contain mx-auto transition-all duration-200"
+              className="w-full object-contain mx-auto transition-all duration-200"
+              // El tope sale de `READING_IMAGE`, que es lo mismo que reserva el
+              // paginador: pintar y paginar no pueden discrepar.
+              imgStyle={{ maxHeight: `${READING_IMAGE.maxViewportVh}vh` }}
             />
           </div>
           {block.caption && (

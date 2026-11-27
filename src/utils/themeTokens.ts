@@ -145,6 +145,26 @@ export const READING_HEADING = {
   trackingEm: -0.025,
 } as const;
 
+/**
+ * Estilo real del bloque `image` que pinta `renderBlock`: el `BookCoverImage`
+ * topado a 42vh, el marco con borde y el pie de foto. El paginador reserva
+ * exactamente esto por bloque; antes suponía 0,68 del alto útil, que no
+ * correspondía a nada de lo que se pinta y dejaba media página vacía cada vez
+ * que entraba una imagen.
+ */
+export const READING_IMAGE = {
+  /** `max-h-[42vh]`: tope de la imagen respecto del alto de la ventana. */
+  maxViewportVh: 42,
+  /** `border` del marco de la imagen: 1 px arriba y 1 px abajo. */
+  borderPx: 2,
+  /** `space-y-2` entre la imagen y el pie de foto. */
+  captionGapPx: 8,
+  /** `text-xs leading-snug` del `figcaption`: 12 px × 1,375. */
+  captionLinePx: 16.5,
+  /** `my-2` de la figura; colapsa con el `space-y` del contenedor al máximo. */
+  figureMarginPx: 8,
+} as const;
+
 
 export const MARGIN_CLASSES: Record<MarginPreset, string> = {  minimal: 'px-2 sm:px-3',
   narrow: 'px-4 sm:px-6',

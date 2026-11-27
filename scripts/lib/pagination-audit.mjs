@@ -55,7 +55,19 @@ export const CONFIGS = [
   { containerWidth: 820, containerHeight: 910, fontSize: 18, lineHeight: 'normal', margins: 'minimal', columns: 2 },
 ];
 
-const withFont = (config) => ({ ...config, fontFamily: FONT_FAMILY });
+/**
+ * El lector mide el canvas como la ventana menos la cabecera y la barra: en el
+ * modo paginado son ~104 px (`adaptive.height - 104`). Sin ese dato la reserva
+ * de imagen quedaría calculada sobre una ventana igual a la página y el 42vh
+ * saldría chico.
+ */
+const VIEWPORT_CHROME_PX = 104;
+
+const withFont = (config) => ({
+  ...config,
+  fontFamily: FONT_FAMILY,
+  viewportHeight: config.containerHeight + VIEWPORT_CHROME_PX,
+});
 
 export const label = (config) =>
   `${config.containerWidth}×${config.containerHeight} · ${config.fontSize}px · ${config.columns} col`;
