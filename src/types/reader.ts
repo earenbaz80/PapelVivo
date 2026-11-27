@@ -160,7 +160,6 @@ export interface ReaderSettings {
 }
 
 export interface PaginatedPage {
-  pageNumber: number;
   chapterIndex: number;
   chapterTitle: string;
   blocks: ContentBlock[];

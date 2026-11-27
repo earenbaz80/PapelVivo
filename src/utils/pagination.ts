@@ -138,12 +138,15 @@ export function pageGeometry(options: PageGeometryOptions): PageGeometry {
   const hPad = 2 * (isSmallScreen ? horizontal.mobile : horizontal.desktop);
   const vPad = 2 * (isSmallScreen ? vertical.mobile : vertical.desktop);
 
-  const spreadGap = margins === 'minimal' ? 32 : 64;
+  // Hueco del pliego: `pr-4` + `pl-4` con márgenes minimales (32) y `pr-7` +
+  // `pl-7` en el resto (56).
+  const spreadGap = margins === 'minimal' ? 32 : 56;
   const maxContentCap =
     contentWidth === 'editorial'
       ? columns === 2
         ? Math.min(containerWidth, 1024)
-        : Math.min(containerWidth, 740)
+        : // `max-w-3xl` del artículo cuando hay una sola columna.
+          Math.min(containerWidth, 768)
       : containerWidth;
 
   const singlePageWidth =
@@ -339,7 +342,6 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
   const measurer = createMeasurer();
 
   const pages: PaginatedPage[] = [];
-  let pageCounter = 1;
 
   // Estado de la página en curso. Se vacía al empezar cada capítulo, así que
   // una página nunca lleva bloques de dos capítulos distintos.
@@ -354,7 +356,6 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
   const flushPage = () => {
     if (currentBlocks.length === 0) return;
     pages.push({
-      pageNumber: pageCounter++,
       chapterIndex: pageChapterIndex,
       chapterTitle: pageChapterTitle,
       blocks: currentBlocks,
@@ -477,7 +478,6 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
 
   if (pages.length === 0) {
     pages.push({
-      pageNumber: 1,
       chapterIndex: 0,
       chapterTitle: chapters[0]?.title ?? ui.pageFallbackTitle,
       blocks: [
@@ -526,7 +526,7 @@ export function measurePageFill(
     return Math.max(1, measurer.wrap(words, 0, font, width, Number.MAX_SAFE_INTEGER).lines);
   };
 
-  return pages.map((page) => {
+  return pages.map((page, index) => {
     let usedPx = 0;
     let previous: ContentBlock['type'] | null = null;
     for (const block of page.blocks) {
@@ -547,7 +547,7 @@ export function measurePageFill(
       previous = block.type;
     }
     return {
-      pageNumber: page.pageNumber,
+      pageNumber: index + 1,
       usedPx: Math.round(usedPx * 100) / 100,
       usableHeight: geometry.usableHeight,
       fill: usedPx / geometry.usableHeight,

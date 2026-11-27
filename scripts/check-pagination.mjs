@@ -59,7 +59,8 @@ function inspect(book, config) {
     }
   };
 
-  for (const page of pages) {
+  for (const [pageIdx, page] of pages.entries()) {
+    const pageNumber = pageIdx + 1;
     let pageChapter = null;
     let mixedInto = null;
 
@@ -69,7 +70,7 @@ function inspect(book, config) {
 
       advance();
       if (chapterIndex >= chapters.length) {
-        problems.push(`página ${page.pageNumber}: texto que no pertenece a ningún capítulo`);
+        problems.push(`página ${pageNumber}: texto que no pertenece a ningún capítulo`);
         return problems;
       }
 
@@ -82,7 +83,7 @@ function inspect(book, config) {
       const lead = raw.startsWith(' ') ? 1 : 0;
       if (!raw.slice(lead).startsWith(chunk)) {
         problems.push(
-          `página ${page.pageNumber}: el texto no continúa el capítulo ${chapterIndex + 1}`
+          `página ${pageNumber}: el texto no continúa el capítulo ${chapterIndex + 1}`
         );
         return problems;
       }
@@ -96,11 +97,11 @@ function inspect(book, config) {
 
     if (mixedInto !== null) {
       problems.push(
-        `página ${page.pageNumber}: mezcla el capítulo ${pageChapter + 1} con el ${mixedInto + 1}`
+        `página ${pageNumber}: mezcla el capítulo ${pageChapter + 1} con el ${mixedInto + 1}`
       );
     } else if (pageChapter !== null && page.chapterIndex !== pageChapter) {
       problems.push(
-        `página ${page.pageNumber}: etiquetada como capítulo ${page.chapterIndex + 1} pero su texto es del ${pageChapter + 1}`
+        `página ${pageNumber}: etiquetada como capítulo ${page.chapterIndex + 1} pero su texto es del ${pageChapter + 1}`
       );
     }
   }
