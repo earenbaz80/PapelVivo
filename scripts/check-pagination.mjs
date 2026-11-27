@@ -21,12 +21,13 @@
  * cubre anchos y tipografías, y no la estimación por caracteres, que contaba
  * páginas de más (39 contra 28 en 320×516 con 32 px).
  *
- * Si además hay un navegador (`PAGINATION_BROWSER` o uno en el PATH) y el
- * servidor de desarrollo sirve `scripts/pagination-probe.html`, se coteja el
- * resultado contra el canvas real de Chromium y se listan las diferencias.
+ * Si además hay un navegador (`PAGINATION_BROWSER` o uno en el PATH), se coteja
+ * el resultado contra el canvas real de Chromium y se listan las diferencias. La
+ * página del probe la sirve este mismo verificador (`pagination-probe-server.mjs`)
+ * en 127.0.0.1 con un puerto libre: no hace falta tener levantado `bun run dev`.
  */
 import { compareCounts, runPaginationAudit } from './lib/pagination-audit.mjs';
-import { findBrowser, findProbeUrl, measureInBrowser } from './lib/pagination-browser.mjs';
+import { findBrowser, measureInBrowser, openProbe } from './lib/pagination-browser.mjs';
 import { installFakeCanvas } from './lib/fake-canvas.mjs';
 
 const MAX_REPORTED = 6;
@@ -49,23 +50,40 @@ if (report.engine !== 'canvas') {
 
 let crossCheck = null;
 let browserNote = '';
+let probeMode = '';
 const browser = findBrowser();
 if (browser.path) {
-  const probe = await findProbeUrl();
-  if (!probe.url) {
-    browserNote = probe.error;
-  } else {
-    const result = await measureInBrowser(browser.path, probe.url);
-    if (result.report) crossCheck = result.report;
-    else browserNote = `el navegador no devolvió la medición: ${result.error}`;
+  let probe = null;
+  try {
+    probe = await openProbe();
+  } catch (error) {
+    browserNote = `no se pudo armar la página del probe: ${error?.message ?? error}`;
   }
+  if (probe) {
+    try {
+      const result = await measureInBrowser(browser.path, probe.url);
+      if (result.report) {
+        crossCheck = result.report;
+        probeMode = probe.mode;
+      } else {
+        browserNote = `el navegador no devolvió la medición: ${result.error}`;
+      }
+    } finally {
+      probe.stop();
+    }
+  }
+} else {
+  // Sin navegador no hay cotejo. Se dice explícitamente: el verificador no
+  // falla por eso, pero quien lo corre sabe que la medición es la del canvas
+  // falso y no la de un Chromium de verdad.
+  browserNote = browser.error;
 }
 
 const diffs = crossCheck ? compareCounts(report, crossCheck) : [];
 const engineName =
   `canvas falso (avances reales de Lora, Fraunces, Jakarta y Atkinson, ` +
   `barra de ${report.gutter} px)` +
-  (crossCheck ? ` · cotejado con Chromium` : '');
+  (crossCheck ? ` · cotejado con Chromium, ${probeMode}` : '');
 
 if (report.failures.length === 0) {
   console.log(
@@ -92,8 +110,7 @@ if (report.failures.length === 0) {
     console.log(`el canvas falso coincide con el navegador en las ${report.counts.length} maquetaciones.`);
   } else if (browserNote) {
     console.warn(`aviso: ${browserNote}. No hubo cotejo con Chromium; la medición es la del canvas falso.`);
-  }
-  process.exit(0);
+  }  process.exit(0);
 }
 
 console.error(

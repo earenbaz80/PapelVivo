@@ -1,16 +1,21 @@
 /**
  * Medición con canvas en un navegador real.
  *
- * El verificador de paginado corre en Bun, donde no hay DOM: el paginador cae a
- * la estimación por caracteres y los conteos pueden no coincidir con el lector,
- * que mide con canvas. Cuando hay un navegador disponible, esta sonda abre la
- * página `scripts/pagination-probe.html` del servidor de desarrollo, deja que
- * corra la misma auditoría adentro y devuelve su informe.
+ * El verificador mide por defecto con el canvas falso (`fake-canvas.mjs`), que
+ * no necesita navegador. Cuando además hay un Chromium a mano, esta sonda mide
+ * con el canvas de verdad y compara los conteos: es el control de que el canvas
+ * falso no se fue de rango.
+ *
+ * La página del probe la sirve el propio verificador (`pagination-probe-server.mjs`)
+ * en 127.0.0.1 con un puerto libre; no hace falta tener levantado el servidor de
+ * desarrollo. `PAGINATION_PROBE_URL` permite apuntar a otra página si hiciera
+ * falta.
  *
  * Busca el navegador en `PAGINATION_BROWSER` o, si no, en el PATH. Si no hay
- * navegador o servidor, el verificador lo avisa y sigue con el estimador.
+ * navegador, el verificador lo avisa y sigue con el canvas falso.
  */
 import { existsSync } from 'node:fs';
+import { startProbeServer } from './pagination-probe-server.mjs';
 
 const BROWSERS = [
   'chromium',
@@ -35,30 +40,20 @@ export function findBrowser() {
   return { error: 'no hay Chromium, Chrome, Edge ni Brave en el PATH' };
 }
 
-const PROBE_PATH = '/scripts/pagination-probe.html';
-const DEFAULT_PROBE_URLS = [
-  `http://127.0.0.1:4184${PROBE_PATH}`,
-  `http://127.0.0.1:5173${PROBE_PATH}`,
-];
-
-export async function findProbeUrl() {
+/**
+ * Deja lista la página del probe. Por defecto la sirve el verificador; con
+ * `PAGINATION_PROBE_URL` se usa la que indique el entorno (por ejemplo, el
+ * servidor de desarrollo, para comparar contra la app).
+ */
+export async function openProbe() {
   const explicit = process.env.PAGINATION_PROBE_URL;
-  const urls = explicit ? [explicit] : DEFAULT_PROBE_URLS;
-  const tried = [];
-  for (const url of urls) {
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
-      if (response.ok) return { url };
-      tried.push(`${url} (HTTP ${response.status})`);
-    } catch {
-      tried.push(`${url} (sin respuesta)`);
-    }
-  }
+  if (explicit) return { url: explicit, mode: 'página de PAGINATION_PROBE_URL', stop() {} };
+
+  const server = await startProbeServer();
   return {
-    error:
-      'no hay servidor de desarrollo sirviendo la página del probe' +
-      (explicit ? '' : ' (levantá `bun run dev`)') +
-      `: ${tried.join(', ')}`,
+    url: server.url,
+    mode: `servidor propio en 127.0.0.1:${server.port}`,
+    stop: () => server.stop(),
   };
 }
 
