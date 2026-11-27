@@ -93,7 +93,7 @@ title_font = fitted(SERIF, 84, wordmark, text_width)
 draw.text((x, 194), wordmark, font=title_font, fill=INK, anchor='ls')
 
 body_font = font(SANS, 21)
-draw.text((x, 250), 'Leé EPUB, PDF y cómics en tu teléfono o tablet,', font=body_font, fill=MUTED, anchor='ls')
+draw.text((x, 250), 'Lee EPUB, PDF y cómics en tu teléfono o tablet,', font=body_font, fill=MUTED, anchor='ls')
 draw.text((x, 278), 'con modo papel, nocturno, color y lectura en voz alta.', font=body_font, fill=MUTED, anchor='ls')
 
 # Chips

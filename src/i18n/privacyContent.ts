@@ -48,7 +48,7 @@ const ES: PrivacyContent = {
     },
     {
       title: 'Internet, sólo si lo pedís',
-      body: 'El navegador integrado es la única salida a la red, y sólo si lo abrís.',
+      body: 'El navegador integrado es la única salida a la red, y sólo si lo abres.',
     },
   ],
   sections: [
@@ -57,7 +57,7 @@ const ES: PrivacyContent = {
       blocks: [
         {
           kind: 'p',
-          text: 'PapelVivo es un lector de libros electrónicos y cómics que funciona sin conexión. No hay servidores propios, ni cuentas de usuario, ni una base de datos central: el desarrollador no recibe, ve ni almacena el contenido que leés.',
+          text: 'PapelVivo es un lector de libros electrónicos y cómics que funciona sin conexión. No hay servidores propios, ni cuentas de usuario, ni una base de datos central: el desarrollador no recibe, ve ni almacena el contenido que lees.',
         },
       ],
     },
@@ -71,7 +71,7 @@ const ES: PrivacyContent = {
         {
           kind: 'ul',
           items: [
-            'Los libros y cómics que importás, con sus portadas y láminas.',
+            'Los libros y cómics que importas, con sus portadas y láminas.',
             'Progreso de lectura, marcadores, subrayados, notas y colecciones.',
             'Ajustes de lectura, tema, tipografía y voz de lectura.',
             'Estadísticas de lectura (tiempo, páginas y objetivos que configures).',
@@ -81,7 +81,7 @@ const ES: PrivacyContent = {
         },
         {
           kind: 'p',
-          text: 'Estos datos no se envían a ningún servidor y no son accesibles para el desarrollador. Se borran cuando eliminás el libro o la app, o cuando limpiás los datos de la aplicación desde los ajustes del sistema.',
+          text: 'Estos datos no se envían a ningún servidor y no son accesibles para el desarrollador. Se borran cuando eliminas el libro o la app, o cuando limpias los datos de la aplicación desde los ajustes del sistema.',
         },
       ],
     },
@@ -105,13 +105,13 @@ const ES: PrivacyContent = {
       blocks: [
         {
           kind: 'p',
-          text: 'La app no hace ninguna petición de red por su cuenta. Sólo hay conexión cuando vos iniciás una acción:',
+          text: 'La app no hace ninguna petición de red por su cuenta. Sólo hay conexión cuando inicias una acción:',
         },
         {
           kind: 'ul',
           items: [
             '**Navegador integrado.** Sólo los sitios que abras en el navegador integrado reciben tu dirección IP y pueden usar cookies según su propia política de privacidad; el pedido va directo de tu dispositivo a ese sitio, sin intermediarios, y PapelVivo no registra esas visitas. La versión publicada en las tiendas arranca sin accesos precargados.',
-            '**Diccionarios.** Los diccionarios vienen incluidos en la app y se consultan sin conexión: la palabra que buscás nunca sale del dispositivo. Si importás un diccionario propio, también queda guardado localmente.',
+            '**Diccionarios.** Los diccionarios vienen incluidos en la app y se consultan sin conexión: la palabra que buscas nunca sale del dispositivo. Si importas un diccionario propio, también queda guardado localmente.',
             '**Lectura en voz alta.** Usa el motor de síntesis de voz del sistema operativo (Android o iOS). Si el idioma no está instalado, el propio sistema puede ofrecer descargar la voz; esa descarga la gestiona el sistema, no la app.',
             '**Web.** El service worker descarga los archivos de la app desde el mismo dominio para que funcione sin conexión.',
           ],
@@ -127,7 +127,7 @@ const ES: PrivacyContent = {
       blocks: [
         {
           kind: 'p',
-          text: 'La versión de Android sólo declara el permiso de **Internet**, necesario para el navegador integrado y el diccionario online. No se piden ubicación, cámara, micrófono, contactos, SMS ni acceso al almacenamiento externo: los archivos que importás se leen con el selector del sistema y se copian al almacenamiento privado de la app.',
+          text: 'La versión de Android sólo declara el permiso de **Internet**, necesario para el navegador integrado y el diccionario online. No se piden ubicación, cámara, micrófono, contactos, SMS ni acceso al almacenamiento externo: los archivos que importas se leen con el selector del sistema y se copian al almacenamiento privado de la app.',
         },
       ],
     },
@@ -152,7 +152,7 @@ const ES: PrivacyContent = {
   ],
   contactTitle: '8. Contacto',
   contactLead:
-    'Para consultas sobre esta política, para ejercer tus derechos o para reportar un problema, escribí a {email}.',
+    'Para consultas sobre esta política, para ejercer tus derechos o para reportar un problema, escribe a {email}.',
   contactTail: 'Es el único canal de contacto del desarrollador.',
   valid:
     'Esta política está vigente desde el 26 de noviembre de 2026 y reemplaza a cualquier versión anterior.',

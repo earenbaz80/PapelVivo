@@ -564,10 +564,10 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     navStatsShort: 'Progreso',
     navSettingsShort: 'Ajustes',
     homeEmptyTitle: 'No hay ninguna lectura en curso',
-    homeEmptyBody: 'Elegí un libro de tu biblioteca para empezar.',
+    homeEmptyBody: 'Elige un libro de tu biblioteca para empezar.',
     importBook: 'Importar libro',
     addBooks: 'Agregar libros',
-    addBooksBody: 'Elegí una carpeta para sumar varios libros o importá un archivo a tu biblioteca.',
+    addBooksBody: 'Elige una carpeta para sumar varios libros o importa un archivo a tu biblioteca.',
     importing: 'Abriendo…',
     continueReading: 'Continuar leyendo',
     openBook: 'Abrir libro',
@@ -577,7 +577,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     settingsTitle: 'Configuración de pantalla y dispositivo',
     libraryFolderTitle: 'Carpeta de la biblioteca',
     libraryFolderBody:
-      'Elegí la carpeta donde guardás tu biblioteca. PapelVivo importa los libros compatibles que ya tenga y guarda una copia para leerlos sin conexión.',
+      'Elige la carpeta donde guardas tu biblioteca. PapelVivo importa los libros compatibles que ya tenga y guarda una copia para leerlos sin conexión.',
     libraryFolderChoose: 'Elegir carpeta',
     libraryFolderChange: 'Cambiar carpeta',
     libraryFolderRemove: 'Quitar carpeta',
@@ -586,7 +586,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderEmpty: 'No se encontraron libros compatibles en esa carpeta.',
     libraryFolderHint:
       'El navegador puede pedir permiso para leer y escribir en la carpeta. Los libros que importes desde esta pantalla se copian ahí y también quedan disponibles en PapelVivo.',
-    libraryFolderNeedFolder: 'Elegí primero una carpeta para la biblioteca.',
+    libraryFolderNeedFolder: 'Elige primero una carpeta para la biblioteca.',
     libraryFolderCopyFailed: 'No se pudo copiar el libro a la carpeta.',
     libraryFolderRefresh: 'Releer carpeta',
     libraryFolderNoCopyHint:
@@ -600,7 +600,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     manageDictionaries: 'Ver diccionarios incluidos',
     offlineBanner: 'Modo sin conexión activo: tu biblioteca y diccionarios guardados siguen disponibles.',
     onbChooseTitle: 'Elige tu idioma',
-    onbChooseBody: 'Podés cambiarlo cuando quieras en Ajustes.',
+    onbChooseBody: 'Puedes cambiarlo cuando quieras en Ajustes.',
     onbLanguageLabel: 'Idioma de la aplicación',
     onbContinue: 'Continuar',
     onbSkip: 'Saltar',
@@ -609,13 +609,13 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     onbStart: 'Empezar a leer',
     onbSlide1Title: 'Tu biblioteca, sin conexión',
     onbSlide1Body:
-      'Importá EPUB, PDF, CBZ, FB2 o TXT desde el dispositivo. Todo se queda en el teléfono.',
-    onbSlide2Title: 'Leé a tu manera',
+      'Importa EPUB, PDF, CBZ, FB2 o TXT desde el dispositivo. Todo se queda en el teléfono.',
+    onbSlide2Title: 'Lee a tu manera',
     onbSlide2Body:
-      'Modo papel mate, modo nocturno, color para cómics y cuatro tipografías. Ajustá tamaño, márgenes y espaciado cuando quieras.',
+      'Modo papel mate, modo nocturno, color para cómics y cuatro tipografías. Ajusta tamaño, márgenes y espaciado cuando quieras.',
     onbSlide3Title: 'Diccionarios incluidos',
     onbSlide3Body:
-      'Diez diccionarios viajan dentro de la app. Mantené presionada una palabra para ver su definición sin internet.',
+      'Diez diccionarios viajan dentro de la app. Mantén presionada una palabra para ver su definición sin internet.',
     onbSlide4Title: 'Privado por diseño',
     onbSlide4Body:
       'Sin cuentas, sin anuncios y sin rastreo. Tus libros, notas y estadísticas no salen del dispositivo.',
@@ -730,7 +730,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     hapticsDesc: 'Vibración táctil al pasar página, usar el diccionario o ajustar controles',
     privacySectionTitle: 'Privacidad y datos',
     privacySectionBody:
-      'Todo lo que leés queda en este dispositivo: sin cuentas, sin analítica y sin publicidad. Internet sólo se usa cuando abrís el navegador o consultás el diccionario online.',
+      'Todo lo que lees queda en este dispositivo: sin cuentas, sin analítica y sin publicidad. Internet sólo se usa cuando abres el navegador o consultas el diccionario online.',
     privacyReadButton: 'Leer la política de privacidad',
     save: 'Guardar',
     rdrBack: 'Volver a biblioteca',
@@ -1057,7 +1057,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     dpPersonalNote: 'nota personal',
     dpNoteSource: 'Nota offline ({lang})',
     dpOfflineHeader: 'Diccionario offline · {lang}',
-    dpNotFound: '«{word}» no figura en los diccionarios incluidos ({lang}). Todo funciona sin conexión: agregá una nota propia o importá un diccionario desde Ajustes.',
+    dpNotFound: '«{word}» no figura en los diccionarios incluidos ({lang}). Todo funciona sin conexión: agrega una nota propia o importa un diccionario desde Ajustes.',
     stMinShort: '{value} min',
     dpkEsTitle: 'Español Literario y Clásico (Ampliado)',
     dpkEsSub: 'Vocabulario literario, arcaísmos, náutica y términos de edición',

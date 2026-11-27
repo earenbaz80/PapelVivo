@@ -72,7 +72,7 @@ export async function downloadRemotePack(meta: RemotePackMeta): Promise<Download
     }
 
     if (Object.keys(entries).length === 0) {
-      throw new Error('El pack llegó vacío. Probá de nuevo más tarde.');
+      throw new Error('El pack llegó vacío. Prueba de nuevo más tarde.');
     }
 
     return {

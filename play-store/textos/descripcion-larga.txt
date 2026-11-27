@@ -9,10 +9,10 @@ TIPOGRAFÍA A TU MEDIDA
 Cuatro familias incluidas —Lora, Fraunces, Plus Jakarta Sans y Atkinson Hyperlegible— con tamaño, interlineado, alineación, márgenes y espaciado de párrafos ajustables. Una o dos columnas según el ancho de la pantalla, y doble página en tablets y pantallas grandes.
 
 PÁGINAS DE VERDAD, CON ANCLA DE LECTURA
-Maquetación por páginas con paso horizontal o desplazamiento vertical continuo para webtoons. Si cambiás el tamaño de letra, los márgenes o girás el dispositivo, volvés a la misma frase donde estabas.
+Maquetación por páginas con paso horizontal o desplazamiento vertical continuo para webtoons. Si cambias el tamaño de letra, los márgenes o giras el dispositivo, vuelves a la misma frase donde estabas.
 
 TUS ARCHIVOS, SIN NUBE
-Importá EPUB, CBZ, PDF, FB2, TXT, Markdown e imágenes sueltas desde el almacenamiento del dispositivo. La importación revisa el archivo antes de abrirlo y, si algo no cierra, te dice qué pasó y qué hacer: descarga incompleta, EPUB con DRM, ZIP dañado o capítulos vacíos. Hasta 100 MB por EPUB.
+Importa EPUB, CBZ, PDF, FB2, TXT, Markdown e imágenes sueltas desde el almacenamiento del dispositivo. La importación revisa el archivo antes de abrirlo y, si algo no cierra, te dice qué pasó y qué hacer: descarga incompleta, EPUB con DRM, ZIP dañado o capítulos vacíos. Hasta 100 MB por EPUB.
 
 CÓMICS E ILUSTRACIONES
 Modo color con la imagen ajustada para páginas ilustradas, página completa y doble página en pantallas anchas.
@@ -24,7 +24,7 @@ LEER EN VOZ ALTA
 Voz del sistema con resaltado de la frase que se está leyendo y control de velocidad.
 
 SUBRAYADOS, NOTAS Y MARCADORES
-Marcá pasajes mientras leés, agregá notas y exportá todo a un archivo Markdown. Índice y marcadores para volver a cualquier capítulo.
+Marca pasajes mientras lees, agrega notas y exporta todo a un archivo Markdown. Índice y marcadores para volver a cualquier capítulo.
 
 ESTADÍSTICAS
 Racha de lectura, minutos por día, objetivo diario y gráficas semanales y mensuales.
@@ -33,9 +33,9 @@ ESTANTERÍAS PROPIAS
 Colecciones para ordenar la biblioteca, con búsqueda y filtros por tipo de libro.
 
 NAVEGADOR INTEGRADO
-Abrí el sitio de lectura que prefieras sin salir de la app, con accesos directos que agregás vos.
+Abre el sitio de lectura que prefieras sin salir de la app, con accesos directos que agregas tú.
 
 PRIVACIDAD
-Sin registro, sin anuncios y sin analítica. La app sólo se conecta a internet cuando abrís el navegador integrado o consultás la búsqueda en línea del diccionario.
+Sin registro, sin anuncios y sin analítica. La app sólo se conecta a internet cuando abres el navegador integrado o consultas la búsqueda en línea del diccionario.
 
 Requisitos: Android 7.0 o superior. Funciona sin conexión.
