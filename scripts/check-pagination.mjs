@@ -14,6 +14,18 @@
  * con los mismos anchos y rellenos del lector (`pageGeometry`) y falla si una
  * página no entra en el alto útil.
  *
+ * Y vigila la reserva de imagen, que ya se desalineó una vez sin que saltara
+ * nada: el paginador reservaba 0,68 del alto útil cuando el lector topa la
+ * imagen a 42vh de la ventana y le suma el marco y el pie de foto. El total de
+ * páginas y el llenado no lo delataban (el texto ocupaba el hueco que sobraba),
+ * así que se comprueban tres cosas: que `pageGeometry` reserve el marco más el
+ * 42 % de la ventana y que esa cifra siga a la ventana y no a la página; que un
+ * pie de foto reserve sus líneas medidas; y que una página con imagen se lleve
+ * todas las líneas que caben al lado, en vez de cerrarse al 68 % del alto útil.
+ * Las tres se resuelven con el canvas falso y las mismas fórmulas del lector, así
+ * que no hacen falta un navegador: Chromium sólo sirve para cotejar los conteos
+ * de página, no la reserva.
+ *
  * Con qué mide: canvas falso (ver `scripts/lib/fake-canvas.mjs`). El paginador
  * mide con `canvas.measureText`, así que acá se instala un canvas con tablas de
  * avance fijas por familia —las reales de Lora, Fraunces, Jakarta y Atkinson— y
@@ -94,6 +106,11 @@ if (report.failures.length === 0) {
       `${report.worstFill.geometry}, página ${report.worstFill.page}).`
   );
   console.log(`medición: ${engineName}`);
+  console.log(
+    `reserva de imagen: ${report.imageReserve.minPx}–${report.imageReserve.maxPx} px ` +
+      `(marco + 42 % de la ventana), ${report.imageReserve.minPct}–${report.imageReserve.maxPct} % del ` +
+      'alto útil, con el pie de foto medido por líneas'
+  );
 
   if (diffs.length > 0) {
     const worst = diffs.reduce((max, diff) => Math.max(max, Math.abs(diff.to - diff.from)), 0);
@@ -115,7 +132,8 @@ if (report.failures.length === 0) {
 
 console.error(
   `Paginado: ${report.failures.length} problema(s) en ${report.runs} maquetaciones ` +
-    `(${engineName}). Cada capítulo debe abrir en página nueva y ninguna página puede desbordar.`
+    `(${engineName}). Cada capítulo debe abrir en página nueva, ninguna página puede desbordar ` +
+    'y la reserva de imagen tiene que ser la que se pinta.'
 );
 for (const failure of report.failures.slice(0, MAX_REPORTED)) {
   console.error(`✗ ${failure.book} [${failure.geometry}]: ${failure.problem}`);

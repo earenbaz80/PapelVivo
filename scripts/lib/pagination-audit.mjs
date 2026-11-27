@@ -19,7 +19,7 @@ import {
   SCROLLBAR_GUTTER_FALLBACK_PX,
 } from '../../src/utils/pagination.ts';
 import { INITIAL_LIBRARY } from '../../src/data/library.ts';
-import { FONT_FAMILY_META } from '../../src/utils/themeTokens.ts';
+import { FONT_FAMILY_META, READING_IMAGE } from '../../src/utils/themeTokens.ts';
 
 const norm = (text) => (text ?? '').trim().split(/\s+/).join(' ');
 
@@ -63,14 +63,214 @@ export const CONFIGS = [
  */
 const VIEWPORT_CHROME_PX = 104;
 
-const withFont = (config) => ({
+const withFont = (
+  config,
+  viewportHeight = config.containerHeight + VIEWPORT_CHROME_PX
+) => ({
   ...config,
   fontFamily: FONT_FAMILY,
-  viewportHeight: config.containerHeight + VIEWPORT_CHROME_PX,
+  viewportHeight,
 });
 
 export const label = (config) =>
   `${config.containerWidth}×${config.containerHeight} · ${config.fontSize}px · ${config.columns} col`;
+
+/**
+ * Comprobaciones de la reserva de imagen.
+ *
+ * El paginador llegó a reservar 0,68 del alto útil por imagen, un número que no
+ * correspondía a nada de lo que se pinta: el lector topa la imagen a 42vh de la
+ * ventana y le suma el marco y las líneas del pie de foto. El desfase no se veía
+ * ni en el total de páginas ni en el llenado —las páginas seguían llegando al
+ * 100 % porque el texto ocupaba el hueco—, así que hay que mirar la reserva
+ * misma y el texto que entra a su lado.
+ */
+
+/** Alto que pinta el lector para la imagen: el marco más el tope de 42vh de ventana. */
+function paintedImagePx(viewportHeight) {
+  return (
+    READING_IMAGE.borderPx + Math.round((viewportHeight * READING_IMAGE.maxViewportVh) / 100)
+  );
+}
+
+/** `my-2` de la figura: sólo suma lo que excede el `space-y` del contenedor. */
+const figureExtraPx = (geometry) =>
+  2 * Math.max(0, READING_IMAGE.figureMarginPx - geometry.gapPx);
+
+/**
+ * Pie de prueba, largo a propósito: tiene que envolver a dos líneas incluso en la
+ * columna más ancha que se audita, o la comprobación no mediría el pie real.
+ */
+const IMAGE_PROBE_CAPTION =
+  'Una lámpara de queroseno sobre la mesa del fondo, junto al cuaderno abierto y la taza que se ' +
+  'enfrió la tarde anterior. Al pie, una nota manuscrita recuerda el invierno en que la casa se ' +
+  'quedó sin luz durante tres días y hubo que leer a la ventana, con el frío entrando por las ' +
+  'juntas de la puerta y el reloj de pared parado a las cuatro de la tarde.';
+
+/** Párrafo largo para la prueba de llenado; cuánto entra lo decide el paginador. */
+const IMAGE_PROBE_TEXT = Array.from(
+  { length: 300 },
+  (_, index) => `palabra${index % 7}`
+).join(' ');
+
+/** Alto que el verificador atribuye a una página de prueba con esos bloques. */
+function probePagePx(config, blocks) {
+  const [fill] = measurePageFill(withFont(config), [
+    { chapterIndex: 0, chapterTitle: 'probe', blocks },
+  ]);
+  return fill.usedPx;
+}
+
+/** Líneas que se reservan para el pie de prueba en esta geometría. */
+function captionReservedLines(config) {
+  const bare = probePagePx(config, [{ type: 'image' }]);
+  const paid = probePagePx(config, [{ type: 'image', caption: IMAGE_PROBE_CAPTION }]) - bare;
+  return (paid - READING_IMAGE.captionGapPx) / READING_IMAGE.captionLinePx;
+}
+
+/**
+ * (1) La reserva sale de la ventana, no del alto útil: 2 px de marco más el 42 %
+ * de la ventana. Si volviera a ser una fracción del alto útil, cambiaría al
+ * cambiar la página con la misma ventana y no sumaría 42 px cada 100 px de
+ * ventana.
+ */
+function inspectImageReserve(config) {
+  const problems = [];
+  const viewport = config.containerHeight + VIEWPORT_CHROME_PX;
+  const geometry = pageGeometry(withFont(config));
+  const painted = paintedImagePx(viewport);
+
+  if (geometry.imagePx !== painted) {
+    problems.push(
+      `el paginador reserva ${geometry.imagePx} px por imagen y el lector pinta ${painted} px ` +
+        `(${READING_IMAGE.borderPx} px de marco + ${READING_IMAGE.maxViewportVh} % de ${viewport} px de ventana)`
+    );
+  }
+
+  const shorter = pageGeometry(
+    withFont({ ...config, containerHeight: Math.round(config.containerHeight * 0.7) }, viewport)
+  );
+  if (shorter.imagePx !== geometry.imagePx) {
+    problems.push(
+      `la reserva de imagen cambia con el alto de la página (${geometry.imagePx} → ${shorter.imagePx} px ` +
+        `con la misma ventana de ${viewport} px): es una fracción del alto útil (0,68) y no lo que se pinta`
+    );
+  }
+
+  const growth = pageGeometry(withFont(config, viewport + 100)).imagePx - geometry.imagePx;
+  const expectedGrowth = Math.round((100 * READING_IMAGE.maxViewportVh) / 100);
+  if (growth !== expectedGrowth) {
+    problems.push(
+      `100 px más de ventana suman ${growth} px de reserva de imagen y deberían sumar ` +
+        `${expectedGrowth} (${READING_IMAGE.maxViewportVh} % de la ventana)`
+    );
+  }
+
+  return problems;
+}
+
+/**
+ * (2) El pie de foto se reserva por líneas medidas, igual que el texto: cada
+ * línea cuesta `captionLinePx` y las separa `captionGapPx` del marco. Un pie de
+ * una línea no prueba nada, así que se exige que el de prueba envuelva y que
+ * envuelva más cuanto más angosta es la columna.
+ */
+function inspectImageCaption(config) {
+  const problems = [];
+  const geometry = pageGeometry(withFont(config));
+  const frameExtra = figureExtraPx(geometry);
+  const bare = probePagePx(config, [{ type: 'image' }]);
+
+  if (Math.abs(bare - (geometry.imagePx + frameExtra)) > 0.5) {
+    problems.push(
+      `una imagen sin pie ocupa ${bare} px y debería ocupar ${geometry.imagePx + frameExtra} ` +
+        `(reserva ${geometry.imagePx} + ${frameExtra} del my-2 que no cubre el space-y)`
+    );
+  }
+
+  const paid = probePagePx(config, [{ type: 'image', caption: IMAGE_PROBE_CAPTION }]) - bare;
+  const lines = (paid - READING_IMAGE.captionGapPx) / READING_IMAGE.captionLinePx;
+  const rounded = Math.round(lines);
+  if (Math.abs(lines - rounded) > 1e-6 || rounded < 1) {
+    problems.push(
+      `un pie de foto suma ${Math.round(paid * 100) / 100} px, que no son ` +
+        `${READING_IMAGE.captionGapPx} px de separación más un número entero de líneas de ` +
+        `${READING_IMAGE.captionLinePx} px`
+    );
+  } else if (rounded < 2) {
+    problems.push(
+      `el pie de prueba se reserva en ${rounded} línea con ${geometry.textWidth} px de columna: ` +
+        'o el paginador no mide el pie por líneas o el texto de prueba dejó de envolver'
+    );
+  }
+
+  const short = probePagePx(config, [{ type: 'image', caption: 'Figura 1.' }]) - bare;
+  const oneLine = READING_IMAGE.captionGapPx + READING_IMAGE.captionLinePx;
+  if (Math.abs(short - oneLine) > 0.5) {
+    problems.push(
+      `un pie de una línea suma ${Math.round(short * 100) / 100} px y debería sumar ${oneLine} ` +
+        `(${READING_IMAGE.captionGapPx} de separación + ${READING_IMAGE.captionLinePx} de línea)`
+    );
+  }
+
+  return problems;
+}
+
+/**
+ * (3) Que la página con imagen se llene de verdad: el paginador tiene que poner
+ * al lado de la imagen todas las líneas que caben. Con una reserva de 0,68 del
+ * alto útil la página se cerraba antes y acá faltarían líneas, aunque el llenado
+ * del resto siguiera pareciendo correcto.
+ */
+function inspectImageFill(config) {
+  const problems = [];
+  const geometry = pageGeometry(withFont(config));
+  const viewport = config.containerHeight + VIEWPORT_CHROME_PX;
+  const painted = paintedImagePx(viewport) + figureExtraPx(geometry);
+  const expected = Math.floor((geometry.usableHeight - painted - geometry.gapPx) / geometry.linePx);
+  // Geometrías donde no cabe texto al lado de la imagen: nada que comprobar.
+  if (expected < 3) return problems;
+
+  const pages = paginateChapters({
+    chapters: [
+      {
+        title: 'probe',
+        blocks: [{ type: 'image' }, { type: 'paragraph', text: IMAGE_PROBE_TEXT }],
+      },
+    ],
+    ...withFont(config),
+  });
+  const used = probePagePx(config, pages[0].blocks);
+  const lines = Math.round((used - painted - geometry.gapPx) / geometry.linePx);
+
+  if (lines < expected) {
+    const reachable = painted + geometry.gapPx + expected * geometry.linePx;
+    problems.push(
+      `la página con imagen lleva ${lines} línea(s) de texto al lado y caben ${expected}: ` +
+        `ocupa ${Math.round((used / geometry.usableHeight) * 100)} % del alto útil y debería llegar a ` +
+        `${Math.round((reachable / geometry.usableHeight) * 100)} %`
+    );
+  }
+
+  return problems;
+}
+
+/** El mismo pie tiene que reservar más líneas en la columna más angosta. */
+function inspectCaptionWrapping() {
+  const widths = CONFIGS.map((config) => ({
+    config,
+    textWidth: pageGeometry(withFont(config)).textWidth,
+  }));
+  const narrow = widths.reduce((min, item) => (item.textWidth < min.textWidth ? item : min));
+  const wide = widths.reduce((max, item) => (item.textWidth > max.textWidth ? item : max));
+  const narrowLines = captionReservedLines(narrow.config);
+  const wideLines = captionReservedLines(wide.config);
+  if (narrowLines > wideLines) return [];
+  return [
+    `el pie de prueba reserva ${narrowLines} línea(s) en la columna de ${narrow.textWidth} px y ` +
+      `${wideLines} en la de ${wide.textWidth} px: el pie no se mide por el ancho de la columna`,
+  ];
+}
 
 /**
  * Recorre las páginas consumiendo el texto de los capítulos en orden. Devuelve
@@ -266,6 +466,22 @@ export function runPaginationAudit() {
     }
   }
 
+  for (const config of CONFIGS) {
+    for (const problem of inspectImageReserve(config)) {
+      failures.push({ book: '-', geometry: label(config), problem });
+    }
+    for (const problem of inspectImageCaption(config)) {
+      failures.push({ book: '-', geometry: label(config), problem });
+    }
+    for (const problem of inspectImageFill(config)) {
+      failures.push({ book: '-', geometry: label(config), problem });
+    }
+  }
+
+  for (const problem of inspectCaptionWrapping()) {
+    failures.push({ book: '-', geometry: 'pie de foto', problem });
+  }
+
   for (const problem of inspectFixedWidth(gutter)) {
     failures.push({ book: '-', geometry: '320×516 · 32px · 1 col', problem });
   }
@@ -278,6 +494,18 @@ export function runPaginationAudit() {
     });
   }
 
+  // Reserva de imagen que queda en pie, en px y como fracción del alto útil.
+  const reserves = CONFIGS.map((config) => {
+    const geometry = pageGeometry(withFont(config));
+    return {
+      px: geometry.imagePx,
+      pct: (geometry.imagePx / geometry.usableHeight) * 100,
+    };
+  });
+  const plural = (values) => values.slice().sort((a, b) => a - b);
+  const pxValues = plural(reserves.map((reserve) => reserve.px));
+  const pctValues = plural(reserves.map((reserve) => reserve.pct));
+
   return {
     engine: hasCanvas() ? 'canvas' : 'estimador',
     fontFamily: FONT_FAMILY,
@@ -286,6 +514,12 @@ export function runPaginationAudit() {
     bookCount: books.length,
     pagesChecked,
     worstFill,
+    imageReserve: {
+      minPx: pxValues[0],
+      maxPx: pxValues[pxValues.length - 1],
+      minPct: Math.round(pctValues[0]),
+      maxPct: Math.round(pctValues[pctValues.length - 1]),
+    },
     failures,
     counts,
   };
