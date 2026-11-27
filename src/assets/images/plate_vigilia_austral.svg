@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 1064" width="760" height="1064">
+  <!-- Lámina de la biblioteca de ejemplo (página 3 del cómic). Arte propio. -->
+  <rect width="760" height="1064" fill="#161A33"/>
+  <circle cx="596" cy="196" r="56" fill="#C8791F" opacity="0.92"/>
+
+  <g fill="#E7DFCC" opacity="0.85">
+    <circle cx="118" cy="150" r="5"/>
+    <circle cx="196" cy="238" r="4"/>
+    <circle cx="286" cy="128" r="6"/>
+    <circle cx="352" cy="288" r="4"/>
+    <circle cx="452" cy="168" r="5"/>
+    <circle cx="512" cy="326" r="4"/>
+    <circle cx="96" cy="352" r="4"/>
+    <circle cx="228" cy="400" r="5"/>
+    <circle cx="664" cy="330" r="5"/>
+    <circle cx="700" cy="120" r="4"/>
+  </g>
+
+  <path d="M470 300L60 252v72l410 60z" fill="#E7DFCC" opacity="0.10"/>
+  <path d="M470 300l250-46v72l-250 48z" fill="#E7DFCC" opacity="0.07"/>
+
+  <g stroke="#E7DFCC" stroke-width="12" stroke-linejoin="round" fill="#E7DFCC">
+    <path d="M496 720h-52l22-320h60z"/>
+    <rect x="466" y="372" width="60" height="36" rx="6" fill="#E7DFCC"/>
+    <rect x="478" y="288" width="36" height="84" rx="6" fill="#E7DFCC"/>
+    <path d="M470 288h52l-8-26h-36z"/>
+  </g>
+
+  <g stroke="#E7DFCC" stroke-width="7" opacity="0.55" fill="none" stroke-linecap="round">
+    <path d="M0 792q95-34 190 0t190 0 190 0 190 0"/>
+    <path d="M0 846q95-34 190 0t190 0 190 0 190 0"/>
+    <path d="M0 900q95-34 190 0t190 0 190 0 190 0"/>
+    <path d="M0 954q95-34 190 0t190 0 190 0 190 0"/>
+    <path d="M0 1008q95-34 190 0t190 0 190 0 190 0"/>
+  </g>
+
+</svg>

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 736 1104" width="736" height="1104">
+  <!-- Estantería: arte vectorial propio, en la paleta de la app. -->
+  <rect width="736" height="1104" fill="#F3F2EC"/>
+
+  <g stroke="#26221B" stroke-width="14" stroke-linecap="round">
+    <path d="M64 470h608"/>
+    <path d="M64 800h608"/>
+    <path d="M64 1030h608"/>
+  </g>
+
+  <g stroke="#26221B" stroke-width="14" stroke-linejoin="round">
+    <rect x="96" y="258" width="52" height="212" fill="#FFFFFF"/>
+    <rect x="156" y="292" width="38" height="178" fill="#EAE8E0"/>
+    <rect x="202" y="232" width="64" height="238" fill="#FFFFFF"/>
+    <rect x="302" y="262" width="46" height="208" fill="#EAE8E0" transform="rotate(-9 325 470)"/>
+    <rect x="368" y="300" width="30" height="170" fill="#FFFFFF"/>
+    <rect x="406" y="226" width="56" height="244" fill="#B45309"/>
+    <rect x="472" y="296" width="44" height="174" fill="#EAE8E0"/>
+    <rect x="524" y="246" width="72" height="224" fill="#FFFFFF"/>
+    <rect x="606" y="306" width="38" height="164" fill="#EAE8E0"/>
+  </g>
+
+  <g stroke="#F3F2EC" stroke-width="10" stroke-linecap="round" opacity="0.85">
+    <path d="M420 300h28M420 330h28M420 360h18"/>
+  </g>
+
+  <g stroke="#26221B" stroke-width="9" stroke-linecap="round" opacity="0.7">
+    <path d="M114 330h16M114 356h16M114 382h16"/>
+    <path d="M222 300h24M222 326h24"/>
+    <path d="M542 314h36M542 340h36"/>
+  </g>
+
+  <g stroke="#26221B" stroke-width="14" stroke-linejoin="round">
+    <rect x="96" y="742" width="212" height="44" fill="#FFFFFF"/>
+    <rect x="112" y="704" width="188" height="38" fill="#EAE8E0"/>
+    <rect x="104" y="674" width="200" height="30" fill="#FFFFFF"/>
+    <rect x="336" y="586" width="48" height="214" fill="#FFFFFF"/>
+    <rect x="392" y="620" width="36" height="180" fill="#EAE8E0"/>
+    <rect x="436" y="560" width="60" height="240" fill="#FFFFFF"/>
+    <rect x="504" y="600" width="40" height="200" fill="#EAE8E0"/>
+    <rect x="600" y="632" width="44" height="168" fill="#FFFFFF" transform="rotate(11 622 800)"/>
+  </g>
+
+  <circle cx="466" cy="614" r="18" fill="#B45309"/>
+
+  <g stroke="#26221B" stroke-width="9" stroke-linecap="round" opacity="0.7">
+    <path d="M452 676h28M452 704h28"/>
+  </g>
+
+  <g stroke="#26221B" stroke-width="14" stroke-linejoin="round">
+    <rect x="96" y="890" width="54" height="140" fill="#FFFFFF"/>
+    <rect x="158" y="920" width="38" height="110" fill="#EAE8E0"/>
+    <rect x="204" y="870" width="66" height="160" fill="#FFFFFF"/>
+    <rect x="278" y="910" width="34" height="120" fill="#EAE8E0"/>
+    <rect x="320" y="886" width="52" height="144" fill="#FFFFFF"/>
+    <rect x="430" y="900" width="24" height="130" fill="#B45309"/>
+    <rect x="520" y="926" width="130" height="30" fill="#EAE8E0"/>
+    <rect x="500" y="996" width="150" height="34" fill="#FFFFFF"/>
+  </g>
+
+  <g stroke="#26221B" stroke-width="9" stroke-linecap="round" opacity="0.7">
+    <path d="M226 930h22M226 958h22M346 944h22"/>
+  </g>
+</svg>

@@ -15,10 +15,12 @@ import type {AppLanguage} from '../types/reader';
 
 const LANGUAGES = Object.keys(UI_LANGUAGE_LABELS) as AppLanguage[];
 
-const TUTORIAL_BACKGROUNDS = {
-  biblioteca: '/src/assets/images/tutorial_bg_biblioteca.jpeg',
-  lectura: '/src/assets/images/tutorial_bg_lectura.jpeg',
-};
+/**
+ * Fondo del tutorial. Es la estantería y no la ilustración de lectura: al
+ * transparentarse bajo los botones de idioma, la cinta y el punto de la página
+ * se leían como manchas detrás de las filas de texto.
+ */
+const TUTORIAL_BACKGROUND = '/src/assets/images/tutorial_biblioteca.svg';
 
 interface TutorialSlide {
   icon: LucideIcon;
@@ -30,25 +32,25 @@ interface TutorialSlide {
 const SLIDES: TutorialSlide[] = [
   {
     icon: BookOpen,
-    image: '/src/assets/images/tutorial_biblioteca.jpg',
+    image: '/src/assets/images/tutorial_biblioteca.svg',
     titleKey: 'onbSlide1Title',
     bodyKey: 'onbSlide1Body',
   },
   {
     icon: Type,
-    image: '/src/assets/images/tutorial_lectura.jpg',
+    image: '/src/assets/images/tutorial_lectura.svg',
     titleKey: 'onbSlide2Title',
     bodyKey: 'onbSlide2Body',
   },
   {
     icon: BookMarked,
-    image: '/src/assets/images/tutorial_diccionarios.jpg',
+    image: '/src/assets/images/tutorial_diccionarios.svg',
     titleKey: 'onbSlide3Title',
     bodyKey: 'onbSlide3Body',
   },
   {
     icon: ShieldCheck,
-    image: '/src/assets/images/tutorial_privacidad.jpg',
+    image: '/src/assets/images/tutorial_privacidad.svg',
     titleKey: 'onbSlide4Title',
     bodyKey: 'onbSlide4Body',
   },
@@ -156,9 +158,7 @@ export const WelcomeFlow = ({
 
   const slide = isLanguageStep ? null : SLIDES[step - 1];
   const SlideIcon = slide?.icon ?? BookOpen;
-  const backgroundImage = isLanguageStep
-    ? TUTORIAL_BACKGROUNDS.lectura
-    : TUTORIAL_BACKGROUNDS.biblioteca;
+  const backgroundImage = TUTORIAL_BACKGROUND;
 
   const primary =
     'min-h-[46px] px-5 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]';

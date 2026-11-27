@@ -49,6 +49,11 @@ def main() -> int:
         dest = OUT / 'src' / 'assets' / 'images'
         dest.mkdir(parents=True, exist_ok=True)
         for image in images:
+            # El arte vectorial no se reescala: ya pesa poco y perdería la ventaja
+            # de escalar en pantalla. Sólo se copia tal cual.
+            if image.suffix.lower() == '.svg':
+                shutil.copy2(image, dest / image.name)
+                continue
             picture = Image.open(image).convert('RGB')
             width = IMAGE_WIDTH
             picture = picture.resize(

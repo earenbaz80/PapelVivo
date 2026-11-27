@@ -179,7 +179,7 @@ export const INITIAL_LIBRARY: BookItem[] = [
       },
       {
         id: 'comic-3',
-        imageUrl: '/src/assets/images/cover_faros_sur_1795500479520.jpg',
+        imageUrl: '/src/assets/images/plate_vigilia_austral.svg',
         title: 'Página 3 · Vigilia bajo la cruz austral',
         caption:
           'Desde la escollera exterior, la torre ilumina por última vez las constelaciones reflejadas sobre la marejada nocturna.',

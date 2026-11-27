@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1200" width="800" height="1200">
+  <!-- Tapa de reemplazo para libros importados sin portada. Arte propio, sin texto. -->
+  <rect width="800" height="1200" fill="#F3F2EC"/>
+  <rect x="40" y="40" width="48" height="1120" fill="#EAE8E0"/>
+  <rect x="40" y="40" width="720" height="1120" rx="26" fill="none" stroke="#26221B" stroke-width="10"/>
+
+  <g stroke="#26221B" stroke-width="12" stroke-linejoin="round">
+    <rect x="262" y="404" width="138" height="296" rx="10" fill="#FFFFFF"/>
+    <rect x="400" y="404" width="138" height="296" rx="10" fill="#EAE8E0"/>
+  </g>
+
+  <circle cx="474" cy="500" r="26" fill="#B45309"/>
+
+  <g stroke="#26221B" stroke-width="10" stroke-linecap="round" opacity="0.8">
+    <path d="M296 500h62M296 546h62M296 592h42"/>
+    <path d="M434 592h70M434 636h50"/>
+  </g>
+
+  <g stroke="#B45309" stroke-width="10" stroke-linecap="round" opacity="0.9">
+    <path d="M262 782h276"/>
+  </g>
+
+  <g stroke="#5B5547" stroke-width="8" stroke-linecap="round" opacity="0.6">
+    <path d="M330 842h140M356 874h88"/>
+  </g>
+</svg>

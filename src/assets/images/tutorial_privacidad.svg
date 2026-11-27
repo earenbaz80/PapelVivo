@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 736 1104" width="736" height="1104">
+  <!-- Página y escudo: arte vectorial propio, en la paleta de la app. -->
+  <rect width="736" height="1104" fill="#F3F2EC"/>
+
+  <g stroke="#26221B" stroke-width="16" stroke-linejoin="round">
+    <rect x="186" y="214" width="364" height="452" rx="18" fill="#FFFFFF"/>
+  </g>
+
+  <g stroke="#26221B" stroke-width="13" stroke-linecap="round" opacity="0.85">
+    <path d="M240 312h256M240 372h256M240 432h188"/>
+  </g>
+
+  <circle cx="470" cy="520" r="26" fill="#B45309"/>
+
+  <path
+    d="M368 566l130 50v108c0 84-56 146-130 176-74-30-130-92-130-176V616z"
+    fill="#EAE8E0"
+    stroke="#26221B"
+    stroke-width="16"
+    stroke-linejoin="round"
+  />
+
+  <path d="M314 760l38 38 74-88" fill="none" stroke="#B45309" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

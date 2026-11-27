@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 736 1104" width="736" height="1104">
+  <!-- Diccionario y lupa: arte vectorial propio, en la paleta de la app. -->
+  <rect width="736" height="1104" fill="#F3F2EC"/>
+
+  <g stroke="#26221B" stroke-width="16" stroke-linejoin="round">
+    <rect x="146" y="300" width="446" height="500" rx="22" fill="#FFFFFF"/>
+    <rect x="146" y="300" width="62" height="500" rx="22" fill="#EAE8E0"/>
+  </g>
+
+  <path d="M208 300v500" stroke="#26221B" stroke-width="16"/>
+
+  <g stroke="#26221B" stroke-width="12" stroke-linecap="round" opacity="0.75">
+    <path d="M252 392h150M252 440h110"/>
+  </g>
+
+  <circle cx="470" cy="586" r="118" fill="#F3F2EC" stroke="#26221B" stroke-width="26"/>
+  <path d="M556 674l74 76" stroke="#26221B" stroke-width="30" stroke-linecap="round"/>
+
+  <g stroke="#26221B" stroke-width="12" stroke-linecap="round" opacity="0.8">
+    <path d="M410 546h120M410 588h120M410 630h72"/>
+  </g>
+</svg>

@@ -7,6 +7,13 @@ import {
   hasZipSignature,
 } from './importErrors';
 
+/**
+ * Tapa de reemplazo para libros importados sin portada. Es un SVG propio del
+ * proyecto, con la misma paleta que el icono: nada generado por IA viaja en el
+ * AAB por esta vía.
+ */
+const DEFAULT_COVER_URL = '/src/assets/images/cover_papelvivo.svg';
+
 // JSZip publica sus tipos con `export =`, así que el namespace dinámico se tipa
 // como el propio constructor tras aplicar el interop de módulos.
 type JSZipConstructor = typeof import('jszip');
@@ -300,7 +307,7 @@ async function importEpub(file: File, ui: UIStrings): Promise<BookItem> {
     author,
     category: 'novel',
     formatLabel: epubLang ? `EPUB · ${epubLang}` : `EPUB · ${ui.impImported}`,
-    coverUrl: '/src/assets/images/cover_faros_sur_1795500479520.jpg',
+    coverUrl: DEFAULT_COVER_URL,
     synopsis: fill(ui.impSynopsisEpub, { count: chapters.length }),
     preferredTheme: 'eink',
     chapters,
@@ -417,7 +424,7 @@ async function importFb2(file: File, ui: UIStrings): Promise<BookItem> {
   const annotation = doc.querySelector('description title-info annotation')?.textContent?.replace(/\s+/g, ' ').trim();
 
   // Extract embedded cover binary if available (safe raster MIME -> Blob object URL)
-  let coverUrl = '/src/assets/images/cover_faros_sur_1795500479520.jpg';
+  let coverUrl = DEFAULT_COVER_URL;
   const coverImageEl = doc.querySelector('description title-info coverpage image');
   const coverHref =
     coverImageEl?.getAttribute('l:href') ??
@@ -607,7 +614,7 @@ async function importPdf(file: File, ui: UIStrings): Promise<BookItem> {
         author,
         category: 'novel',
         formatLabel: fill(ui.impPdfPagesFormat, { count: pdf.numPages }),
-        coverUrl: '/src/assets/images/cover_faros_sur_1795500479520.jpg',
+        coverUrl: DEFAULT_COVER_URL,
         synopsis: fill(ui.impSynopsisPdfText, { count: pdf.numPages }),
         preferredTheme: 'eink',
         chapters,
@@ -694,7 +701,7 @@ async function importPlainText(file: File, ui: UIStrings): Promise<BookItem> {
     author: ui.impLocalDocument,
     category: 'novel',
     formatLabel: file.name.toLowerCase().endsWith('.md') ? 'Markdown' : ui.impTxtFormat,
-    coverUrl: '/src/assets/images/cover_faros_sur_1795500479520.jpg',
+    coverUrl: DEFAULT_COVER_URL,
     synopsis: ui.impSynopsisTxt,
     preferredTheme: 'eink',
     chapters: [

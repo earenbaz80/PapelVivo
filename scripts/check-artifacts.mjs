@@ -184,7 +184,11 @@ async function checkDeployCopy() {
       if (!info || !info.isFile()) continue;
 
       const original = path.join(ROOT, 'dist', IMAGES_SUBDIR, name);
+      // El arte vectorial viaja tal cual: `sites/prepare.py` no lo reescala, así
+      // que la copia idéntica a dist es lo esperado y no un paquete sin preparar.
+      const isVector = name.toLowerCase().endsWith('.svg');
       const isCopy =
+        !isVector &&
         existsSync(original) &&
         (await stat(original)).size === info.size &&
         (await hashOf(original)) === (await hashOf(file));
