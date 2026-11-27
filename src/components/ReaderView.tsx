@@ -569,7 +569,6 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       contentWidth: settings.contentWidth ?? 'full',
       lineMeasure: settings.lineMeasure ?? 'full',
       paragraphSpacing: settings.paragraphSpacing ?? 'compact',
-      chapterFlow: settings.chapterFlow ?? false,
       columns: effectiveColumns,
       uiLanguage: settings.uiLanguage ?? 'en',
       // El paginador mide el texto con esta familia: si no coincide con la que
@@ -590,7 +589,6 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     settings.contentWidth,
     settings.lineMeasure,
     settings.paragraphSpacing,
-    settings.chapterFlow,
     settings.uiLanguage,
     effectiveColumns,
   ]);
@@ -2407,9 +2405,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     const speechHighlightClass = isSpokenBlock
       ? `${themeToken.surfaceClass} ring-1 ring-[#B45309]/50 rounded-xl px-2 py-1 transition-colors`
       : 'transition-colors';
-    // El bloque trae su capítulo desde el paginador; el de la página es sólo el
-    // respaldo para los bloques que no pasaron por él (modo vertical, cómics).
-    const blockChapter = block.chapterTitle ?? chapterTitle;
+    // El capítulo sale de la página: una página pertenece a un solo capítulo,
+    // tanto en el modo paginado como en el vertical y los cómics.
+    const blockChapter = chapterTitle;
 
     if (block.type === 'heading') {
       return (

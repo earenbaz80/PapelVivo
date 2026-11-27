@@ -56,7 +56,6 @@ const DEFAULT_SETTINGS: ReaderSettings = {
   contentWidth: 'full',
   lineMeasure: 'full',
   paragraphSpacing: 'compact',
-  chapterFlow: false,
   alignment: 'justify',
   layoutPreference: 'auto',
   scrollDirection: 'horizontal',

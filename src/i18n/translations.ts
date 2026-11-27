@@ -160,8 +160,6 @@ export interface UIStrings {
   lineMeasureTitle: string;
   lineMeasureFull: string;
   lineMeasureColumn: string;
-  chapterFlowTitle: string;
-  chapterFlowDesc: string;
   focusMode: string;
   focusModeDesc: string;
   hapticsTitle: string;
@@ -725,9 +723,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     lineMeasureTitle: 'Ancho de línea',
     lineMeasureFull: 'Completo',
     lineMeasureColumn: 'Columna (~600 px)',
-    chapterFlowTitle: 'Flujo entre capítulos',
-    chapterFlowDesc:
-      'El texto del capítulo siguiente continúa en la misma página en vez de abrir una nueva',
     focusMode: 'Modo Enfoque',
     focusModeDesc:
       'Oculta automáticamente las barras y elementos de UI al empezar a leer; muéstralos tocando el centro',
@@ -1290,9 +1285,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     lineMeasureTitle: 'Line width',
     lineMeasureFull: 'Full',
     lineMeasureColumn: 'Column (~600 px)',
-    chapterFlowTitle: 'Flow between chapters',
-    chapterFlowDesc:
-      'The next chapter continues on the same page instead of starting a new one',
     focusMode: 'Focus mode',
     focusModeDesc:
       'Automatically hides bars and UI while reading; tap the centre to show them',
@@ -1853,9 +1845,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     lineMeasureTitle: 'Zeilenbreite',
     lineMeasureFull: 'Voll',
     lineMeasureColumn: 'Spalte (~600 px)',
-    chapterFlowTitle: 'Fluss zwischen Kapiteln',
-    chapterFlowDesc:
-      'Der Text des nächsten Kapitels läuft auf derselben Seite weiter, statt eine neue zu beginnen',
     focusMode: 'Fokusmodus',
     focusModeDesc:
       'Blendet Leisten und Bedienelemente beim Lesen aus; tippe in die Mitte, um sie zu zeigen',
@@ -2420,9 +2409,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     lineMeasureTitle: 'Largeur de ligne',
     lineMeasureFull: 'Pleine',
     lineMeasureColumn: 'Colonne (~600 px)',
-    chapterFlowTitle: 'Enchaînement des chapitres',
-    chapterFlowDesc:
-      'Le texte du chapitre suivant continue sur la même page au lieu d’en ouvrir une nouvelle',
     focusMode: 'Mode concentration',
     focusModeDesc:
       'Masque automatiquement les barres et éléments d’interface pendant la lecture ; touchez le centre pour les afficher',
@@ -2986,9 +2972,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     lineMeasureTitle: 'Larghezza riga',
     lineMeasureFull: 'Piena',
     lineMeasureColumn: 'Colonna (~600 px)',
-    chapterFlowTitle: 'Flusso tra capitoli',
-    chapterFlowDesc:
-      'Il testo del capitolo successivo continua sulla stessa pagina invece di aprirne una nuova',
     focusMode: 'Modalità concentrazione',
     focusModeDesc:
       'Nasconde automaticamente barre e controlli durante la lettura; tocca il centro per mostrarli',
@@ -3552,9 +3535,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     lineMeasureTitle: 'Largura da linha',
     lineMeasureFull: 'Completa',
     lineMeasureColumn: 'Coluna (~600 px)',
-    chapterFlowTitle: 'Fluxo entre capítulos',
-    chapterFlowDesc:
-      'O texto do capítulo seguinte continua na mesma página em vez de abrir uma nova',
     focusMode: 'Modo foco',
     focusModeDesc:
       'Oculta automaticamente as barras e controlos durante a leitura; toque no centro para os mostrar',

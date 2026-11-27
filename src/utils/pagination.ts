@@ -25,11 +25,6 @@ export interface PaginationOptions {
   /** Tope del ancho de texto, centrado; sólo aplica a una columna. */
   lineMeasure?: LineMeasurePreset;
   paragraphSpacing?: ParagraphSpacingPreset;
-  /**
-   * Deja que el capítulo siguiente siga en la página en curso. Apagado (por
-   * defecto) cada capítulo abre página nueva.
-   */
-  chapterFlow?: boolean;
   columns: 1 | 2;
   uiLanguage?: AppLanguage;
   /** `fontMeta.cssFont`; admite `var(--font-…)`, que se resuelve en el DOM. */
@@ -331,7 +326,6 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
     contentWidth = 'full',
     lineMeasure = 'full',
     paragraphSpacing = 'compact',
-    chapterFlow = false,
     columns,
     uiLanguage = 'en',
     fontFamily,
@@ -383,20 +377,16 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
   };
 
   /**
-   * La página pertenece al capítulo con el que abrió, pero cada bloque lleva su
-   * propio capítulo: si una página llegara a mezclar dos, la cabecera y los
-   * subrayados siguen sabiendo de qué capítulo viene cada texto.
+   * La página pertenece al capítulo con el que abrió. Nada de mezclar dos
+   * capítulos en una hoja: de eso dependen el índice, el ancla de lectura, los
+   * subrayados y la lectura en voz alta, que leen el capítulo de la página.
    */
   const pushBlock = (block: ContentBlock) => {
     if (currentBlocks.length === 0) {
       pageChapterIndex = activeChapterIndex;
       pageChapterTitle = activeChapterTitle;
     }
-    currentBlocks.push({
-      ...block,
-      chapterIndex: activeChapterIndex,
-      chapterTitle: activeChapterTitle,
-    });
+    currentBlocks.push(block);
     lastType = block.type;
   };
 
@@ -411,12 +401,9 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
     activeChapterIndex = chapterIndex;
     activeChapterTitle = chapter.title;
 
-    // Por defecto cada capítulo abre en página nueva: es la convención del
-    // libro impreso. Con `chapterFlow` activo el texto sigue donde terminó el
-    // capítulo anterior, y la página puede mezclar dos capítulos; los bloques
-    // llevan su propio capítulo para que la cabecera y los subrayados no se
-    // confundan.
-    if (!chapterFlow && currentBlocks.length > 0) {
+    // Cada capítulo abre en página nueva: es la convención del libro impreso y
+    // lo que asumen el índice, el ancla de lectura, los subrayados y la voz.
+    if (currentBlocks.length > 0) {
       flushPage();
     }
 
@@ -501,8 +488,6 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
         {
           type: 'paragraph',
           text: ui.pageNoContent,
-          chapterIndex: 0,
-          chapterTitle: chapters[0]?.title ?? ui.pageFallbackTitle,
         },
       ],
     });

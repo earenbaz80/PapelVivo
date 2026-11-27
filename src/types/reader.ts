@@ -32,13 +32,6 @@ export interface ContentBlock {
   text?: string;
   src?: string;
   caption?: string;
-  /**
-   * Capítulo del bloque, fijado al paginar. Un bloque hereda el capítulo del
-   * que sale, no el de la página que lo contiene: en una página que mezcla dos
-   * capítulos los bloques de cada mitad tienen que conservar su etiqueta.
-   */
-  chapterIndex?: number;
-  chapterTitle?: string;
 }
 
 export interface BookChapter {
@@ -145,11 +138,6 @@ export interface ReaderSettings {
   /** Tope de ancho de texto, separado de los márgenes. Por defecto, sin tope. */
   lineMeasure?: LineMeasurePreset;
   paragraphSpacing: ParagraphSpacingPreset;
-  /**
-   * Flujo entre capítulos: el texto del capítulo siguiente sigue en la misma
-   * página en vez de abrir una nueva. Apagado, cada capítulo abre página.
-   */
-  chapterFlow?: boolean;
   alignment: TextAlignment;
   layoutPreference: LayoutPreference;
   scrollDirection: ScrollDirection;

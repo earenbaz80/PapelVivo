@@ -147,30 +147,6 @@ function inspect(book, config) {
 }
 
 /**
- * El flujo entre capítulos es una opción del lector (apagada por defecto). Con
- * la opción activa las páginas sí pueden mezclar capítulos, así que lo que se
- * comprueba no es el reparto sino que no se pierda ni se duplique texto.
- */
-function inspectFlow(book, config) {
-  const expected = book.chapters
-    .flatMap((chapter) => chapter.blocks.map((block) => norm(block.text)))
-    .filter(Boolean)
-    .join(' ');
-
-  let actual;
-  try {
-    actual = paginateChapters({ chapters: book.chapters, ...withFont(config), chapterFlow: true })
-      .flatMap((page) => page.blocks.map((block) => norm(block.text)))
-      .filter(Boolean)
-      .join(' ');
-  } catch (error) {
-    return [`chapterFlow lanzó: ${error?.message ?? error}`];
-  }
-
-  return actual === expected ? [] : ['con chapterFlow se perdió o duplicó texto'];
-}
-
-/**
  * Prueba negativa del detector: con la página encogida tiene que marcar
  * sobrellenado. Si no lo hiciera, un sobrellenado real también pasaría en
  * silencio, que es justo lo que este verificador debe evitar.
@@ -274,14 +250,6 @@ export function runPaginationAudit() {
               `${Math.round(fill.usableHeight)} (${Math.round(fill.fill * 100)} %)`,
           });
         }
-      }
-    }
-    // La opción de flujo se prueba en tres geometrías: basta para detectar texto
-    // perdido sin duplicar el coste del verificador.
-    for (const config of CONFIGS.slice(0, 3)) {
-      runs += 1;
-      for (const problem of inspectFlow(book, config)) {
-        failures.push({ book: book.title, geometry: `${label(config)} · flujo`, problem });
       }
     }
   }

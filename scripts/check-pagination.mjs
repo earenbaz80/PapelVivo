@@ -2,7 +2,7 @@
 /**
  * Verificador de paginado.
  *
- * Regla de maquetación por defecto: cada capítulo abre en página nueva, así que
+ * Regla de maquetación: cada capítulo abre en página nueva, así que
  * una página nunca lleva bloques de dos capítulos. Se comprueba ejecutando el
  * paginador real (`paginateChapters`) con la biblioteca de ejemplo en varias
  * geometrías y siguiendo el texto palabra a palabra: si una página continúa el

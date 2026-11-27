@@ -22,7 +22,6 @@ const BASE = {
   verticalMargins: 'minimal',
   contentWidth: 'full',
   paragraphSpacing: 'compact',
-  chapterFlow: false,
 };
 
 /** Geometrias del ciclo: Fold cerrado, abierto en vertical, rotado y cerrado. */

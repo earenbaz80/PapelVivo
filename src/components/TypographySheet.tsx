@@ -635,30 +635,8 @@ export const TypographySheet: React.FC<TypographySheetProps> = ({
             </section>
           )}
 
-          {/* Flujo entre capítulos, foco, refresco de tinta y háptica */}
+          {/* Foco, refresco de tinta y háptica */}
           <section className="space-y-2.5">
-            <label
-              className={`flex items-center justify-between gap-3 p-3 rounded-xl border ${themeToken.borderClass} cursor-pointer min-h-[48px]`}
-            >
-              <div className="flex items-center gap-2.5">
-                <BookOpen className="w-4 h-4 opacity-75 shrink-0" />
-                <div>
-                  <span className="block text-sm font-medium">{ui.chapterFlowTitle}</span>
-                  <span className={`block text-[11px] ${themeToken.mutedClass}`}>
-                    {ui.chapterFlowDesc}
-                  </span>
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.chapterFlow ?? false}
-                onChange={(e) =>
-                  updateWithHaptic({ chapterFlow: e.target.checked }, 'toggle')
-                }
-                className="w-5 h-5 accent-[#B45309] cursor-pointer"
-              />
-            </label>
-
             <label
               className={`flex items-center justify-between gap-3 p-3 rounded-xl border ${themeToken.borderClass} cursor-pointer min-h-[48px]`}
             >
