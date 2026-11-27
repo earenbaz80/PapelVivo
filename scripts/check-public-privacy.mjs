@@ -5,10 +5,16 @@
  *   bun scripts/check-public-privacy.mjs
  *   bun scripts/check-public-privacy.mjs https://papelvivo.app
  *   bun scripts/check-public-privacy.mjs https://papelvivo.app --www=https://www.papelvivo.app
+ *   bun scripts/check-public-privacy.mjs https://papelvivo.app --no-www
  *
- * Comprueba DNS, certificado, /privacidad, redirección de www (cuando la URL
- * base es un dominio raíz) y ausencia de marcadores de portales en el HTML y
- * en los bundles servidos. Sin dependencias: usa fetch, dns y tls de Bun/Node.
+ * Comprueba DNS, certificado, /privacidad, qué hace www (cuando la URL base es
+ * un dominio raíz) y ausencia de marcadores de portales en el HTML y en los
+ * bundles servidos. Sin dependencias: usa fetch, dns y tls de Bun/Node.
+ *
+ * `www` es opcional: Play declara una sola URL, así que si no está configurado
+ * se informa como aviso y no bloquea la verificación. Si existe, tiene que
+ * resolver, presentar certificado válido y servir la política (redirigiendo al
+ * raíz o por su cuenta).
  */
 import tls from 'node:tls';
 import { resolve4, resolve6, resolveCname } from 'node:dns/promises';
@@ -22,14 +28,17 @@ const TIMEOUT_MS = 15000;
 const args = process.argv.slice(2);
 const baseArg = args.find((arg) => !arg.startsWith('--')) ?? DEFAULT_BASE;
 const wwwArg = args.find((arg) => arg.startsWith('--www='))?.slice('--www='.length);
+const skipWww = args.includes('--no-www');
 const base = new URL(baseArg);
 const privacyUrl = new URL('/privacidad', base);
 const isApex = base.hostname.split('.').filter(Boolean).length === 2;
-const www = wwwArg
-  ? new URL(wwwArg)
-  : isApex
-    ? new URL(`https://www.${base.hostname}`)
-    : null;
+const www = skipWww
+  ? null
+  : wwwArg
+    ? new URL(wwwArg)
+    : isApex
+      ? new URL(`https://www.${base.hostname}`)
+      : null;
 
 const results = [];
 let failures = 0;
@@ -245,15 +254,17 @@ async function checkWww() {
     record(
       'www',
       true,
-      `omitido: ${base.hostname} no es un dominio raíz; pasar --www=<url> para comprobarlo`,
+      skipWww
+        ? 'omitido con --no-www'
+        : `omitido: ${base.hostname} no es un dominio raíz; pasar --www=<url> para comprobarlo`,
       true
     );
     return;
   }
 
-  const dnsOk = await checkDns(www.hostname, true);
+  const dnsOk = await checkDns(www.hostname, false);
   if (!dnsOk) {
-    record('www redirección', false, 'www no resuelve; no puede redirigir al raíz');
+    record('www', true, 'sin registros; es opcional, Play declara sólo el raíz', true);
     return;
   }
   await checkCertificate(www.hostname);
@@ -271,13 +282,21 @@ async function checkWww() {
       }
     }
     const targetOk = target?.hostname === base.hostname;
-    record(
-      'www redirección',
-      redirect && targetOk,
-      redirect
-        ? `HTTP ${response.status} → ${target?.href ?? location ?? 'sin Location'}`
-        : `HTTP ${response.status} (se esperaba una redirección al raíz)`
-    );
+    if (redirect) {
+      record(
+        'www redirección',
+        targetOk,
+        `HTTP ${response.status} → ${target?.href ?? location ?? 'sin Location'}`
+      );
+    } else {
+      // Servir su propia copia es una configuración válida: Play declara el
+      // raíz, así que no hace falta que www redirija.
+      record(
+        'www',
+        response.status === 200,
+        `HTTP ${response.status} sin redirección (sirve su propia copia)`
+      );
+    }
   } catch (error) {
     record('www redirección', false, error.message);
   }
