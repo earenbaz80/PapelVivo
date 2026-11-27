@@ -25,6 +25,7 @@
     "check:privacy": "bun scripts/check-public-privacy.mjs",
     "apks": "bun scripts/build-apks.mjs",
     "apks:build": "bun scripts/build-apks.mjs --build",
+    "apk": "bun scripts/build-apk.mjs",
     "release:android": "bun scripts/release-android.mjs"
   },
   "dependencies": {
