@@ -418,50 +418,129 @@ const LibraryCarousel: React.FC<LibraryCarouselProps> = ({
             const progress = progressMap[book.id];
             const showColor =
               book.category === 'comic' || settings.theme === 'color';
+            const isCurrent = offset === 0;
             return (
-              <button
+              <div
                 key={book.id}
-                type="button"
-                data-carousel-cover="true"
-                ref={(node) => {
-                  if (node) coverRefs.current.set(book.id, node);
-                  else coverRefs.current.delete(book.id);
-                }}
-                onClick={() => {
-                  if (isClickSuppressed()) return;
-                  if (offset === 0) {
-                    onOpenBook(book);
-                  } else {
-                    triggerHaptic('tap', hapticsEnabled);
-                    setIndex(bookIndex);
-                  }
-                }}
-                aria-label={offset === 0 ? `${ui.openBook}: ${book.title}` : book.title}
-                aria-current={offset === 0 ? 'true' : undefined}
-                tabIndex={offset === 0 ? 0 : -1}
-                className="absolute left-1/2 top-1/2 h-[calc(100%-2.5rem)] w-auto aspect-[3/4] overflow-hidden rounded-2xl bg-transparent pv-float cursor-pointer transition-all duration-500 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]"
+                className="absolute left-1/2 top-1/2 h-[calc(100%-2.5rem)] w-auto aspect-[3/4] transition-all duration-500 ease-out"
                 style={{
                   transform: `translate(-50%, -50%) translateX(${offset * step}px) translateZ(${-distance * depth}px) rotateY(${offset * -30}deg) scale(${1 - distance * 0.055})`,
-                  opacity: distance === 0 ? 1 : distance === 1 ? 0.78 : 0.38,
+                  opacity: isCurrent ? 1 : distance === 1 ? 0.78 : 0.38,
                   zIndex: 20 - distance,
                   transformStyle: 'preserve-3d',
                 }}
               >
-                <BookCoverImage
-                  src={book.coverUrl}
-                  alt={book.title}
-                  title={book.title}
-                  filterStyle={
-                    showColor ? THEME_TOKENS.color.imageFilter : t.imageFilter
-                  }
-                  className="size-full object-cover"
-                />
-                {progress && (
-                  <CoverChip t={t} corner="bottom-left">
-                    {progress.percentage}%
+                <button
+                  type="button"
+                  data-carousel-cover="true"
+                  ref={(node) => {
+                    if (node) coverRefs.current.set(book.id, node);
+                    else coverRefs.current.delete(book.id);
+                  }}
+                  onClick={() => {
+                    if (isClickSuppressed()) return;
+                    if (isCurrent) {
+                      onOpenBook(book);
+                    } else {
+                      triggerHaptic('tap', hapticsEnabled);
+                      setIndex(bookIndex);
+                    }
+                  }}
+                  aria-label={isCurrent ? `${ui.openBook}: ${book.title}` : book.title}
+                  aria-current={isCurrent ? 'true' : undefined}
+                  tabIndex={isCurrent ? 0 : -1}
+                  className="size-full overflow-hidden rounded-2xl bg-transparent pv-float cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]"
+                >
+                  <BookCoverImage
+                    src={book.coverUrl}
+                    alt={book.title}
+                    title={book.title}
+                    filterStyle={
+                      showColor ? THEME_TOKENS.color.imageFilter : t.imageFilter
+                    }
+                    className="size-full object-cover"
+                  />
+                  {progress && (
+                    <CoverChip t={t} corner="bottom-left">
+                      {progress.percentage}%
+                    </CoverChip>
+                  )}
+                </button>
+
+                {/* La tapa activa lleva las mismas acciones que en la grilla:
+                    estanterias y, si el libro es importado, borrar. Las vecinas
+                    solo navegan, asi que no se pintan chips sobre ellas. */}
+                {isCurrent && (
+                  <CoverChip
+                    t={t}
+                    corner="top-left"
+                    action={{
+                      label: fill(ui.organizeBook, { title: book.title }),
+                      title: ui.addToCollection,
+                      accent: currentCollections.length > 0,
+                      popover: true,
+                      onClick: () => {
+                        triggerHaptic('tap', hapticsEnabled);
+                        onAssigningBookId(assigningBookId === book.id ? null : book.id);
+                      },
+                    }}
+                  >
+                    <FolderHeart className="w-4 h-4" />
                   </CoverChip>
                 )}
-              </button>
+
+                {isCurrent && book.isUserImported && (
+                  <CoverChip
+                    t={t}
+                    corner="top-right"
+                    action={{
+                      label: fill(ui.removeBook, { title: book.title }),
+                      onClick: () => onRequestDeleteBook(book),
+                    }}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </CoverChip>
+                )}
+
+                {isCurrent && assigningBookId === current.id && (
+                  <div
+                    data-collection-popover="true"
+                    onClick={(event) => event.stopPropagation()}
+                    className={`absolute top-12 left-2 right-2 z-20 rounded-xl border ${t.borderClass} ${t.bgClass} p-2.5 text-left shadow-xl space-y-1.5`}
+                  >
+                    <div className="flex items-center justify-between gap-1 pb-1 border-b border-current/10">
+                      <span className="text-[11px] font-semibold">{ui.shelves}</span>
+                      <button
+                        type="button"
+                        onClick={() => onAssigningBookId(null)}
+                        aria-label={ui.closeSelector}
+                        className="p-0.5 rounded hover:bg-current/10 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {collectionOptions.map((option) => {
+                      const checked = currentCollections.includes(option.id);
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('toggle', hapticsEnabled);
+                            onToggleBookCollection(current.id, option.id);
+                          }}
+                          className={`w-full min-h-[32px] px-2 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
+                            checked ? t.accentBgClass : 'hover:bg-current/5'
+                          }`}
+                        >
+                          <span className="truncate">{option.label}</span>
+                          {checked && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
@@ -518,83 +597,16 @@ const LibraryCarousel: React.FC<LibraryCarouselProps> = ({
             </p>
           </div>
 
-          <div className="flex w-full max-w-xs items-center justify-center gap-2 sm:w-auto sm:max-w-none sm:justify-end lg:w-full lg:justify-start">
-            {/* En tactil la portada central ya abre el libro; el boton queda
-                para punteros finos, donde el clic sobre la tapa no es obvio. */}
-            <button
-              type="button"
-              onClick={() => onOpenBook(current)}
-              className={`min-h-[48px] flex-1 px-5 rounded-xl text-sm font-semibold cursor-pointer pointer-coarse:hidden sm:flex-none ${t.accentBgClass}`}
-            >
-              {ui.openBook}
-            </button>
-            <button
-              type="button"
-              data-collection-popover="true"
-              onClick={() => {
-                triggerHaptic('tap', hapticsEnabled);
-                onAssigningBookId(assigningBookId === current.id ? null : current.id);
-              }}
-              aria-label={fill(ui.organizeBook, { title: current.title })}
-              title={ui.addToCollection}
-              className={`min-h-[48px] min-w-[48px] rounded-xl border ${t.borderClass} inline-flex items-center justify-center cursor-pointer hover:bg-current/5`}
-            >
-              <FolderHeart className="w-4 h-4" />
-            </button>
-            {current.isUserImported && (
-              <button
-                type="button"
-                onClick={() => {
-                  onAssigningBookId(null);
-                  onRequestDeleteBook(current);
-                }}
-                aria-label={fill(ui.removeBook, { title: current.title })}
-                className={`min-h-[48px] min-w-[48px] rounded-xl border ${t.borderClass} inline-flex items-center justify-center cursor-pointer hover:bg-current/5`}
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {assigningBookId === current.id && (
-          <div
-            data-collection-popover="true"
-            onClick={(event) => event.stopPropagation()}
-            className={`mx-auto mt-3 max-w-sm rounded-xl border ${t.borderClass} ${t.bgClass} p-2.5 text-left shadow-xl space-y-1.5`}
+          {/* En tactil la portada central ya abre el libro; el boton queda para
+              punteros finos, donde el clic sobre la tapa no es obvio. */}
+          <button
+            type="button"
+            onClick={() => onOpenBook(current)}
+            className={`min-h-[48px] w-full max-w-xs px-5 rounded-xl text-sm font-semibold cursor-pointer pointer-coarse:hidden sm:w-auto sm:max-w-none sm:flex-none ${t.accentBgClass}`}
           >
-            <div className="flex items-center justify-between gap-1 pb-1 border-b border-current/10">
-              <span className="text-[11px] font-semibold">{ui.shelves}</span>
-              <button
-                type="button"
-                onClick={() => onAssigningBookId(null)}
-                aria-label={ui.closeSelector}
-                className="p-0.5 rounded hover:bg-current/10 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            {collectionOptions.map((option) => {
-              const checked = currentCollections.includes(option.id);
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('toggle', hapticsEnabled);
-                    onToggleBookCollection(current.id, option.id);
-                  }}
-                  className={`w-full min-h-[32px] px-2 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
-                    checked ? t.accentBgClass : 'hover:bg-current/5'
-                  }`}
-                >
-                  <span className="truncate">{option.label}</span>
-                  {checked && <Check className="w-3.5 h-3.5 shrink-0" />}
-                </button>
-              );
-            })}
-          </div>
-        )}
+            {ui.openBook}
+          </button>
+        </div>
       </div>
     </div>
   );
