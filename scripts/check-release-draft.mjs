@@ -1,0 +1,218 @@
+#!/usr/bin/env bun
+/**
+ * Prueba `scripts/publish-release.sh` contra un `gh` falso: comprueba que el
+ * release nace en borrador y se publica sólo cuando están el APK y el IPA.
+ *
+ *   bun scripts/check-release-draft.mjs
+ *
+ * No toca la red ni GitHub. El `gh` falso guarda el estado del release en un
+ * directorio temporal y falla si el script lo crea publicado, así que un cambio
+ * que vuelva a publicar de entrada rompe este chequeo.
+ */
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const ROOT = path.resolve(import.meta.dir, '..');
+const SCRIPT = path.join(ROOT, 'scripts', 'publish-release.sh');
+const TAG = 'v1.0.1';
+const VERSION = TAG.slice(1);
+const APK = `papelvivo-${VERSION}.apk`;
+const SHA = `${APK}.sha256`;
+const IPA = `papelvivo-${VERSION}.ipa`;
+
+// `gh` de mentira: imita release view/create/upload/edit sobre dos archivos.
+// Sin ${...} ni backticks para poder incrustarlo tal cual.
+const FAKE_GH = `#!/usr/bin/env bash
+set -o pipefail
+dir="$FAKE_GH_DIR"
+[ -n "$dir" ] || { echo "fake gh: falta FAKE_GH_DIR" >&2; exit 2; }
+state="$dir/state"
+assets="$dir/assets"
+die() { echo "fake gh: $*" >&2; exit 1; }
+[ "$1" = "release" ] || die "comando no soportado: $*"
+cmd="$2"; tag="$3"
+case "$cmd" in
+view)
+  [ -f "$state" ] || die "release not found"
+  field=""; prev=""
+  for arg in "$@"; do
+    if [ "$prev" = "--json" ]; then field="$arg"; fi
+    prev="$arg"
+  done
+  case "$field" in
+  "") echo "Title: PapelVivo $tag" ;;
+  isDraft) if [ "$(cat "$state")" = "draft" ]; then echo true; else echo false; fi ;;
+  assets) [ -f "$assets" ] && cat "$assets" ;;
+  *) die "campo no soportado: $field" ;;
+  esac
+  ;;
+create)
+  [ -f "$state" ] && die "release already exists"
+  case " $* " in *" --draft "*) ;; *) die "create sin --draft" ;; esac
+  echo draft > "$state"; : > "$assets"
+  ;;
+upload)
+  [ -f "$state" ] || die "release not found"
+  shift 3
+  for file in "$@"; do
+    case "$file" in --*) continue ;; esac
+    [ -f "$file" ] || die "archivo inexistente: $file"
+    name=$(basename "$file")
+    grep -qxF "$name" "$assets" || echo "$name" >> "$assets"
+  done
+  ;;
+edit)
+  case " $* " in *" --draft=false "*) ;; *) die "edit no soportado" ;; esac
+  if [ "$FAKE_GH_RACE" = "1" ]; then echo published > "$state"; die "already published by the other job"; fi
+  [ "$(cat "$state")" = "draft" ] || die "already published"
+  echo published > "$state"
+  ;;
+*) die "comando no soportado: $cmd" ;;
+esac
+`;
+
+const failures = [];
+const ok = (label) => console.log(`✔ ${label}`);
+const bad = (label, detail) => {
+  console.error(`✖ ${label}: ${detail}`);
+  failures.push(label);
+};
+const check = (label, condition, detail) => (condition ? ok(label) : bad(label, detail));
+
+function setup() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'papelvivo-release-'));
+  const bin = path.join(dir, 'bin');
+  const dist = path.join(dir, 'dist');
+  fs.mkdirSync(bin);
+  fs.mkdirSync(dist);
+  fs.writeFileSync(path.join(bin, 'gh'), FAKE_GH, { mode: 0o755 });
+  for (const name of [APK, SHA, IPA]) fs.writeFileSync(path.join(dist, name), '');
+  return {
+    dir,
+    dist,
+    env: {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      FAKE_GH_DIR: path.join(dir, 'state'),
+    },
+  };
+}
+
+function releaseState(ctx) {
+  const file = path.join(ctx.dir, 'state', 'state');
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : 'sin release';
+}
+
+function releaseAssets(ctx) {
+  const file = path.join(ctx.dir, 'state', 'assets');
+  if (!fs.existsSync(file)) return [];
+  return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).sort();
+}
+
+function run(ctx, files, extraEnv = {}) {
+  fs.mkdirSync(path.join(ctx.dir, 'state'), { recursive: true });
+  const result = spawnSync('bash', [SCRIPT, ...files], {
+    env: { ...ctx.env, ...extraEnv },
+    encoding: 'utf8',
+  });
+  return { status: result.status, output: `${result.stdout}${result.stderr}` };
+}
+
+function reset(ctx) {
+  fs.rmSync(path.join(ctx.dir, 'state'), { recursive: true, force: true });
+}
+
+const asset = (ctx, name) => path.join(ctx.dist, name);
+
+// 1. Sólo el APK: queda en borrador y no publica.
+{
+  const ctx = setup();
+  const result = run(ctx, [TAG, asset(ctx, APK), asset(ctx, SHA)]);
+  check('APK solo: sale con 0', result.status === 0, `exit ${result.status}`);
+  check('APK solo: el release queda en borrador', releaseState(ctx) === 'draft', releaseState(ctx));
+  check(
+    'APK solo: sube el APK y su .sha256',
+    JSON.stringify(releaseAssets(ctx)) === JSON.stringify([APK, SHA].sort()),
+    JSON.stringify(releaseAssets(ctx))
+  );
+  check('APK solo: avisa que falta el IPA', result.output.includes(IPA), result.output.trim());
+  fs.rmSync(ctx.dir, { recursive: true, force: true });
+}
+
+// 2. Sólo el IPA: queda en borrador y no publica.
+{
+  const ctx = setup();
+  const result = run(ctx, [TAG, asset(ctx, IPA)]);
+  check('IPA solo: sale con 0', result.status === 0, `exit ${result.status}`);
+  check('IPA solo: el release queda en borrador', releaseState(ctx) === 'draft', releaseState(ctx));
+  check('IPA solo: sube el IPA', JSON.stringify(releaseAssets(ctx)) === JSON.stringify([IPA]), JSON.stringify(releaseAssets(ctx)));
+  check('IPA solo: avisa que falta el APK', result.output.includes(APK), result.output.trim());
+  fs.rmSync(ctx.dir, { recursive: true, force: true });
+}
+
+// 3. APK y después IPA: publica al llegar el segundo.
+{
+  const ctx = setup();
+  const first = run(ctx, [TAG, asset(ctx, APK), asset(ctx, SHA)]);
+  const afterFirst = releaseState(ctx);
+  const second = run(ctx, [TAG, asset(ctx, IPA)]);
+  check('APK→IPA: el primero deja borrador', first.status === 0 && afterFirst === 'draft', afterFirst);
+  check('APK→IPA: el segundo sale con 0', second.status === 0, `exit ${second.status}`);
+  check('APK→IPA: publica con los tres archivos', releaseState(ctx) === 'published' && releaseAssets(ctx).length === 3, `${releaseState(ctx)} ${JSON.stringify(releaseAssets(ctx))}`);
+  check('APK→IPA: lo dice en el log', second.output.includes('publicado con APK e IPA'), second.output.trim());
+  fs.rmSync(ctx.dir, { recursive: true, force: true });
+}
+
+// 4. IPA y después APK: el orden inverso también publica.
+{
+  const ctx = setup();
+  const first = run(ctx, [TAG, asset(ctx, IPA)]);
+  const afterFirst = releaseState(ctx);
+  const second = run(ctx, [TAG, asset(ctx, APK), asset(ctx, SHA)]);
+  check('IPA→APK: el primero deja borrador', first.status === 0 && afterFirst === 'draft', afterFirst);
+  check('IPA→APK: el segundo publica', second.status === 0 && releaseState(ctx) === 'published', `${releaseState(ctx)} (exit ${second.status})`);
+  fs.rmSync(ctx.dir, { recursive: true, force: true });
+}
+
+// 5. Carrera: el otro workflow publica justo antes de nuestro edit.
+{
+  const ctx = setup();
+  run(ctx, [TAG, asset(ctx, APK), asset(ctx, SHA)]);
+  const result = run(ctx, [TAG, asset(ctx, IPA)], { FAKE_GH_RACE: '1' });
+  check('carrera: el edit falla pero el job no rompe', result.status === 0, `exit ${result.status}`);
+  check('carrera: el release queda publicado', releaseState(ctx) === 'published', releaseState(ctx));
+  check('carrera: lo explica en el log', result.output.includes('ya estaba publicado'), result.output.trim());
+  fs.rmSync(ctx.dir, { recursive: true, force: true });
+}
+
+// 6. Release ya publicado: sólo actualiza archivos, no falla.
+{
+  const ctx = setup();
+  run(ctx, [TAG, asset(ctx, APK), asset(ctx, SHA)]);
+  run(ctx, [TAG, asset(ctx, IPA)]);
+  const again = run(ctx, [TAG, asset(ctx, APK)]);
+  check('ya publicado: sale con 0', again.status === 0, `exit ${again.status}`);
+  check('ya publicado: sigue publicado', releaseState(ctx) === 'published', releaseState(ctx));
+  fs.rmSync(ctx.dir, { recursive: true, force: true });
+}
+
+// 7. Errores de uso: tienen que fallar, no publicar nada.
+{
+  const ctx = setup();
+  const noFiles = run(ctx, [TAG]);
+  const missing = run(ctx, [TAG, asset(ctx, 'no-existe.ipa')]);
+  const noTag = run(ctx, []);
+  check('sin archivos: exit 1', noFiles.status === 1, `exit ${noFiles.status}`);
+  check('archivo inexistente: exit 1', missing.status === 1, `exit ${missing.status}`);
+  check('sin tag: exit 1', noTag.status === 1, `exit ${noTag.status}`);
+  check('errores: no crea release', releaseState(ctx) === 'sin release', releaseState(ctx));
+  fs.rmSync(ctx.dir, { recursive: true, force: true });
+}
+
+if (failures.length > 0) {
+  console.error(`\n${failures.length} comprobación(es) fallida(s): ${failures.join(', ')}`);
+  process.exit(1);
+}
+console.log('\nRelease en borrador y publicación coordinada: comportamiento correcto.');

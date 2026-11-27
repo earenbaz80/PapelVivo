@@ -25,6 +25,15 @@ version="${tag#v}"
 apk_name="papelvivo-${version}.apk"
 ipa_name="papelvivo-${version}.ipa"
 
+# 0. Verificar los archivos antes de crear nada: un release en borrador vacío
+#    se queda ahí, invisible, y después estorba al reintentar.
+for file in "$@"; do
+  if [ ! -f "$file" ]; then
+    echo "No existe el archivo a adjuntar: $file" >&2
+    exit 1
+  fi
+done
+
 # 1. Asegurar que el release existe, en borrador. Los dos workflows pueden
 #    intentar crearlo a la vez: el que pierde reintenta y sigue.
 for attempt in 1 2 3 4 5; do
@@ -32,6 +41,10 @@ for attempt in 1 2 3 4 5; do
     break
   fi
   gh release create "$tag" --draft --title "PapelVivo $version" --generate-notes > /dev/null 2>&1 || true
+  # Revisar enseguida: si el create funcionó no hace falta esperar.
+  if gh release view "$tag" > /dev/null 2>&1; then
+    break
+  fi
   sleep 3
 done
 if ! gh release view "$tag" > /dev/null; then
@@ -41,10 +54,6 @@ fi
 
 # 2. Subir cada archivo, con reintentos por si la API falla transitoriamente.
 for file in "$@"; do
-  if [ ! -f "$file" ]; then
-    echo "No existe el archivo a adjuntar: $file" >&2
-    exit 1
-  fi
   uploaded=""
   for attempt in 1 2 3 4 5; do
     if gh release upload "$tag" "$file" --clobber; then
