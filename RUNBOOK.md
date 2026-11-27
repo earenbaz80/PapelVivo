@@ -85,14 +85,31 @@ La pública se carga una sola vez en GitHub → *Settings → SSH and GPG keys �
 cat ~/.ssh/papelvivo_ed25519.pub
 ```
 
-Verificación: tiene que saludar con el usuario y aclarar que no hay shell.
+#### Verificar antes de empujar
+
+Dos comprobaciones, de menor a mayor alcance. Si las dos pasan, el push va a autenticar igual.
 
 ```bash
+# 1. GitHub acepta la clave. Tiene que saludar con el usuario y aclarar que no hay shell.
 ssh -T git@github.com
 # Hi earenbaz80! You've successfully authenticated, but GitHub does not provide shell access.
+
+# 2. git llega al repo con esa misma clave: lista las refs del remoto.
+git ls-remote origin
 ```
 
-Mientras la clave no esté cargada, cualquier operación contra el remoto falla con `Permission denied (publickey)`; eso es esperado. Para volver a HTTPS —por ejemplo para leer sin credenciales, ya que el repo es público— alcanza con `git remote set-url origin https://github.com/earenbaz80/PapelVivo.git`.
+Qué significa cada fallo:
+
+| Salida | Causa | Qué hacer |
+|---|---|---|
+| `Permission denied (publickey)` | GitHub no tiene esa pública cargada | cargarla en *Settings → SSH and GPG keys* |
+| `Host key verification failed` | primera conexión, host desconocido | aceptar la huella de GitHub cuando la pida |
+| `Permission denied` con la clave ya cargada | SSH ofrece otra identidad primero | revisar que `core.sshCommand` tenga `-o IdentitiesOnly=yes` |
+| `Enter passphrase for key …` | la clave no está en el agente | `ssh-add ~/.ssh/papelvivo_ed25519` |
+
+`ssh -T` prueba la autenticación; `git ls-remote origin` prueba además que git usa el comando ssh correcto y que el remoto apunta a donde tiene que apuntar. Por eso conviene correr las dos antes del primer push de una máquina nueva.
+
+Para volver a HTTPS —por ejemplo para leer sin credenciales, ya que el repo es público— alcanza con `git remote set-url origin https://github.com/earenbaz80/PapelVivo.git`.
 
 ## 2. Orden de empuje
 
