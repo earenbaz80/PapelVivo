@@ -1,0 +1,148 @@
+# Runbook — primer tag
+
+Paso a paso para publicar el primer tag `v*` y que salgan los dos workflows sin sorpresas. Sirve también como plantilla para los tags siguientes: a partir del paso 3 todo es igual, sólo cambia el número.
+
+Lo que **no** está acá, porque ya está en el README:
+
+- el valor y la generación de cada secreto → [APK universal desde GitHub Actions](README.md#apk-universal-desde-github-actions) y [Secretos que hay que cargar](README.md#secretos-que-hay-que-cargar);
+- qué certificado y qué perfil corresponden a cada método de exportación → [Qué certificado y qué perfil, según el método](README.md#qué-certificado-y-qué-perfil-según-el-método);
+- por qué el release nace en borrador → [APK universal desde GitHub Actions](README.md#apk-universal-desde-github-actions);
+- cómo se instala el APK o el IPA → [Descargar el APK desde GitHub](README.md#descargar-el-apk-desde-github) y [Cómo se instala el IPA](README.md#cómo-se-instala-el-ipa).
+
+## 1. Antes de empujar
+
+```bash
+bun run --bun verify                       # tiene que terminar en "Artefactos al día…"
+git describe --tags --exact-match main     # el tag que vas a empujar
+git status --porcelain                     # vacío
+git merge-base --is-ancestor origin/main main && echo "fast-forward ok"
+```
+
+El keystore que se sube como secreto tiene que firmar con la huella que valida el workflow. Si no coincide, el job del APK falla en la validación aunque la firma sea técnicamente correcta:
+
+```bash
+pass=$(grep -E '^storePassword=' android/keystore.properties | cut -d= -f2-)
+.tools/jdk-21*/bin/keytool -list -v -keystore android/papelvivo-upload.jks -storepass "$pass" \
+  | grep SHA256
+# 3D:07:CB:A0:E0:48:2C:B7:28:03:2E:EA:18:DB:DF:F0:56:D4:EF:C4:9C:CA:BC:A5:C4:2C:B7:C9:AF:02:13:4A
+```
+
+### Checklist de secretos
+
+Los nombres son exactos y no se pueden leer de vuelta. El primer paso de cada workflow falla en menos de un minuto nombrando los que faltan, así que una carga incompleta se ve enseguida.
+
+`android-apk.yml`:
+
+- [ ] `ANDROID_KEYSTORE_BASE64`
+- [ ] `ANDROID_KEYSTORE_PASSWORD`
+- [ ] `ANDROID_KEY_ALIAS`
+- [ ] `ANDROID_KEY_PASSWORD`
+
+`ios-ipa.yml`:
+
+- [ ] `IOS_CERTIFICATE_P12_BASE64`
+- [ ] `IOS_CERTIFICATE_PASSWORD`
+- [ ] `IOS_PROVISIONING_PROFILE_BASE64`
+- [ ] `IOS_TEAM_ID`
+
+Variable opcional del repositorio, sólo si no querés el método por defecto (`ad-hoc`):
+
+- [ ] `IOS_EXPORT_METHOD` = `development` o `app-store-connect`
+
+## 2. Orden de empuje
+
+```bash
+git push origin main       # 1
+git push origin v1.0.1     # 2
+```
+
+Primero la rama, después el tag. Si empujás sólo el tag, GitHub lo acepta y crea el release, pero el commit queda fuera de `main` hasta que empujes la rama, y el repo se ve incoherente: un release apuntando a un commit que la rama no tiene.
+
+Qué dispara cada uno:
+
+| Comando | Workflows |
+|---|---|
+| `git push origin main` | ninguno: los dos escuchan sólo tags |
+| `git push origin v1.0.1` | `android-apk.yml` e `ios-ipa.yml`, en paralelo |
+
+## 3. Qué mirar mientras corre
+
+### APK (~6–12 min)
+
+En orden, en el log:
+
+1. `Tag y versión: 1.0.1` — el tag coincide con `package.json`.
+2. `Secretos completos (alias papelvivo).`
+3. `Android SDK: … build-tools: 36.0.0` — lo imprime `build-apk.mjs --print-tools`, es exactamente lo que usa la validación.
+4. El bloque de validación con `✔` en paquete, `versionCode` (`10001`), `versionName` (`1.0.1`), `minSdkVersion` (`24`), `targetSdkVersion` (`36`), firma v2, huella, web empaquetada, APK universal sin librerías nativas y frescura.
+5. `Release v1.0.1 en borrador: falta papelvivo-1.0.1.ipa.`
+
+### IPA (~20–35 min)
+
+1. `Secretos completos (método de exportación: ad-hoc).`
+2. `1 identidad(es) de firma disponibles en el llavero.`
+3. `Perfil ad-hoc con dispositivos registrados.` y `Perfil instalado: <nombre> (<uuid>)`.
+4. `xcodebuild archive` sin errores de firma y el export generando el `.ipa`.
+
+## 4. Si el APK termina antes que el IPA
+
+Es lo esperado: el APK tarda unos 10 minutos y el IPA el doble o el triple. **No hay nada que arreglar.**
+
+El APK crea el release en borrador, sube `papelvivo-1.0.1.apk` y su `.sha256`, y no publica porque falta el IPA. El release existe pero sólo lo ven quienes tienen permiso de escritura; en la pestaña pública no aparece.
+
+Para confirmarlo:
+
+```bash
+gh release view v1.0.1 --json isDraft,assets -q '{draft: .isDraft, assets: [.assets[].name]}'
+# {draft: true, assets: ["papelvivo-1.0.1.apk", "papelvivo-1.0.1.apk.sha256"]}
+```
+
+Cuando el IPA termina, su último paso ve los dos archivos y publica: `Release v1.0.1 publicado con APK e IPA.`
+
+**No publiques el borrador a mano para ir viendo.** Eso reintroduce justo el release a medias que el diseño evita.
+
+Si el IPA falla, el release queda en borrador y nadie lo ve. Dos salidas:
+
+```bash
+gh workflow run ios-ipa.yml --ref v1.0.1    # arreglar el secreto y reintentar sobre el tag
+gh release edit v1.0.1 --draft=false        # o publicar sin IPA, a propósito
+```
+
+La primera también se hace desde la UI: *Actions → IPA de iOS → Re-run failed jobs*.
+
+## 5. Verificación final
+
+```bash
+gh release view v1.0.1 --json isDraft,assets -q '{draft: .isDraft, assets: [.assets[].name]}'
+# {draft: false, assets: ["papelvivo-1.0.1.apk", "papelvivo-1.0.1.apk.sha256", "papelvivo-1.0.1.ipa"]}
+
+gh release download v1.0.1 --pattern 'papelvivo-1.0.1.apk*'
+sha256sum -c papelvivo-1.0.1.apk.sha256     # tiene que decir OK
+```
+
+Queda fuera del log, y por lo tanto hay que probarlo a mano: instalar el APK en un teléfono y el IPA en un dispositivo con UDID registrado.
+
+## 6. Si algo falla
+
+| Síntoma en el log | Causa | Qué hacer |
+|---|---|---|
+| `Faltan secretos: …` | secreto ausente o con otro nombre | cargarlo y re-lanzar |
+| `✖ huella del certificado: esperado 3D:07…, obtenido …` | el `.jks` cargado no es la clave de subida | corregir `ANDROID_KEYSTORE_BASE64` |
+| `El .p12 no dejó ninguna identidad de firma válida` | certificado caducado o exportado sin clave privada | reexportar el `.p12` |
+| `El perfil es para …, no para com.papelvivo.app` | perfil de otra app | descargar el correcto |
+| `El perfil caducó el …` | perfil vencido | renovarlo en el portal |
+| `El método es ad-hoc y el perfil no tiene ProvisionedDevices` | perfil de App Store con método ad-hoc | usar un perfil Ad Hoc con UDIDs o cambiar `IOS_EXPORT_METHOD` |
+| El release sigue en borrador | el IPA no terminó | sección 4 |
+| `Tag y versión` no coincide | tag y `package.json` distintos | rehacer el tag |
+
+Rehacer un tag mal puesto:
+
+```bash
+git tag -d v1.0.1
+git tag -a v1.0.1 -m "PapelVivo 1.0.1 (versionCode 10001)" main
+git push --force origin v1.0.1
+```
+
+## 7. Tags siguientes
+
+Se repite desde el paso 1 con el número nuevo. Antes hay que subir `version` en `package.json` y volver a compilar: el workflow del APK aborta si el tag no coincide con `package.json`, y el `versionCode` sale de esa misma versión.
