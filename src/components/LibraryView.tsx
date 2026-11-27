@@ -519,10 +519,12 @@ const LibraryCarousel: React.FC<LibraryCarouselProps> = ({
           </div>
 
           <div className="flex w-full max-w-xs items-center justify-center gap-2 sm:w-auto sm:max-w-none sm:justify-end lg:w-full lg:justify-start">
+            {/* En tactil la portada central ya abre el libro; el boton queda
+                para punteros finos, donde el clic sobre la tapa no es obvio. */}
             <button
               type="button"
               onClick={() => onOpenBook(current)}
-              className={`min-h-[48px] flex-1 px-5 rounded-xl text-sm font-semibold cursor-pointer sm:flex-none ${t.accentBgClass}`}
+              className={`min-h-[48px] flex-1 px-5 rounded-xl text-sm font-semibold cursor-pointer pointer-coarse:hidden sm:flex-none ${t.accentBgClass}`}
             >
               {ui.openBook}
             </button>
@@ -726,6 +728,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [creatingCollection, setCreatingCollection] = useState(false);
   const [newCollectionName, setNewCollectionName] = useState('');
   const [assigningBookId, setAssigningBookId] = useState<string | null>(null);
+  const [shelvesMenuOpen, setShelvesMenuOpen] = useState(false);
+  const shelvesTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const shelvesMenuRef = useRef<HTMLDivElement | null>(null);
   const [viewMode, setViewMode] = useState<'grid' | 'carousel'>(() => {
     try {
       return localStorage.getItem('papelvivo_library_view_v1') === 'carousel'
@@ -1203,6 +1208,125 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       : ui.startReading;
   const isCompact = adaptive.sizeClass === 'compact';
 
+  /**
+   * Estanterias del filtro de colecciones, en su orden de siempre: comics, las
+   * de fabrica y las propias. La banda y el menu movil comparten esta lista
+   * para que no ofrezcan cosas distintas.
+   */
+  const shelfOptions: { id: string; label: string; custom: boolean }[] = [
+    { id: 'comics', label: ui.navComics, custom: false },
+    ...BUILTIN_COLLECTIONS.map((colId) => ({
+      id: colId as string,
+      label: ui[COLLECTION_LABEL_KEYS[colId]],
+      custom: false,
+    })),
+    ...collectionsState.customNames.map((colName) => ({
+      id: colName,
+      label: colName,
+      custom: true,
+    })),
+  ];
+  const activeShelfLabel =
+    shelfOptions.find((option) => option.id === activeCollection)?.label ?? ui.collectionAll;
+
+  /** Elegir estanteria; los comics ademas apagan el filtro de tipo, como antes. */
+  const selectShelf = (id: string) => {
+    triggerHaptic('tap', hapticsEnabled);
+    if (id === 'comics') {
+      if (activeCollection === 'comics') {
+        setActiveCollection('all');
+      } else {
+        setActiveCollection('comics');
+        setShelfTypeFilter('all');
+      }
+      return;
+    }
+    setActiveCollection(id);
+  };
+
+  // Escape cierra el menu de estanterias y devuelve el foco al disparador; un
+  // clic afuera lo cierra sin mover el foco.
+  useEffect(() => {
+    if (!shelvesMenuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setShelvesMenuOpen(false);
+      shelvesTriggerRef.current?.focus();
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (shelvesMenuRef.current?.contains(target)) return;
+      if (shelvesTriggerRef.current?.contains(target)) return;
+      setShelvesMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [shelvesMenuOpen]);
+
+  /** Crear estanteria: vive en la banda de escritorio y en el menu movil. */
+  const newCollectionControl = () =>
+    creatingCollection ? (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const clean = newCollectionName.trim();
+          if (clean && !RESERVED_COLLECTION_NAMES.has(clean.toLowerCase())) {
+            triggerHaptic('success', hapticsEnabled);
+            onCreateCollection(clean);
+            setActiveCollection(clean);
+          }
+          setNewCollectionName('');
+          setCreatingCollection(false);
+        }}
+        className="inline-flex items-center gap-1"
+      >
+        <input
+          type="text"
+          value={newCollectionName}
+          onChange={(e) => setNewCollectionName(e.target.value)}
+          placeholder={ui.shelfNamePlaceholder}
+          autoFocus
+          className={`min-h-[30px] w-36 px-2.5 rounded-lg border ${t.borderClass} ${t.surfaceClass} text-[11px] focus:outline-none focus:ring-2 focus:ring-[#B45309]`}
+        />
+        <button
+          type="submit"
+          aria-label={ui.saveCollection}
+          className={`min-w-[30px] min-h-[30px] rounded-lg flex items-center justify-center cursor-pointer ${t.accentBgClass}`}
+        >
+          <Check className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setCreatingCollection(false);
+            setNewCollectionName('');
+          }}
+          aria-label={ui.cancel}
+          className={`min-w-[30px] min-h-[30px] rounded-lg border ${t.borderClass} flex items-center justify-center cursor-pointer`}
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </form>
+    ) : (
+      <button
+        type="button"
+        onClick={() => {
+          triggerHaptic('tap', hapticsEnabled);
+          setCreatingCollection(true);
+        }}
+        className={`min-h-[30px] px-2.5 rounded-lg border border-dashed ${t.borderClass} text-[11px] font-medium inline-flex items-center gap-1 opacity-75 hover:opacity-100 cursor-pointer whitespace-nowrap`}
+      >
+        <Plus className="w-3.5 h-3.5" />
+        <span>{ui.newCollection}</span>
+      </button>
+    );
+
   return (
     <div
       className={`min-h-dvh flex flex-col transition-colors duration-200 ${t.bgClass} ${t.inkClass} ${
@@ -1522,143 +1646,129 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         <GalleryHorizontal className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                  </div>
-                </div>
-
-                {/* Collections / Custom Shelves Filter Strip */}
-                {activeSection === 'all' && (
-                  <div className="order-last flex flex-wrap items-center gap-1.5 sm:w-full xl:order-none xl:min-w-0 xl:flex-1 xl:flex-nowrap xl:overflow-x-auto xl:py-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('tap', hapticsEnabled);
-                        if (activeCollection === 'comics') {
-                          setActiveCollection('all');
-                        } else {
-                          setActiveCollection('comics');
-                          setShelfTypeFilter('all');
-                        }
-                      }}
-                      aria-pressed={activeCollection === 'comics'}
-                      className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-medium border cursor-pointer whitespace-nowrap transition-colors ${
-                        activeCollection === 'comics'
-                          ? `${t.accentBgClass} border-transparent`
-                          : `${t.borderClass} ${t.surfaceClass} opacity-80 hover:opacity-100`
-                      }`}
-                    >
-                      {ui.navComics}
-                    </button>
-
-                    {BUILTIN_COLLECTIONS.map((colId) => {
-                      const active = activeCollection === colId;
-                      return (
+                    {activeSection === 'all' && (
+                      <div className="relative sm:hidden">
                         <button
-                          key={colId}
+                          ref={shelvesTriggerRef}
                           type="button"
                           onClick={() => {
                             triggerHaptic('tap', hapticsEnabled);
-                            setActiveCollection(colId);
+                            setShelvesMenuOpen((open) => !open);
                           }}
-                          className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-medium border cursor-pointer whitespace-nowrap transition-colors ${
-                            active
-                              ? `${t.accentBgClass} border-transparent`
-                              : `${t.borderClass} ${t.surfaceClass} opacity-80 hover:opacity-100`
-                          }`}
+                          aria-expanded={shelvesMenuOpen}
+                          aria-controls="shelf-menu"
+                          className={`min-h-[30px] max-w-[9rem] px-2 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer ${t.borderClass} ${t.surfaceClass} opacity-80 hover:opacity-100`}
                         >
-                          {ui[COLLECTION_LABEL_KEYS[colId]]}
+                          <Library className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">
+                            <span className="sr-only">{ui.shelves}: </span>
+                            {activeShelfLabel}
+                          </span>
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 shrink-0 transition-transform ${shelvesMenuOpen ? 'rotate-180' : ''}`}
+                            aria-hidden="true"
+                          />
                         </button>
-                      );
-                    })}
+                        {shelvesMenuOpen && (
+                          <div
+                            id="shelf-menu"
+                            ref={shelvesMenuRef}
+                            role="group"
+                            aria-label={ui.shelves}
+                            className={`absolute right-0 top-full z-30 mt-1 w-60 rounded-xl border ${t.borderClass} ${t.bgClass} p-1.5 shadow-xl space-y-0.5`}
+                          >
+                            {shelfOptions.map((option) => {
+                              const active = activeCollection === option.id;
+                              return (
+                                <div key={option.id} className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      selectShelf(option.id);
+                                      setShelvesMenuOpen(false);
+                                      shelvesTriggerRef.current?.focus();
+                                    }}
+                                    aria-pressed={active}
+                                    className={`min-h-[36px] min-w-0 flex-1 truncate px-2 rounded-lg text-left text-xs cursor-pointer ${
+                                      active ? t.accentBgClass : 'hover:bg-current/5'
+                                    }`}
+                                  >
+                                    {option.label}
+                                  </button>
+                                  {option.custom && (
+                                    <button
+                                      type="button"
+                                      onClick={() => requestDeleteCollection(option.id)}
+                                      aria-label={fill(ui.deleteCollection, { name: option.label })}
+                                      className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center opacity-70 hover:opacity-100 cursor-pointer hover:bg-current/5"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                            <div className="mt-1 border-t border-current/10 pt-1">
+                              {newCollectionControl()}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
 
-                    {collectionsState.customNames.map((colName) => {
-                      const active = activeCollection === colName;
-                      return (
-                        <div key={colName} className="inline-flex items-center">
+                {/* Colecciones: una fila con scroll y "Nueva coleccion" siempre a la vista */}
+                {activeSection === 'all' && (
+                  <div className="order-last hidden min-w-0 items-center gap-1.5 sm:flex sm:w-full xl:order-none xl:flex-1">
+                    <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto py-1">
+                      {shelfOptions.map((option) => {
+                        const active = activeCollection === option.id;
+                        return option.custom ? (
+                          <div key={option.id} className="inline-flex shrink-0 items-center">
+                            <button
+                              type="button"
+                              onClick={() => selectShelf(option.id)}
+                              aria-pressed={active}
+                              className={`min-h-[30px] pl-2.5 pr-1.5 rounded-l-lg text-[11px] font-medium border border-r-0 cursor-pointer whitespace-nowrap transition-colors ${
+                                active
+                                  ? `${t.accentBgClass} border-transparent`
+                                  : `${t.borderClass} ${t.surfaceClass} opacity-80 hover:opacity-100`
+                              }`}
+                            >
+                              {option.label}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => requestDeleteCollection(option.id)}
+                              aria-label={fill(ui.deleteCollection, { name: option.label })}
+                              className={`min-h-[30px] px-1.5 rounded-r-lg border border-l-0 flex items-center justify-center cursor-pointer ${
+                                active
+                                  ? `${t.accentBgClass} border-transparent opacity-90 hover:opacity-100`
+                                  : `${t.borderClass} ${t.surfaceClass} opacity-65 hover:opacity-100`
+                              }`}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ) : (
                           <button
+                            key={option.id}
                             type="button"
-                            onClick={() => {
-                              triggerHaptic('tap', hapticsEnabled);
-                              setActiveCollection(colName);
-                            }}
-                            className={`min-h-[30px] pl-2.5 pr-1.5 rounded-l-lg text-[11px] font-medium border border-r-0 cursor-pointer whitespace-nowrap transition-colors ${
+                            onClick={() => selectShelf(option.id)}
+                            aria-pressed={active}
+                            className={`min-h-[30px] shrink-0 px-2.5 rounded-lg text-[11px] font-medium border cursor-pointer whitespace-nowrap transition-colors ${
                               active
                                 ? `${t.accentBgClass} border-transparent`
                                 : `${t.borderClass} ${t.surfaceClass} opacity-80 hover:opacity-100`
                             }`}
                           >
-                            {colName}
+                            {option.label}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => requestDeleteCollection(colName)}
-                            aria-label={fill(ui.deleteCollection, { name: colName })}
-                            className={`min-h-[30px] px-1.5 rounded-r-lg border border-l-0 flex items-center justify-center cursor-pointer ${
-                              active
-                                ? `${t.accentBgClass} border-transparent opacity-90 hover:opacity-100`
-                                : `${t.borderClass} ${t.surfaceClass} opacity-65 hover:opacity-100`
-                            }`}
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        </div>
-                      );
-                    })}
-
-                    {creatingCollection ? (
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          const clean = newCollectionName.trim();
-                          if (clean && !RESERVED_COLLECTION_NAMES.has(clean.toLowerCase())) {
-                            triggerHaptic('success', hapticsEnabled);
-                            onCreateCollection(clean);
-                            setActiveCollection(clean);
-                          }
-                          setNewCollectionName('');
-                          setCreatingCollection(false);
-                        }}
-                        className="inline-flex items-center gap-1"
-                      >
-                        <input
-                          type="text"
-                          value={newCollectionName}
-                          onChange={(e) => setNewCollectionName(e.target.value)}
-                          placeholder={ui.shelfNamePlaceholder}
-                          autoFocus
-                          className={`min-h-[30px] w-36 px-2.5 rounded-lg border ${t.borderClass} ${t.surfaceClass} text-[11px] focus:outline-none focus:ring-2 focus:ring-[#B45309]`}
-                        />
-                        <button
-                          type="submit"
-                          aria-label={ui.saveCollection}
-                          className={`min-w-[30px] min-h-[30px] rounded-lg flex items-center justify-center cursor-pointer ${t.accentBgClass}`}
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCreatingCollection(false);
-                            setNewCollectionName('');
-                          }}
-                          aria-label={ui.cancel}
-                          className={`min-w-[30px] min-h-[30px] rounded-lg border ${t.borderClass} flex items-center justify-center cursor-pointer`}
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </form>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic('tap', hapticsEnabled);
-                          setCreatingCollection(true);
-                        }}
-                        className={`min-h-[30px] px-2.5 rounded-lg border border-dashed ${t.borderClass} text-[11px] font-medium inline-flex items-center gap-1 opacity-75 hover:opacity-100 cursor-pointer whitespace-nowrap`}
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>{ui.newCollection}</span>
-                      </button>
-                    )}
+                        );
+                      })}
+                    </div>
+                    <div className="shrink-0">{newCollectionControl()}</div>
                   </div>
                 )}
 
