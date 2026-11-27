@@ -30,6 +30,7 @@ dir="$FAKE_GH_DIR"
 [ -n "$dir" ] || { echo "fake gh: falta FAKE_GH_DIR" >&2; exit 2; }
 state="$dir/state"
 assets="$dir/assets"
+echo "$*" >> "$dir/calls.log"
 die() { echo "fake gh: $*" >&2; exit 1; }
 [ "$1" = "release" ] || die "comando no soportado: $*"
 cmd="$2"; tag="$3"
@@ -50,6 +51,11 @@ view)
   ;;
 create)
   [ -f "$state" ] && die "release already exists"
+  if [ "$FAKE_GH_CREATE_RACE" = "1" ] && [ ! -f "$dir/race-done" ]; then
+    : > "$dir/race-done"
+    echo draft > "$state"; : > "$assets"
+    die "release already exists (lo creó el otro job)"
+  fi
   case " $* " in *" --draft "*) ;; *) die "create sin --draft" ;; esac
   echo draft > "$state"; : > "$assets"
   ;;
@@ -198,7 +204,26 @@ const asset = (ctx, name) => path.join(ctx.dist, name);
   fs.rmSync(ctx.dir, { recursive: true, force: true });
 }
 
-// 7. Errores de uso: tienen que fallar, no publicar nada.
+// 7. Carrera al crear: el otro workflow gana el create y el bucle lo encuentra.
+{
+  const ctx = setup();
+  const result = run(ctx, [TAG, asset(ctx, APK), asset(ctx, SHA)], { FAKE_GH_CREATE_RACE: '1' });
+  const raced = fs.existsSync(path.join(ctx.dir, 'state', 'race-done'));
+  const calls = fs.existsSync(path.join(ctx.dir, 'state', 'calls.log'))
+    ? fs.readFileSync(path.join(ctx.dir, 'state', 'calls.log'), 'utf8')
+    : '';
+  check('carrera de creación: el primer create falla', raced, 'el gh falso no simuló la carrera');
+  check('carrera de creación: el bucle lo encuentra y sale con 0', result.status === 0, `exit ${result.status}`);
+  check('carrera de creación: hubo un create fallido', calls.includes('release create'), calls.trim());
+  check(
+    'carrera de creación: el release queda en borrador con el APK',
+    releaseState(ctx) === 'draft' && releaseAssets(ctx).includes(APK),
+    `${releaseState(ctx)} ${JSON.stringify(releaseAssets(ctx))}`
+  );
+  fs.rmSync(ctx.dir, { recursive: true, force: true });
+}
+
+// 8. Errores de uso: tienen que fallar, no publicar nada.
 {
   const ctx = setup();
   const noFiles = run(ctx, [TAG]);
