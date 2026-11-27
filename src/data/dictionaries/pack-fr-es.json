@@ -1,0 +1,12 @@
+{
+  "mer": { "pos": "nom f.", "phonetic": "/mɛʁ/", "definitions": ["Mar, océano (la mer)."], "sourceLabel": "Français ↔ Español Offline" },
+  "ciel": { "pos": "nom m.", "phonetic": "/sjɛl/", "definitions": ["Cielo, firmamento (le ciel)."], "sourceLabel": "Français ↔ Español Offline" },
+  "lumiere": { "pos": "nom f.", "phonetic": "/ly.mjɛʁ/", "definitions": ["Luz, claridad, iluminación (lumière)."], "sourceLabel": "Français ↔ Español Offline" },
+  "navire": { "pos": "nom m.", "phonetic": "/na.viʁ/", "definitions": ["Navío, barco de gran porte."], "sourceLabel": "Français ↔ Español Offline" },
+  "etoile": { "pos": "nom f.", "phonetic": "/e.twal/", "definitions": ["Estrella (étoile)."], "sourceLabel": "Français ↔ Español Offline" },
+  "silence": { "pos": "nom m.", "phonetic": "/si.lɑ̃s/", "definitions": ["Silencio, calma."], "sourceLabel": "Français ↔ Español Offline" },
+  "histoire": { "pos": "nom f.", "phonetic": "/is.twaʁ/", "definitions": ["Historia, narración o cuento."], "sourceLabel": "Français ↔ Español Offline" },
+  "dictionnaire": { "pos": "nom m.", "phonetic": "/dik.sjɔ.nɛʁ/", "definitions": ["Diccionario."], "sourceLabel": "Français ↔ Español Offline" },
+  "tempete": { "pos": "nom f.", "phonetic": "/tɑ̃.pɛt/", "definitions": ["Tempestad, tormenta marina (tempête)."], "sourceLabel": "Français ↔ Español Offline" },
+  "voyage": { "pos": "nom m.", "phonetic": "/vwa.jaʒ/", "definitions": ["Viaje, travesía."], "sourceLabel": "Français ↔ Español Offline" }
+}

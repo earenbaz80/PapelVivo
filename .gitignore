@@ -1,0 +1,55 @@
+node_modules/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+# El flag de la build de tienda sí se versiona
+!.env.store
+
+# Dominios, espejos y etiquetas de los portales de descarga (Z-Library,
+# ePubLibre). El repositorio publica sólo los marcadores que vigila el guard
+# (src/data/portalMarkers.ts) y el sustituto vacío; el archivo real es local.
+# Ver «Portales de descarga» en el README.
+src/data/webPortals.local.ts
+
+# Claves de firma Android: nunca al repositorio
+*.jks
+*.keystore
+keystore.properties
+
+# Assets generados para el despliegue público (ver sites/prepare.py)
+sites/app/
+
+# Ficha de Play: la arma play-store/prepare-listing.py copiando el icono, el
+# gráfico destacado, las capturas y los textos de play-store/textos/. Las copias
+# no se versionan, así cada captura vive una sola vez en el repo.
+play-store/ficha/
+
+# Capturas sueltas de revisiones (ancho de línea, tutorial, privacidad): se
+# regeneran mirando la app y no documentan nada del repo. Las que sí se
+# publican viven en docs/ y play-store/.
+capturas-revision/
+
+# Herramientas locales de build (JDK, SDK de Android): no se versionan
+.tools/
+
+# Salidas de build de Android. Ojo: la carpeta ./build de la raíz es fuente de
+# los plugins de Vite y sí se versiona, por eso el patrón es explícito.
+android/app/build/
+android/.gradle/
+android/local.properties
+android/captures/
+
+# Copias web que genera `cap sync` dentro de los proyectos nativos
+android/app/src/main/assets/public/
+ios/App/App/public/
+android/app/src/main/assets/capacitor.config.json
+ios/App/App/capacitor.config.json
+
+# Sitio estático de la política para GitHub Pages (scripts/build-privacy-page.mjs)
+pages-dist/
+
+# Salida de desarrollo de la PWA y marcador de la herramienta
+dev-dist/
+.freebuff/

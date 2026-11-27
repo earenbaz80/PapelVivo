@@ -1,0 +1,9 @@
+{
+  "manga": { "pos": "sust. (漫画)", "phonetic": "/maŋɡa/", "definitions": ["Historieta o cómic de tradición japonesa."], "sourceLabel": "Japonés ↔ Español Offline" },
+  "hikari": { "pos": "sust. (光)", "phonetic": "/çikaɾi/", "definitions": ["Luz, brillo, resplandor."], "sourceLabel": "Japonés ↔ Español Offline" },
+  "umi": { "pos": "sust. (海)", "phonetic": "/umi/", "definitions": ["Mar, océano."], "sourceLabel": "Japonés ↔ Español Offline" },
+  "yoru": { "pos": "sust. (夜)", "phonetic": "/joɾu/", "definitions": ["Noche."], "sourceLabel": "Japonés ↔ Español Offline" },
+  "hon": { "pos": "sust. (本)", "phonetic": "/hoɴ/", "definitions": ["Libro, volumen."], "sourceLabel": "Japonés ↔ Español Offline" },
+  "hoshi": { "pos": "sust. (星)", "phonetic": "/hoɕi/", "definitions": ["Estrella, cuerpo celeste."], "sourceLabel": "Japonés ↔ Español Offline" },
+  "kiri": { "pos": "sust. (霧)", "phonetic": "/kiɾi/", "definitions": ["Niebla, bruma."], "sourceLabel": "Japonés ↔ Español Offline" }
+}

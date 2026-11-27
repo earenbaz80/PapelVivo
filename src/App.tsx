@@ -1,0 +1,892 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  BUILTIN_DICTIONARY_PACKS,
+  loadInstalledDictionaryPacks,
+  saveInstalledDictionaryPacks,
+  type DownloadedPackRecord,
+} from './data/dictionaryCatalog';
+import { INITIAL_LIBRARY } from './data/library';
+import { localeForLanguage } from './utils/speechSegments';
+import { detectInitialLanguage } from './i18n/detectLanguage';
+import { LibraryView, type LibrarySection } from './components/LibraryView';
+import { ReaderView } from './components/ReaderView';
+import { PrivacyView } from './components/PrivacyView';
+import {WelcomeFlow} from './components/WelcomeFlow';
+import {
+  closePrivacyRoute,
+  isPrivacyRoute,
+  onPrivacyRouteChange,
+  openPrivacyRoute,
+} from './utils/privacyRoute';
+import type {
+  AppLanguage,
+  BookHighlight,
+  BookItem,
+  Bookmark,
+  HighlightColor,
+  LibraryCollectionsState,
+  ReaderSettings,
+  ReadingProgress,
+  ReadingStatsData,
+} from './types/reader';
+import {
+  deleteBookFromIndexedDB,
+  loadBooksFromIndexedDB,
+  saveBookToIndexedDB,
+} from './utils/bookStorage';
+import { buildDefaultStats, toLocalDateKey } from './utils/readingStats';
+import { THEME_TOKENS } from './utils/themeTokens';
+
+const STORAGE_SETTINGS_KEY = 'papelvivo_settings_v1';
+const STORAGE_PROGRESS_KEY = 'papelvivo_progress_v1';
+const STORAGE_BOOKMARKS_KEY = 'papelvivo_bookmarks_v1';
+const STORAGE_HIGHLIGHTS_KEY = 'papelvivo_highlights_v1';
+const STORAGE_COLLECTIONS_KEY = 'papelvivo_collections_v1';
+const STORAGE_STATS_KEY = 'papelvivo_stats_v1';
+const STORAGE_ONBOARDING_KEY = 'papelvivo_onboarding_v1';
+const STORAGE_ACTIVE_BOOK_KEY = 'papelvivo_active_book_v1';
+
+const DEFAULT_SETTINGS: ReaderSettings = {
+  theme: 'eink',
+  fontFamily: 'lora',
+  fontSize: 18,
+  lineHeight: 'normal',
+  margins: 'minimal',
+  verticalMargins: 'minimal',
+  contentWidth: 'full',
+  paragraphSpacing: 'compact',
+  alignment: 'justify',
+  layoutPreference: 'auto',
+  scrollDirection: 'horizontal',
+  orientationLock: 'auto',
+  brightness: 100,
+  warmth: 0,
+  einkRefreshFlash: true,
+  comicDoubleSpread: true,
+  comicShowCaptions: true,
+  dictionaryLang: 'auto',
+  quickLookup: false,
+  focusMode: false,
+  hapticsEnabled: true,
+  uiLanguage: detectInitialLanguage(),
+  uiLanguageExplicit: false,
+  speechRate: 1,
+};
+
+const DEFAULT_PROGRESS: Record<string, ReadingProgress> = {
+  'manual-tipografia-papel': {
+    bookId: 'manual-tipografia-papel',
+    pageIndex: 0,
+    totalPages: 1,
+    percentage: 100,
+    lastReadAt: Date.now() - 86_400_000,
+    completed: true,
+    completedAt: Date.now() - 86_400_000,
+  },
+  'faros-del-sur': {
+    bookId: 'faros-del-sur',
+    pageIndex: 2,
+    totalPages: 10,
+    percentage: 30,
+    lastReadAt: Date.now() - 3_600_000,
+    completed: false,
+  },
+};
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function loadFromStorage<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isPlainObject(parsed)) return fallback;
+    return { ...fallback, ...parsed };
+  } catch {
+    return fallback;
+  }
+}
+
+function loadArrayFromStorage<T>(key: string): T[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+
+function readOnboardingDone(): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_ONBOARDING_KEY);
+    if (!raw) return false;
+    const parsed: unknown = JSON.parse(raw);
+    return isPlainObject(parsed) && parsed.done === true;
+  } catch {
+    return false;
+  }
+}
+
+function readActiveBookId(): string | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_ACTIVE_BOOK_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isPlainObject(parsed) || typeof parsed.id !== 'string') return null;
+    return parsed.id;
+  } catch {
+    return null;
+  }
+}
+
+const RESERVED_COLLECTION_NAMES = new Set([
+  'all',
+  'reading',
+  'wishlist',
+  'completed',
+  'favorites',
+  'todos',
+  'leyendo',
+  'pendientes',
+  'terminados',
+  'favoritos',
+]);
+
+export default function App() {
+  const [books, setBooks] = useState<BookItem[]>(INITIAL_LIBRARY);
+  const [libraryHydrated, setLibraryHydrated] = useState(false);
+  const [activeBookId, setActiveBookId] = useState<string | null>(readActiveBookId);
+  const [activeSection, setActiveSection] = useState<LibrarySection>('home');
+  // La política de privacidad es una página real de la app (/privacidad).
+  const [privacyOpen, setPrivacyOpen] = useState(() => isPrivacyRoute());
+
+  useEffect(
+    () => onPrivacyRouteChange(() => setPrivacyOpen(isPrivacyRoute())),
+    []
+  );
+
+  const [settings, setSettings] = useState<ReaderSettings>(() => {
+    const stored = loadFromStorage(STORAGE_SETTINGS_KEY, DEFAULT_SETTINGS);
+    // Ajustes de versiones anteriores: 'en' era el valor por defecto, no una
+    // elección. Si nadie eligió idioma, mandan las preferencias del sistema.
+    if (stored.uiLanguageExplicit === true) return stored;
+    return { ...stored, uiLanguage: detectInitialLanguage() };
+  });
+
+  // Idioma vigente para formatear fechas dentro de callbacks estables.
+  const uiLanguageRef = useRef(settings.uiLanguage);
+  uiLanguageRef.current = settings.uiLanguage;
+
+  // Primera vez que se abre la app: elegir idioma y tutorial breve, ambos
+  // omisibles. El flag queda guardado y no vuelve a aparecer.
+  const [onboardingDone, setOnboardingDone] = useState(readOnboardingDone);
+  const [tutorialReplay, setTutorialReplay] = useState(false);
+
+  const [progressMap, setProgressMap] = useState<Record<string, ReadingProgress>>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_PROGRESS_KEY);
+      if (!raw) return DEFAULT_PROGRESS;
+      const parsed: unknown = JSON.parse(raw);
+      return isPlainObject(parsed) ? (parsed as Record<string, ReadingProgress>) : DEFAULT_PROGRESS;
+    } catch {
+      return DEFAULT_PROGRESS;
+    }
+  });
+
+  const [bookmarks, setBookmarks] = useState<Bookmark[]>(() =>
+    loadArrayFromStorage<Bookmark>(STORAGE_BOOKMARKS_KEY)
+  );
+
+  const [highlights, setHighlights] = useState<BookHighlight[]>(() =>
+    loadArrayFromStorage<BookHighlight>(STORAGE_HIGHLIGHTS_KEY)
+  );
+
+  const [collectionsState, setCollectionsState] = useState<LibraryCollectionsState>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_COLLECTIONS_KEY);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (isPlainObject(parsed)) {
+          return {
+            customNames: Array.isArray(parsed.customNames)
+              ? parsed.customNames.filter((n): n is string => typeof n === 'string')
+              : [],
+            assignments: isPlainObject(parsed.assignments)
+              ? (parsed.assignments as Record<string, string[]>)
+              : {},
+          };
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return { customNames: [], assignments: {} };
+  });
+
+  const [stats, setStats] = useState<ReadingStatsData>(() => {
+    const defaults = buildDefaultStats();
+    try {
+      const raw = localStorage.getItem(STORAGE_STATS_KEY);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (isPlainObject(parsed)) {
+          return {
+            dailyGoalMinutes:
+              typeof parsed.dailyGoalMinutes === 'number' && parsed.dailyGoalMinutes > 0
+                ? parsed.dailyGoalMinutes
+                : defaults.dailyGoalMinutes,
+            logs: isPlainObject(parsed.logs)
+              ? (parsed.logs as ReadingStatsData['logs'])
+              : defaults.logs,
+            monthlyHistory: Array.isArray(parsed.monthlyHistory)
+              ? (parsed.monthlyHistory as ReadingStatsData['monthlyHistory'])
+              : defaults.monthlyHistory,
+          };
+        }
+      }
+    } catch {
+      // Fallback to default stats
+    }
+    return defaults;
+  });
+
+  // Los diccionarios incluidos viajan en el bundle; localStorage sólo guarda
+  // los que el usuario agrega por su cuenta.
+  const [installedPacks, setInstalledPacks] = useState<Record<string, DownloadedPackRecord>>(() => ({
+    ...BUILTIN_DICTIONARY_PACKS,
+    ...loadInstalledDictionaryPacks(),
+  }));
+
+  // Hydrate persisted user-imported EPUB/CBZ/FB2/PDF books from IndexedDB
+  useEffect(() => {
+    let active = true;
+    void loadBooksFromIndexedDB()
+      .then((savedBooks) => {
+        if (!active || savedBooks.length === 0) return;
+        const initialIds = new Set(INITIAL_LIBRARY.map((b) => b.id));
+        const uniqueUserBooks = savedBooks.filter((b) => !initialIds.has(b.id));
+        setBooks((prev) => {
+          const prevIds = new Set(prev.map((b) => b.id));
+          const merged = [...uniqueUserBooks.filter((b) => !prevIds.has(b.id)), ...prev];
+          return merged;
+        });
+      })
+      .finally(() => {
+        if (active) setLibraryHydrated(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Sync Tailwind dark class, document lang, and browser theme-color meta tag with active theme
+  useEffect(() => {
+    const token = THEME_TOKENS[settings.theme];
+    const root = document.documentElement;
+    // La política de privacidad fija su propio idioma según `?lang=`; al
+    // salir, este efecto vuelve a aplicar el idioma de la app.
+    if (!privacyOpen) {
+      root.lang = settings.uiLanguage ?? 'en';
+    }
+    if (token.isDark) {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', token.swatchBg);
+    }
+    try {
+      localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(settings));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [settings, privacyOpen]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_PROGRESS_KEY, JSON.stringify(progressMap));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [progressMap]);
+
+  // La sesión de lectura sobrevive a recargas y cierres: al reabrir la app se
+  // vuelve al libro y a la página guardados, como un libro abierto en Kindle.
+  useEffect(() => {
+    try {
+      if (activeBookId) {
+        localStorage.setItem(STORAGE_ACTIVE_BOOK_KEY, JSON.stringify({ id: activeBookId }));
+      } else {
+        localStorage.removeItem(STORAGE_ACTIVE_BOOK_KEY);
+      }
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [activeBookId]);
+
+  const progressMapRef = useRef(progressMap);
+  useEffect(() => {
+    progressMapRef.current = progressMap;
+  }, [progressMap]);
+
+  const booksRef = useRef(books);
+  useEffect(() => {
+    booksRef.current = books;
+  }, [books]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_BOOKMARKS_KEY, JSON.stringify(bookmarks));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [bookmarks]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_HIGHLIGHTS_KEY, JSON.stringify(highlights));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [highlights]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_COLLECTIONS_KEY, JSON.stringify(collectionsState));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [collectionsState]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_STATS_KEY, JSON.stringify(stats));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [stats]);
+
+  // Real-time active reading session timer while a book is open
+  useEffect(() => {
+    if (!activeBookId) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      const todayKey = toLocalDateKey();
+      setStats((prev) => {
+        const current = prev.logs[todayKey] ?? {
+          date: todayKey,
+          minutes: 0,
+          pagesRead: 0,
+        };
+        return {
+          ...prev,
+          logs: {
+            ...prev.logs,
+            [todayKey]: {
+              ...current,
+              minutes: Number((current.minutes + 0.25).toFixed(2)),
+            },
+          },
+        };
+      });
+    }, 15_000);
+
+    return () => window.clearInterval(interval);
+  }, [activeBookId]);
+
+  const updateSettings = useCallback((patch: Partial<ReaderSettings>) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleFinishOnboarding = useCallback(
+    (language: AppLanguage) => {
+      updateSettings({ uiLanguage: language, uiLanguageExplicit: true });
+      try {
+        localStorage.setItem(
+          STORAGE_ONBOARDING_KEY,
+          JSON.stringify({ done: true, version: 1, language })
+        );
+      } catch {
+        // Ignore storage quota issues
+      }
+      setOnboardingDone(true);
+    },
+    [updateSettings]
+  );
+
+  const handleInstallPack = useCallback((pack: DownloadedPackRecord) => {
+    setInstalledPacks((prev) => {
+      const next = { ...prev, [pack.id]: pack };
+      saveInstalledDictionaryPacks(next);
+      return next;
+    });
+  }, []);
+
+  const handleUninstallPack = useCallback((packId: string) => {
+    if (BUILTIN_DICTIONARY_PACKS[packId]) return;
+    setInstalledPacks((prev) => {
+      const next = { ...prev };
+      delete next[packId];
+      saveInstalledDictionaryPacks(next);
+      return next;
+    });
+  }, []);
+
+  const handleOpenBook = useCallback((book: BookItem) => {
+    if (book.category === 'comic') {
+      setSettings((prev) =>
+        prev.theme === 'eink' || prev.theme === 'sepia'
+          ? { ...prev, theme: 'color' }
+          : prev
+      );
+    }
+    setActiveBookId(book.id);
+  }, []);
+
+  const handleProgressChange = useCallback(
+    (bookId: string, pageIndex: number, totalPages: number) => {
+      const percentage = Math.min(
+        100,
+        Math.max(1, Math.round(((pageIndex + 1) / Math.max(1, totalPages)) * 100))
+      );
+      const currentExisting = progressMapRef.current[bookId];
+      if (
+        currentExisting &&
+        currentExisting.pageIndex === pageIndex &&
+        currentExisting.totalPages === totalPages
+      ) {
+        return;
+      }
+
+      // Count page turn toward today's pagesRead outside the setProgressMap updater
+      if (currentExisting && pageIndex > currentExisting.pageIndex) {
+        const pageDelta = pageIndex - currentExisting.pageIndex;
+        const todayKey = toLocalDateKey();
+        setStats((prevStats) => {
+          const today = prevStats.logs[todayKey] ?? {
+            date: todayKey,
+            minutes: 0,
+            pagesRead: 0,
+          };
+          return {
+            ...prevStats,
+            logs: {
+              ...prevStats.logs,
+              [todayKey]: {
+                ...today,
+                pagesRead: today.pagesRead + pageDelta,
+              },
+            },
+          };
+        });
+      }
+
+      setProgressMap((prev) => {
+        const existing = prev[bookId];
+        if (
+          existing &&
+          existing.pageIndex === pageIndex &&
+          existing.totalPages === totalPages
+        ) {
+          return prev;
+        }
+        const reachedEnd = totalPages > 1 && pageIndex + 1 >= totalPages;
+        const completed = Boolean(existing?.completed || reachedEnd);
+
+        return {
+          ...prev,
+          [bookId]: {
+            bookId,
+            pageIndex,
+            totalPages,
+            percentage: completed ? 100 : percentage,
+            lastReadAt: Date.now(),
+            completed,
+            completedAt: completed ? existing?.completedAt ?? Date.now() : undefined,
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const handleToggleBookmark = useCallback(
+    (bookId: string, pageIndex: number, label: string) => {
+      setBookmarks((prev) => {
+        const exists = prev.find(
+          (b) => b.bookId === bookId && b.pageIndex === pageIndex
+        );
+        if (exists) {
+          return prev.filter((b) => b.id !== exists.id);
+        }
+        const now = new Date().toLocaleDateString(localeForLanguage(uiLanguageRef.current), {
+          day: 'numeric',
+          month: 'short',
+        });
+        return [
+          {
+            id: `bm-${Date.now()}`,
+            bookId,
+            pageIndex,
+            label,
+            createdAt: now,
+          },
+          ...prev,
+        ];
+      });
+    },
+    []
+  );
+
+  const handleRemoveBookmark = useCallback((bookmarkId: string) => {
+    setBookmarks((prev) => prev.filter((b) => b.id !== bookmarkId));
+  }, []);
+
+  const handleAddHighlight = useCallback(
+    (
+      bookId: string,
+      input: {
+        chapterTitle: string;
+        pageIndex: number;
+        selectedText: string;
+        note?: string;
+        color: HighlightColor;
+      }
+    ) => {
+      const cleanText = input.selectedText.trim();
+      if (!cleanText) return;
+      const now = new Date().toLocaleDateString(localeForLanguage(uiLanguageRef.current), {
+        day: 'numeric',
+        month: 'short',
+      });
+      setHighlights((prev) => [
+        {
+          id: `hl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          bookId,
+          chapterTitle: input.chapterTitle,
+          pageIndex: input.pageIndex,
+          selectedText: cleanText,
+          note: input.note?.trim() || undefined,
+          color: input.color,
+          createdAt: now,
+        },
+        ...prev,
+      ]);
+    },
+    []
+  );
+
+  const handleUpdateHighlight = useCallback(
+    (highlightId: string, patch: { note?: string; color?: HighlightColor }) => {
+      setHighlights((prev) =>
+        prev.map((hl) =>
+          hl.id === highlightId
+            ? {
+                ...hl,
+                note: patch.note !== undefined ? patch.note.trim() || undefined : hl.note,
+                color: patch.color ?? hl.color,
+              }
+            : hl
+        )
+      );
+    },
+    []
+  );
+
+  const handleRemoveHighlight = useCallback((highlightId: string) => {
+    setHighlights((prev) => prev.filter((hl) => hl.id !== highlightId));
+  }, []);
+
+  const handleCreateCollection = useCallback((name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
+    if (RESERVED_COLLECTION_NAMES.has(clean.toLowerCase())) return;
+    setCollectionsState((prev) => {
+      if (prev.customNames.some((n) => n.toLowerCase() === clean.toLowerCase())) {
+        return prev;
+      }
+      return { ...prev, customNames: [...prev.customNames, clean] };
+    });
+  }, []);
+
+  const handleDeleteCollection = useCallback((name: string) => {
+    setCollectionsState((prev) => {
+      const nextAssignments: Record<string, string[]> = {};
+      for (const [bId, list] of Object.entries(prev.assignments)) {
+        const filtered = list.filter((c) => c !== name);
+        if (filtered.length > 0) nextAssignments[bId] = filtered;
+      }
+      return {
+        customNames: prev.customNames.filter((n) => n !== name),
+        assignments: nextAssignments,
+      };
+    });
+  }, []);
+
+  const handleToggleBookCollection = useCallback((bookId: string, collectionName: string) => {
+    setCollectionsState((prev) => {
+      const current = prev.assignments[bookId] ?? [];
+      const exists = current.includes(collectionName);
+      const nextForBook = exists
+        ? current.filter((c) => c !== collectionName)
+        : [...current, collectionName];
+      const nextAssignments = { ...prev.assignments };
+      if (nextForBook.length > 0) {
+        nextAssignments[bookId] = nextForBook;
+      } else {
+        delete nextAssignments[bookId];
+      }
+      return {
+        ...prev,
+        assignments: nextAssignments,
+      };
+    });
+  }, []);
+
+  const handleImportBook = useCallback((book: BookItem) => {
+    setBooks((prev) => [book, ...prev.filter((b) => b.id !== book.id)]);
+    void saveBookToIndexedDB(book);
+  }, []);
+
+  const handleDeleteImportedBook = useCallback((bookId: string) => {
+    const target = booksRef.current.find((b) => b.id === bookId);
+    const urlsToRevoke: string[] = [];
+    if (target) {
+      if (target.coverUrl?.startsWith('blob:')) {
+        urlsToRevoke.push(target.coverUrl);
+      }
+      target.comicPages?.forEach((p) => {
+        if (p.imageUrl?.startsWith('blob:') && !urlsToRevoke.includes(p.imageUrl)) {
+          urlsToRevoke.push(p.imageUrl);
+        }
+      });
+    }
+    setActiveBookId((curr) => (curr === bookId ? null : curr));
+    setBooks((prev) => prev.filter((b) => b.id !== bookId));
+    setProgressMap((prev) => {
+      if (!(bookId in prev)) return prev;
+      const next = { ...prev };
+      delete next[bookId];
+      return next;
+    });
+    setBookmarks((prev) => prev.filter((bm) => bm.bookId !== bookId));
+    setHighlights((prev) => prev.filter((hl) => hl.bookId !== bookId));
+    setCollectionsState((prev) => {
+      if (!(bookId in prev.assignments)) return prev;
+      const nextAssignments = { ...prev.assignments };
+      delete nextAssignments[bookId];
+      return { ...prev, assignments: nextAssignments };
+    });
+    void deleteBookFromIndexedDB(bookId);
+    if (urlsToRevoke.length > 0) {
+      window.setTimeout(() => {
+        urlsToRevoke.forEach((url) => URL.revokeObjectURL(url));
+      }, 150);
+    }
+  }, []);
+
+  const handleUpdateGoal = useCallback((minutes: number) => {
+    setStats((prev) => ({ ...prev, dailyGoalMinutes: minutes }));
+  }, []);
+
+  const handleLogSession = useCallback((minutes: number, pages: number = 0) => {
+    const todayKey = toLocalDateKey();
+    setStats((prev) => {
+      const current = prev.logs[todayKey] ?? {
+        date: todayKey,
+        minutes: 0,
+        pagesRead: 0,
+      };
+      return {
+        ...prev,
+        logs: {
+          ...prev.logs,
+          [todayKey]: {
+            ...current,
+            minutes: current.minutes + minutes,
+            pagesRead: current.pagesRead + pages,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const handleToggleBookCompleted = useCallback((bookId: string) => {
+    setProgressMap((prev) => {
+      const existing = prev[bookId];
+      const wasCompleted = Boolean(
+        existing?.completed || (existing?.percentage ?? 0) >= 100
+      );
+
+      if (!wasCompleted) {
+        return {
+          ...prev,
+          [bookId]: {
+            bookId,
+            pageIndex: existing?.pageIndex ?? 0,
+            totalPages: existing?.totalPages ?? 1,
+            percentage: 100,
+            lastReadAt: Date.now(),
+            completed: true,
+            completedAt: Date.now(),
+          },
+        };
+      }
+
+      // Reopening a finished title must not invent progress: derive it from the
+      // real page position, capped at 95% so the book is no longer "finished".
+      const totalPages = Math.max(1, existing?.totalPages ?? 1);
+      const pageIndex = Math.min(Math.max(0, existing?.pageIndex ?? 0), totalPages - 1);
+      const percentage = Math.min(
+        95,
+        Math.max(1, Math.round(((pageIndex + 1) / totalPages) * 100))
+      );
+
+      return {
+        ...prev,
+        [bookId]: {
+          bookId,
+          pageIndex,
+          totalPages,
+          percentage,
+          lastReadAt: Date.now(),
+          completed: false,
+          completedAt: undefined,
+        },
+      };
+    });
+  }, []);
+
+  const handleResetStats = useCallback(() => {
+    const now = new Date();
+    setStats((prev) => {
+      const nextLogs = { ...prev.logs };
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(now);
+        d.setDate(now.getDate() - i);
+        delete nextLogs[toLocalDateKey(d)];
+      }
+      return {
+        ...prev,
+        logs: nextLogs,
+      };
+    });
+  }, []);
+
+  const activeBook = books.find((b) => b.id === activeBookId) ?? null;
+
+  if (privacyOpen) {
+    return <PrivacyView onBack={closePrivacyRoute} language={settings.uiLanguage} />;
+  }
+
+  // Una sesión activa de un libro importado todavía no está en `books` hasta
+  // que termina IndexedDB. Esperar evita mostrar la biblioteca durante un
+  // instante y volver después al lector.
+  if (activeBookId && !activeBook && !libraryHydrated) {
+    const token = THEME_TOKENS[settings.theme];
+    return (
+      <div
+        className={`min-h-[100dvh] w-full flex items-center justify-center ${token.bgClass}`}
+        aria-busy="true"
+        role="status"
+      >
+        <div
+          className={`h-1 w-20 overflow-hidden rounded-full ${token.surfaceClass}`}
+          aria-hidden="true"
+        >
+          <div className="h-full w-1/2 rounded-full bg-[#B45309] animate-pulse" />
+        </div>
+      </div>
+    );
+  }
+
+  if (activeBook) {
+    const initialPage = progressMap[activeBook.id]?.pageIndex ?? 0;
+    const bookBookmarks = bookmarks.filter((b) => b.bookId === activeBook.id);
+    const bookHighlights = highlights.filter((h) => h.bookId === activeBook.id);
+
+    return (
+      <ReaderView
+        key={activeBook.id}
+        book={activeBook}
+        initialPageIndex={initialPage}
+        settings={settings}
+        bookmarks={bookBookmarks}
+        highlights={bookHighlights}
+        installedPacks={installedPacks}
+        onInstallPack={handleInstallPack}
+        onUninstallPack={handleUninstallPack}
+        onUpdateSettings={updateSettings}
+        onProgressChange={(pageIndex, totalPages) =>
+          handleProgressChange(activeBook.id, pageIndex, totalPages)
+        }
+        onToggleBookmark={(pageIndex, label) =>
+          handleToggleBookmark(activeBook.id, pageIndex, label)
+        }
+        onRemoveBookmark={handleRemoveBookmark}
+        onAddHighlight={(input) => handleAddHighlight(activeBook.id, input)}
+        onUpdateHighlight={handleUpdateHighlight}
+        onRemoveHighlight={handleRemoveHighlight}
+        onBackToLibrary={() => setActiveBookId(null)}
+      />
+    );
+  }
+
+  return (
+    <>
+      {/* Mientras el onboarding está abierto, el fondo queda inerte: ni teclado
+          ni lector de pantalla pueden alcanzar la biblioteca de atrás. */}
+      <div
+        inert={!onboardingDone || tutorialReplay}
+        aria-hidden={!onboardingDone || tutorialReplay ? true : undefined}
+      >
+        <LibraryView
+        books={books}
+        progressMap={progressMap}
+        stats={stats}
+        settings={settings}
+        installedPacks={installedPacks}
+        collectionsState={collectionsState}
+        onCreateCollection={handleCreateCollection}
+        onDeleteCollection={handleDeleteCollection}
+        onToggleBookCollection={handleToggleBookCollection}
+        onInstallPack={handleInstallPack}
+        onUninstallPack={handleUninstallPack}
+        onUpdateSettings={updateSettings}
+        onOpenBook={handleOpenBook}
+        onImportBook={handleImportBook}
+        onDeleteImportedBook={handleDeleteImportedBook}
+        onUpdateGoal={handleUpdateGoal}
+        onLogSession={handleLogSession}
+        onToggleBookCompleted={handleToggleBookCompleted}
+        onResetStats={handleResetStats}
+        onOpenPrivacy={openPrivacyRoute}
+        onReplayTutorial={() => setTutorialReplay(true)}
+          activeSection={activeSection}
+          onSelectSection={setActiveSection}
+        />
+      </div>
+      {!onboardingDone && (
+        <WelcomeFlow
+          initialLanguage={detectInitialLanguage()}
+          onFinish={handleFinishOnboarding}
+        />
+      )}
+      {/* Repetir el tutorial desde Ajustes: mismo componente, idioma intacto. */}
+      {onboardingDone && tutorialReplay && (
+        <WelcomeFlow
+          startAtTutorial
+          initialLanguage={settings.uiLanguage}
+          onFinish={() => setTutorialReplay(false)}
+        />
+      )}
+    </>
+  );
+}

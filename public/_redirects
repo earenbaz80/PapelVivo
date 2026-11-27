@@ -1,0 +1,3 @@
+# Fallback de SPA para hosts estáticos (Netlify / Cloudflare Pages):
+# /privacidad y el resto de rutas se sirven con index.html.
+/*  /index.html  200

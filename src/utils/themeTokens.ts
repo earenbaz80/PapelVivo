@@ -1,0 +1,147 @@
+import type {
+  LineHeightPreset,
+  MarginPreset,
+  ParagraphSpacingPreset,
+  ReaderFontFamily,
+  ReadingTheme,
+  VerticalMarginPreset,
+} from '../types/reader';
+
+export interface ThemeStyleTokens {
+  id: ReadingTheme;
+  label: string;
+  shortDesc: string;
+  bgClass: string;
+  surfaceClass: string;
+  inkClass: string;
+  mutedClass: string;
+  borderClass: string;
+  accentBgClass: string;
+  accentTextClass: string;
+  swatchBg: string;
+  swatchInk: string;
+  imageFilter: string;
+  isDark: boolean;
+}
+
+export const THEME_TOKENS: Record<ReadingTheme, ThemeStyleTokens> = {
+  eink: {
+    id: 'eink',
+    label: 'Papel Día',
+    shortDesc: 'Papel mate monocromo',
+    bgClass: 'bg-[#F3F2EC]',
+    surfaceClass: 'bg-[#EAE8E0]',
+    inkClass: 'text-[#181816]',
+    mutedClass: 'text-[#5C5A52]',
+    borderClass: 'border-[#D5D2C7]',
+    accentBgClass: 'bg-[#181816] text-[#F3F2EC]',
+    accentTextClass: 'text-[#181816]',
+    swatchBg: '#F3F2EC',
+    swatchInk: '#181816',
+    imageFilter: 'grayscale(100%) contrast(1.12)',
+    isDark: false,
+  },
+  sepia: {
+    id: 'sepia',
+    label: 'Cálido',
+    shortDesc: 'Luz frontal ámbar suave',
+    bgClass: 'bg-[#EFE6D4]',
+    surfaceClass: 'bg-[#E5D9C2]',
+    inkClass: 'text-[#2D2318]',
+    mutedClass: 'text-[#6B5946]',
+    borderClass: 'border-[#D2C2A6]',
+    accentBgClass: 'bg-[#7C3F16] text-[#FAF5EB]',
+    accentTextClass: 'text-[#7C3F16]',
+    swatchBg: '#EFE6D4',
+    swatchInk: '#2D2318',
+    imageFilter: 'sepia(38%) contrast(1.05)',
+    isDark: false,
+  },
+  night: {
+    id: 'night',
+    label: 'Nocturno',
+    shortDesc: 'Oscuro OLED de descanso visual',
+    bgClass: 'bg-[#111214]',
+    surfaceClass: 'bg-[#1A1C1F]',
+    inkClass: 'text-[#D8D4CA] tracking-[0.01em]',
+    mutedClass: 'text-[#969288]',
+    borderClass: 'border-[#2B2E33]',
+    accentBgClass: 'bg-[#D97706] text-[#111214]',
+    accentTextClass: 'text-[#F59E0B]',
+    swatchBg: '#111214',
+    swatchInk: '#D8D4CA',
+    imageFilter: 'brightness(0.84) contrast(1.06)',
+    isDark: true,
+  },
+  color: {
+    id: 'color',
+    label: 'Modo Color',
+    shortDesc: 'Cómics e ilustraciones fieles',
+    bgClass: 'bg-[#FAFAF9]',
+    surfaceClass: 'bg-[#F0F0ED]',
+    inkClass: 'text-[#141413]',
+    mutedClass: 'text-[#575752]',
+    borderClass: 'border-[#DCDCD6]',
+    accentBgClass: 'bg-[#B45309] text-white',
+    accentTextClass: 'text-[#B45309]',
+    swatchBg: '#FFFFFF',
+    swatchInk: '#B45309',
+    imageFilter: 'saturate(1.06) contrast(1.02)',
+    isDark: false,
+  },
+};
+
+export const FONT_FAMILY_META: Record<
+  ReaderFontFamily,
+  { label: string; sample: string; cssFont: string; description: string }
+> = {
+  lora: {
+    label: 'Lora',
+    sample: 'Aa',
+    cssFont: 'var(--font-serif-classic)',
+    description: 'Serif clásica de libro',
+  },
+  fraunces: {
+    label: 'Fraunces',
+    sample: 'Aa',
+    cssFont: 'var(--font-serif-editorial)',
+    description: 'Editorial literaria',
+  },
+  jakarta: {
+    label: 'Jakarta',
+    sample: 'Aa',
+    cssFont: 'var(--font-ui)',
+    description: 'Sans limpia y moderna',
+  },
+  atkinson: {
+    label: 'Atkinson',
+    sample: 'Aa',
+    cssFont: 'var(--font-dyslexic)',
+    description: 'Alta legibilidad',
+  },
+};
+
+export const LINE_HEIGHT_VALUES: Record<LineHeightPreset, number> = {
+  compact: 1.38,
+  normal: 1.62,
+  relaxed: 1.88,
+};
+
+export const MARGIN_CLASSES: Record<MarginPreset, string> = {
+  minimal: 'px-2 sm:px-3',
+  narrow: 'px-4 sm:px-6',
+  medium: 'px-6 sm:px-10',
+  wide: 'px-8 sm:px-16',
+};
+
+export const VERTICAL_MARGIN_CLASSES: Record<VerticalMarginPreset, string> = {
+  minimal: 'py-1 sm:py-1.5',
+  compact: 'py-2.5 sm:py-4',
+  normal: 'py-5 sm:py-7',
+};
+
+export const PARAGRAPH_SPACING_CLASSES: Record<ParagraphSpacingPreset, string> = {
+  compact: 'space-y-1.5',
+  normal: 'space-y-3.5',
+  relaxed: 'space-y-5',
+};

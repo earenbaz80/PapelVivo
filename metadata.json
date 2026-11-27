@@ -1,0 +1,6 @@
+{
+  "name": "PapelVivo — Lector de libros y cómics",
+  "description": "Lector adaptativo de libros electrónicos y cómics, con modo papel mate, lectura nocturna y color para ilustraciones.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

@@ -1,0 +1,17 @@
+{
+  "harbor": { "pos": "noun", "phonetic": "/ˈhɑːr.bər/", "definitions": ["Puerto o rada natural que resguarda a las embarcaciones del oleaje.", "A sheltered body of water where ships anchor safely."], "sourceLabel": "English ↔ Español Offline" },
+  "journey": { "pos": "noun", "phonetic": "/ˈdʒɜːr.ni/", "definitions": ["Viaje, travesía o recorrido de un lugar a otro.", "An act of traveling from one place to another."], "sourceLabel": "English ↔ Español Offline" },
+  "shadow": { "pos": "noun", "phonetic": "/ˈʃæd.oʊ/", "definitions": ["Sombra proyectada por un cuerpo al interceptar la luz.", "A dark area or shape produced by a body coming between rays of light and a surface."], "sourceLabel": "English ↔ Español Offline" },
+  "whisper": { "pos": "verb / noun", "phonetic": "/ˈwɪs.pər/", "definitions": ["Susurrar; murmullo en voz muy baja.", "To speak very softly using the breath rather than the vocal cords."], "sourceLabel": "English ↔ Español Offline" },
+  "compass": { "pos": "noun", "phonetic": "/ˈkʌm.pəs/", "definitions": ["Brújula náutica o instrumento de orientación; también compás de dibujo."], "sourceLabel": "English ↔ Español Offline" },
+  "cliff": { "pos": "noun", "phonetic": "/klɪf/", "definitions": ["Acantilado, risco escarpado frente al mar o un valle."], "sourceLabel": "English ↔ Español Offline" },
+  "wave": { "pos": "noun / verb", "phonetic": "/weɪv/", "definitions": ["Ola marina; onda física; hacer señas con la mano."], "sourceLabel": "English ↔ Español Offline" },
+  "storm": { "pos": "noun", "phonetic": "/stɔːrm/", "definitions": ["Tormenta o temporal atmosférico intenso."], "sourceLabel": "English ↔ Español Offline" },
+  "lantern": { "pos": "noun", "phonetic": "/ˈlæn.tərn/", "definitions": ["Linterna o farol con carcasa protectora de vidrio."], "sourceLabel": "English ↔ Español Offline" },
+  "manuscript": { "pos": "noun", "phonetic": "/ˈmæn.jə.skrɪpt/", "definitions": ["Manuscrito; texto escrito a mano o versión original de una obra."], "sourceLabel": "English ↔ Español Offline" },
+  "poetry": { "pos": "noun", "phonetic": "/ˈpoʊ.ə.tri/", "definitions": ["Poesía; expresión literaria en verso o prosa rítmica."], "sourceLabel": "English ↔ Español Offline" },
+  "novel": { "pos": "noun / adj.", "phonetic": "/ˈnɑː.vəl/", "definitions": ["Novela narrativa extensa.", "Novedoso, original."], "sourceLabel": "English ↔ Español Offline" },
+  "page": { "pos": "noun", "phonetic": "/peɪdʒ/", "definitions": ["Página de un libro o documento."], "sourceLabel": "English ↔ Español Offline" },
+  "dawn": { "pos": "noun", "phonetic": "/dɔːn/", "definitions": ["Alba, amanecer; comienzo de algo."], "sourceLabel": "English ↔ Español Offline" },
+  "silence": { "pos": "noun", "phonetic": "/ˈsaɪ.ləns/", "definitions": ["Silencio, quietud o ausencia de ruido."], "sourceLabel": "English ↔ Español Offline" }
+}

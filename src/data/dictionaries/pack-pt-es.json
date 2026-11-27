@@ -1,0 +1,10 @@
+{
+  "mar": { "pos": "subst. m.", "phonetic": "/ˈmaɾ/", "definitions": ["Mar, océano."], "sourceLabel": "Português ↔ Español Offline" },
+  "luz": { "pos": "subst. f.", "phonetic": "/ˈluʃ/", "definitions": ["Luz, claridad."], "sourceLabel": "Português ↔ Español Offline" },
+  "navio": { "pos": "subst. m.", "phonetic": "/nɐˈvi.u/", "definitions": ["Navío, barco."], "sourceLabel": "Português ↔ Español Offline" },
+  "estrela": { "pos": "subst. f.", "phonetic": "/ɨʃˈtɾe.lɐ/", "definitions": ["Estrella."], "sourceLabel": "Português ↔ Español Offline" },
+  "ilha": { "pos": "subst. f.", "phonetic": "/ˈi.ʎɐ/", "definitions": ["Isla."], "sourceLabel": "Português ↔ Español Offline" },
+  "viagem": { "pos": "subst. f.", "phonetic": "/viˈa.ʒɐ̃j/", "definitions": ["Viaje, travesía."], "sourceLabel": "Português ↔ Español Offline" },
+  "saudade": { "pos": "subst. f.", "phonetic": "/sawˈda.dɨ/", "definitions": ["Nostalgia profunda y afectuosa por algo o alguien ausente."], "sourceLabel": "Português ↔ Español Offline" },
+  "dicionario": { "pos": "subst. m.", "phonetic": "/di.sjuˈna.ɾju/", "definitions": ["Diccionario (dicionário)."], "sourceLabel": "Português ↔ Español Offline" }
+}

@@ -1,0 +1,9 @@
+{
+  "llibre": { "pos": "nom m.", "phonetic": "/ˈʎi.βɾə/", "definitions": ["Libro."], "sourceLabel": "Català ↔ Español Offline" },
+  "llum": { "pos": "nom f.", "phonetic": "/ˈʎum/", "definitions": ["Luz."], "sourceLabel": "Català ↔ Español Offline" },
+  "mar": { "pos": "nom m./f.", "phonetic": "/ˈmaɾ/", "definitions": ["Mar."], "sourceLabel": "Català ↔ Español Offline" },
+  "nit": { "pos": "nom f.", "phonetic": "/ˈnit/", "definitions": ["Noche."], "sourceLabel": "Català ↔ Español Offline" },
+  "illa": { "pos": "nom f.", "phonetic": "/ˈi.ʎə/", "definitions": ["Isla."], "sourceLabel": "Català ↔ Español Offline" },
+  "boira": { "pos": "nom f.", "phonetic": "/ˈbɔj.ɾə/", "definitions": ["Niebla, bruma."], "sourceLabel": "Català ↔ Español Offline" },
+  "vaixell": { "pos": "nom m.", "phonetic": "/bəˈʃeʎ/", "definitions": ["Barco, embarcación."], "sourceLabel": "Català ↔ Español Offline" }
+}

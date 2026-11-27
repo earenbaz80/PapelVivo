@@ -1,0 +1,35 @@
+{
+  "generatedAt": "2026-11-26T11:31:39.294Z",
+  "license": "CC BY-SA 4.0",
+  "attribution": "Definiciones adaptadas de Wikcionario y Wiktionary, CC BY-SA 4.0",
+  "packs": [
+    {
+      "id": "pack-es-wikcionario",
+      "lang": "es",
+      "title": "Wikcionario · Español esencial",
+      "subtitle": "Definiciones reales de Wikcionario para vocabulario narrativo, natural y cotidiano",
+      "entryCount": 265,
+      "bytes": 63459,
+      "url": "dictionaries/pack-es-wikcionario.json",
+      "sources": [
+        "es.wiktionary.org"
+      ],
+      "license": "CC BY-SA 4.0",
+      "attribution": "Definiciones adaptadas de Wikcionario (es.wiktionary.org), CC BY-SA 4.0"
+    },
+    {
+      "id": "pack-en-wikcionario",
+      "lang": "en",
+      "title": "Wiktionary · English core",
+      "subtitle": "Real Wiktionary definitions for narrative, natural and everyday vocabulary",
+      "entryCount": 283,
+      "bytes": 81417,
+      "url": "dictionaries/pack-en-wikcionario.json",
+      "sources": [
+        "en.wiktionary.org"
+      ],
+      "license": "CC BY-SA 4.0",
+      "attribution": "Definiciones adaptadas de Wikcionario (en.wiktionary.org), CC BY-SA 4.0"
+    }
+  ]
+}

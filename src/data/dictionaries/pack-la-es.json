@@ -1,0 +1,9 @@
+{
+  "lux": { "pos": "subst. f.", "phonetic": "/luks/", "definitions": ["Luz, claridad, resplandor."], "sourceLabel": "Latín Clásico ↔ Español" },
+  "mare": { "pos": "subst. n.", "phonetic": "/ˈma.re/", "definitions": ["Mar, océano."], "sourceLabel": "Latín Clásico ↔ Español" },
+  "nox": { "pos": "subst. f.", "phonetic": "/noks/", "definitions": ["Noche, oscuridad."], "sourceLabel": "Latín Clásico ↔ Español" },
+  "liber": { "pos": "subst. m.", "phonetic": "/ˈli.ber/", "definitions": ["Libro, volumen, códice; también adjetivo «libre»."], "sourceLabel": "Latín Clásico ↔ Español" },
+  "stella": { "pos": "subst. f.", "phonetic": "/ˈstel.la/", "definitions": ["Estrella, astro."], "sourceLabel": "Latín Clásico ↔ Español" },
+  "navis": { "pos": "subst. f.", "phonetic": "/ˈna.wis/", "definitions": ["Nave, embarcación."], "sourceLabel": "Latín Clásico ↔ Español" },
+  "scientia": { "pos": "subst. f.", "phonetic": "/skiˈen.ti.a/", "definitions": ["Conocimiento, saber, ciencia."], "sourceLabel": "Latín Clásico ↔ Español" }
+}

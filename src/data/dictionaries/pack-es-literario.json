@@ -1,0 +1,20 @@
+{
+  "soliloquio": { "pos": "sust. m.", "phonetic": "/so.liˈlo.kjo/", "definitions": ["Discurso que mantiene una persona consigo misma, especialmente en obras literarias o teatrales."], "sourceLabel": "Español Literario Offline" },
+  "algarabia": { "pos": "sust. f.", "phonetic": "/al.ɣa.ɾaˈβi.a/", "definitions": ["Griterío confuso de varias personas que hablan a un tiempo.", "Lengua árabe o modo de hablar incomprensible."], "sourceLabel": "Español Literario Offline" },
+  "atalaya": { "pos": "sust. f.", "phonetic": "/a.taˈla.ja/", "definitions": ["Torre construida en lugar alto para vigilar el campo o el mar.", "Eminencia desde donde se descubre mucho espacio."], "sourceLabel": "Español Literario Offline" },
+  "bergantin": { "pos": "sust. m.", "phonetic": "/beɾ.ɣanˈtin/", "definitions": ["Buque de vela de dos palos con aparejo cuadrado, rápido y de porte mediano."], "sourceLabel": "Español Literario Offline" },
+  "crepitar": { "pos": "verbo intr.", "phonetic": "/kɾe.piˈtaɾ/", "definitions": ["Producir chasquidos repetidos y secos, como la leña al arder o la sal en el fuego."], "sourceLabel": "Español Literario Offline" },
+  "desasosiego": { "pos": "sust. m.", "phonetic": "/de.sa.soˈsje.ɣo/", "definitions": ["Falta de sosiego o tranquilidad interior; inquietud persistente."], "sourceLabel": "Español Literario Offline" },
+  "efimero": { "pos": "adj.", "phonetic": "/eˈfi.me.ɾo/", "definitions": ["Pasajero, de muy corta duración."], "sourceLabel": "Español Literario Offline" },
+  "filigrana": { "pos": "sust. f.", "phonetic": "/fi.liˈɣɾa.na/", "definitions": ["Obra delicada hecha con hilos finos de oro o plata.", "Marca transparente hecha en el papel durante su fabricación."], "sourceLabel": "Español Literario Offline" },
+  "glosario": { "pos": "sust. m.", "phonetic": "/ɡloˈsa.ɾjo/", "definitions": ["Catálogo de palabras de una misma disciplina o de difícil comprensión, acompañadas de su definición."], "sourceLabel": "Español Literario Offline" },
+  "incunable": { "pos": "adj. / sust.", "phonetic": "/in.kuˈna.βle/", "definitions": ["Libro impreso desde la invención de la imprenta hasta principios del siglo XVI."], "sourceLabel": "Español Literario Offline" },
+  "jarcia": { "pos": "sust. f.", "phonetic": "/ˈxaɾ.θja/", "definitions": ["Conjunto de cabos, cables y cuerdas que forman el aparejo de una embarcación."], "sourceLabel": "Español Literario Offline" },
+  "laconico": { "pos": "adj.", "phonetic": "/laˈko.ni.ko/", "definitions": ["Breve, conciso, compendioso en el hablar o escribir."], "sourceLabel": "Español Literario Offline" },
+  "melancolia": { "pos": "sust. f.", "phonetic": "/me.lan.koˈli.a/", "definitions": ["Tristeza vaga, profunda y sosegada, nacida de causas físicas o morales."], "sourceLabel": "Español Literario Offline" },
+  "nostalgia": { "pos": "sust. f.", "phonetic": "/nosˈtal.xja/", "definitions": ["Pena de verse ausente de la patria o de los seres y lugares queridos."], "sourceLabel": "Español Literario Offline" },
+  "pergamino": { "pos": "sust. m.", "phonetic": "/peɾ.ɣaˈmi.no/", "definitions": ["Piel de res limpia y adobada que sirve para escribir en ella o encuadernar libros."], "sourceLabel": "Español Literario Offline" },
+  "quimerico": { "pos": "adj.", "phonetic": "/kiˈme.ɾi.ko/", "definitions": ["Fabuloso, fingido o imaginado sin fundamento real."], "sourceLabel": "Español Literario Offline" },
+  "sextante": { "pos": "sust. m.", "phonetic": "/seksˈtan.te/", "definitions": ["Instrumento astronómico y náutico provisto de un arco de sesenta grados para medir la altura de los astros sobre el horizonte."], "sourceLabel": "Español Literario Offline" },
+  "umbra": { "pos": "sust. f.", "phonetic": "/ˈum.bɾa/", "definitions": ["Parte más oscura y central de una sombra, especialmente en un eclipse."], "sourceLabel": "Español Literario Offline" }
+}

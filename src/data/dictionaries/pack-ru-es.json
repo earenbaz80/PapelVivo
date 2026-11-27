@@ -1,0 +1,7 @@
+{
+  "kniga": { "pos": "sust. (книга)", "phonetic": "/ˈknʲiɡə/", "definitions": ["Libro."], "sourceLabel": "Ruso ↔ Español Offline" },
+  "more": { "pos": "sust. (море)", "phonetic": "/ˈmorʲe/", "definitions": ["Mar."], "sourceLabel": "Ruso ↔ Español Offline" },
+  "svet": { "pos": "sust. (свет)", "phonetic": "/svʲet/", "definitions": ["Luz; también «mundo»."], "sourceLabel": "Ruso ↔ Español Offline" },
+  "noch": { "pos": "sust. (ночь)", "phonetic": "/notɕ/", "definitions": ["Noche."], "sourceLabel": "Ruso ↔ Español Offline" },
+  "tuman": { "pos": "sust. (туман)", "phonetic": "/tʊˈman/", "definitions": ["Niebla, neblina."], "sourceLabel": "Ruso ↔ Español Offline" }
+}

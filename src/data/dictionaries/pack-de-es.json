@@ -1,0 +1,12 @@
+{
+  "meer": { "pos": "Subst. n.", "phonetic": "/meːɐ̯/", "definitions": ["Mar, océano (das Meer)."], "sourceLabel": "Deutsch ↔ Español Offline" },
+  "himmel": { "pos": "Subst. m.", "phonetic": "/ˈhɪml̩/", "definitions": ["Cielo, firmamento (der Himmel)."], "sourceLabel": "Deutsch ↔ Español Offline" },
+  "licht": { "pos": "Subst. n.", "phonetic": "/lɪçt/", "definitions": ["Luz, claridad (das Licht)."], "sourceLabel": "Deutsch ↔ Español Offline" },
+  "schiff": { "pos": "Subst. n.", "phonetic": "/ʃɪf/", "definitions": ["Barco, embarcación, navío."], "sourceLabel": "Deutsch ↔ Español Offline" },
+  "sturm": { "pos": "Subst. m.", "phonetic": "/ʃtʊʁm/", "definitions": ["Tormenta, vendaval."], "sourceLabel": "Deutsch ↔ Español Offline" },
+  "insel": { "pos": "Subst. f.", "phonetic": "/ˈɪnzl̩/", "definitions": ["Isla (die Insel)."], "sourceLabel": "Deutsch ↔ Español Offline" },
+  "stern": { "pos": "Subst. m.", "phonetic": "/ʃtɛʁn/", "definitions": ["Estrella, astro."], "sourceLabel": "Deutsch ↔ Español Offline" },
+  "geschichte": { "pos": "Subst. f.", "phonetic": "/ɡəˈʃɪçtə/", "definitions": ["Historia, relato o cuento."], "sourceLabel": "Deutsch ↔ Español Offline" },
+  "worterbuch": { "pos": "Subst. n.", "phonetic": "/ˈvœʁtɐˌbuːx/", "definitions": ["Diccionario, léxico (Wörterbuch)."], "sourceLabel": "Deutsch ↔ Español Offline" },
+  "verwandlung": { "pos": "Subst. f.", "phonetic": "/fɛɐ̯ˈvandlʊŋ/", "definitions": ["Transformación, metamorfosis."], "sourceLabel": "Deutsch ↔ Español Offline" }
+}

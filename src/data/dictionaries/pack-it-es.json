@@ -1,0 +1,10 @@
+{
+  "mare": { "pos": "sost. m.", "phonetic": "/ˈma.re/", "definitions": ["Mar (il mare)."], "sourceLabel": "Italiano ↔ Español Offline" },
+  "luce": { "pos": "sost. f.", "phonetic": "/ˈlu.tʃe/", "definitions": ["Luz, claridad (la luce)."], "sourceLabel": "Italiano ↔ Español Offline" },
+  "nave": { "pos": "sost. f.", "phonetic": "/ˈna.ve/", "definitions": ["Nave, barco (la nave)."], "sourceLabel": "Italiano ↔ Español Offline" },
+  "stella": { "pos": "sost. f.", "phonetic": "/ˈstel.la/", "definitions": ["Estrella (la stella)."], "sourceLabel": "Italiano ↔ Español Offline" },
+  "isola": { "pos": "sost. f.", "phonetic": "/ˈi.zo.la/", "definitions": ["Isla (l’isola)."], "sourceLabel": "Italiano ↔ Español Offline" },
+  "viaggio": { "pos": "sost. m.", "phonetic": "/ˈvjad.dʒo/", "definitions": ["Viaje, recorrido."], "sourceLabel": "Italiano ↔ Español Offline" },
+  "racconto": { "pos": "sost. m.", "phonetic": "/rakˈkon.to/", "definitions": ["Relato, narración, cuento."], "sourceLabel": "Italiano ↔ Español Offline" },
+  "dizionario": { "pos": "sost. m.", "phonetic": "/dit.tsjoˈna.rjo/", "definitions": ["Diccionario."], "sourceLabel": "Italiano ↔ Español Offline" }
+}
