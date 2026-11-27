@@ -1,0 +1,51 @@
+{
+  "name": "papelvivo",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port=3000 --host=0.0.0.0",
+    "build": "vite build",
+    "build:store": "vite build --mode store",
+    "cap:sync": "bun run build:store && cap sync",
+    "cap:sync:store": "bun run cap:sync",
+    "cap:sync:personal": "vite build && cap sync",
+    "android:open": "cap open android",
+    "ios:open": "cap open ios",
+    "preview": "vite preview",
+    "clean": "rm -rf dist",
+    "lint": "tsc --noEmit",
+    "check:ui-strings": "bun scripts/check-ui-strings.mjs",
+    "check:classes": "bun scripts/check-dynamic-classes.mjs",
+    "verify": "bun run lint && bun run check:classes && bun run check:ui-strings",
+    "check:privacy": "bun scripts/check-public-privacy.mjs",
+    "apks": "bun scripts/build-apks.mjs",
+    "apks:build": "bun scripts/build-apks.mjs --build",
+    "release:android": "bun scripts/release-android.mjs"
+  },
+  "dependencies": {
+    "@capacitor-community/text-to-speech": "8.0.2",
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/ios": "^8.6.3",
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-react": "^6.1.1",
+    "jszip": "^3.10.2",
+    "lucide-react": "^0.546.0",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "recharts": "^3.11.1",
+    "vite": "^8.3.0",
+    "vite-plugin-pwa": "^2.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.3",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2"
+  }
+}
