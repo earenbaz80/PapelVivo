@@ -43,14 +43,19 @@ function usage() {
                     ${path.relative(ROOT, APK)}.
   --copy=<ruta>     Copia el APK validado a esa ruta (por ejemplo para adjuntarlo
                     a un release de GitHub).
+  --print-tools     Muestra el Android SDK y las herramientas de build-tools
+                    que usa la validación, y termina. El workflow lo consulta
+                    para no anunciar una versión distinta de la real.
   -h, --help        Muestra esta ayuda.`);
 }
 
 function parseArgs(argv) {
-  const options = { build: true, copy: null };
+  const options = { build: true, copy: null, printTools: false };
   for (const arg of argv) {
     if (arg === '--no-build') {
       options.build = false;
+    } else if (arg === '--print-tools') {
+      options.printTools = true;
     } else if (arg.startsWith('--copy=')) {
       options.copy = path.resolve(ROOT, arg.slice('--copy='.length));
     } else if (arg === '-h' || arg === '--help') {
@@ -155,6 +160,22 @@ function main() {
   if (!androidHome) throw new Error('No se encontró el Android SDK (definí ANDROID_HOME o usá .tools/android-sdk)');
   if (!aapt2) throw new Error('No se encontró aapt2 en Android SDK build-tools');
   if (!apksigner) throw new Error('No se encontró apksigner en Android SDK build-tools');
+
+  // Una sola fuente de verdad para resolver el SDK: `findAndroidTool` busca
+  // cada herramienta por separado y ambas pueden venir de versiones distintas
+  // de build-tools. El workflow pide estas líneas con --print-tools en vez de
+  // repetir la búsqueda y anunciar algo que el script no usa.
+  const toolsVersions = [...new Set([aapt2, apksigner].map((tool) => path.basename(path.dirname(tool))))].join(' + ');
+
+  if (options.printTools) {
+    console.log(`Android SDK:  ${androidHome}`);
+    console.log(`build-tools:  ${toolsVersions}`);
+    console.log(`aapt2:        ${aapt2}`);
+    console.log(`apksigner:    ${apksigner}`);
+    return;
+  }
+
+  console.log(`SDK: ${androidHome} · build-tools ${toolsVersions}`);
 
   const env = {
     ...process.env,
