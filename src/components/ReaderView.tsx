@@ -49,6 +49,7 @@ import type {
 import { useAdaptiveLayout } from '../hooks/useAdaptiveLayout';
 import { triggerHaptic } from '../utils/haptics';
 import { paginateChapters } from '../utils/pagination';
+import { captureReadingAnchor, findPageByAnchor, type ReadingAnchor } from '../utils/readingAnchor';
 import {
   buildSpeechSegments,
   inferBookSpeechLang,
@@ -534,14 +535,16 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }
     if (settings.layoutPreference === 'single') return 1;
     if (settings.layoutPreference === 'spread') return canvasSize.width >= 720 ? 2 : 1;
-    return canvasSize.width >= 1024 || (canvasSize.width >= 760 && adaptive.isLandscape) ? 2 : 1;
+    // Pliego desde 760 px de ancho en cualquier orientación: un Fold o una
+    // tableta abiertos en vertical daban una columna de ~90 caracteres. Sale
+    // sólo del canvas medido, no de la orientación de la ventana.
+    return canvasSize.width >= 760 ? 2 : 1;
   }, [
     isVertical,
     isComic,
     settings.comicDoubleSpread,
     settings.layoutPreference,
     canvasSize.width,
-    adaptive.isLandscape,
   ]);
 
   const pages: PaginatedPage[] = useMemo(() => {
@@ -599,15 +602,42 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }
   }, [pageIndex, totalPages]);
 
-  // Preserve reading ratio smoothly when screen size, margins, HUD visibility, or font changes totalPages
+  /**
+   * Ancla de lectura: capitulo y primeros caracteres del primer bloque visible
+   * (ver `utils/readingAnchor`). Al repaginar se busca ese texto en las paginas
+   * nuevas y se cae en la que lo contiene, en vez de mapear por ratio, que
+   * corria hasta una pagina al plegar o desplegar.
+   */
+  const anchorRef = useRef<ReadingAnchor | null>(null);
+  const skipAnchorCaptureRef = useRef(false);
+
+  // El ancla se refresca cuando el lector pasa pagina, no al repaginar: al
+  // cambiar de geometria la pagina nueva puede empezar antes, y recapturar ahi
+  // haria retroceder la posicion en cada plegado.
   useEffect(() => {
-    if (totalPages !== prevTotalPagesRef.current) {
-      const mapped = Math.round(readingRatioRef.current * Math.max(0, totalPages - 1));
-      const clamped = Math.min(Math.max(0, mapped), Math.max(0, totalPages - 1));
-      prevTotalPagesRef.current = totalPages;
-      setPageIndex(clamped);
+    if (totalPages !== prevTotalPagesRef.current) return;
+    if (skipAnchorCaptureRef.current) {
+      skipAnchorCaptureRef.current = false;
+      return;
     }
-  }, [totalPages]);
+    anchorRef.current = isComic ? null : captureReadingAnchor(pages, pageIndex);
+  }, [isComic, pageIndex, pages, totalPages]);
+
+  // Al repaginar, reubicar por ancla de texto; el ratio queda como respaldo para
+  // el caso en que el texto no se encuentre (libro cambiado, pagina sin texto).
+  useEffect(() => {
+    if (totalPages === prevTotalPagesRef.current) return;
+    const anchor = anchorRef.current;
+    const byAnchor = !isComic && anchor ? findPageByAnchor(pages, anchor) : -1;
+    const mapped =
+      byAnchor >= 0
+        ? byAnchor
+        : Math.round(readingRatioRef.current * Math.max(0, totalPages - 1));
+    const clamped = Math.min(Math.max(0, mapped), Math.max(0, totalPages - 1));
+    prevTotalPagesRef.current = totalPages;
+    if (clamped !== pageIndexRef.current) skipAnchorCaptureRef.current = true;
+    setPageIndex(clamped);
+  }, [isComic, pages, totalPages]);
 
   useEffect(() => {
     onProgressChange(pageIndex, totalPages);

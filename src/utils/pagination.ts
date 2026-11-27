@@ -12,7 +12,7 @@ import type {
 import { getUIStrings } from '../i18n/translations';
 import { READING_HEADING } from './themeTokens';
 
-interface PaginationOptions {
+export interface PaginationOptions {
   chapters: BookChapter[];
   containerWidth: number;
   containerHeight: number;
@@ -83,14 +83,112 @@ const LINES_AFTER_HEADING = 2;
 /** Margen para redondeos de subpíxel: nunca se apunta al 100 % exacto. */
 const SAFETY_PX = 4;
 
+/** Alto que se le supone a una imagen suelta, en fracción del alto útil. */
+const IMAGE_HEIGHT_RATIO = 0.68;
+
+export interface PageGeometryOptions {
+  containerWidth: number;
+  containerHeight: number;
+  fontSize: number;
+  lineHeight: LineHeightPreset;
+  margins: MarginPreset;
+  verticalMargins?: VerticalMarginPreset;
+  contentWidth?: ContentWidthMode;
+  paragraphSpacing?: ParagraphSpacingPreset;
+  columns: 1 | 2;
+}
+
+export interface PageGeometry {
+  hPad: number;
+  vPad: number;
+  singlePageWidth: number;
+  usableHeight: number;
+  /** Ancho de composición: el que mide el texto, ya sin la barra de scroll. */
+  textWidth: number;
+  linePx: number;
+  headingFontPx: number;
+  headingLinePx: number;
+  gapPx: number;
+  imagePx: number;
+}
+
+/**
+ * Anchos y rellenos de una página. Una sola fuente de verdad: la usan el
+ * paginador y el verificador de llenado, así que no hay copias de los rellenos
+ * que puedan desfasarse del lector. El medidor de canvas da el mismo corte que
+ * el DOM con las cuatro familias, por eso el ancho de composición es el ancho
+ * real de la columna y no lleva descuentos de más.
+ */
+export function pageGeometry(options: PageGeometryOptions): PageGeometry {
+  const {
+    containerWidth,
+    containerHeight,
+    fontSize,
+    lineHeight,
+    margins,
+    verticalMargins = 'minimal',
+    contentWidth = 'full',
+    paragraphSpacing = 'compact',
+    columns,
+  } = options;
+
+  const isSmallScreen = containerWidth < SM_BREAKPOINT;
+  const horizontal = HORIZONTAL_PADDING[margins];
+  const vertical = VERTICAL_PADDING[verticalMargins];
+  const hPad = 2 * (isSmallScreen ? horizontal.mobile : horizontal.desktop);
+  const vPad = 2 * (isSmallScreen ? vertical.mobile : vertical.desktop);
+
+  const spreadGap = margins === 'minimal' ? 32 : 64;
+  const maxContentCap =
+    contentWidth === 'editorial'
+      ? columns === 2
+        ? Math.min(containerWidth, 1024)
+        : Math.min(containerWidth, 740)
+      : containerWidth;
+
+  const singlePageWidth =
+    columns === 2
+      ? Math.max(240, (maxContentCap - hPad - spreadGap) / 2)
+      : Math.max(240, maxContentCap - hPad);
+
+  const usableHeight = Math.max(180, containerHeight - vPad - SAFETY_PX);
+  const headingFontPx = Math.round(fontSize * HEADING_SCALE);
+
+  // Cada página del pliego lleva un relleno interior propio: la izquierda
+  // `pr-4`/`pr-7` y la derecha `pl-4`/`pl-7`. Si no se descuenta, el estimador
+  // compone 16 px (o 28) más ancho de lo que el texto tiene y la página se
+  // desborda una línea.
+  const pageInset = columns === 2 ? (margins === 'minimal' ? 16 : 28) : 0;
+
+  return {
+    hPad,
+    vPad,
+    singlePageWidth,
+    usableHeight,
+    textWidth: Math.max(180, singlePageWidth - scrollbarGutterPx() - pageInset),
+    linePx: fontSize * LINE_HEIGHT_MULTIPLIER[lineHeight],
+    headingFontPx,
+    headingLinePx: headingFontPx * HEADING_LINE_HEIGHT,
+    gapPx: PARAGRAPH_GAP_PX[paragraphSpacing],
+    imagePx: Math.round(usableHeight * IMAGE_HEIGHT_RATIO),
+  };
+}
+
+/**
+ * Ancho medido de la barra en Chromium con `scrollbar-gutter: stable`. Sin DOM
+ * (verificadores, SSR) se usa este valor en vez de 0: componer con una columna
+ * 15 px más ancha que la real estima menos líneas y deja pasar un sobrellenado.
+ */
+export const SCROLLBAR_GUTTER_FALLBACK_PX = 15;
+
 /**
  * Ancho que ocupa la barra de scroll vertical. La página lo reserva con
  * `scrollbar-gutter: stable`, así que hay que descontarlo del ancho de texto: si
  * no, la barra aparece, roba ancho y el texto necesita más líneas de las
  * previstas.
  */
-function scrollbarGutter(): number {
-  if (typeof document === 'undefined') return 0;
+export function scrollbarGutterPx(): number {
+  if (typeof document === 'undefined') return SCROLLBAR_GUTTER_FALLBACK_PX;
   const probe = document.createElement('div');
   probe.style.cssText =
     'position:absolute;top:-9999px;left:-9999px;width:100px;height:100px;overflow-y:scroll';
@@ -221,34 +319,18 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
   } = options;
   const ui = getUIStrings(uiLanguage);
 
-  const isSmallScreen = containerWidth < SM_BREAKPOINT;
-  const horizontal = HORIZONTAL_PADDING[margins];
-  const vertical = VERTICAL_PADDING[verticalMargins];
-  const hPad = 2 * (isSmallScreen ? horizontal.mobile : horizontal.desktop);
-  const vPad = 2 * (isSmallScreen ? vertical.mobile : vertical.desktop);
-
-  const spreadGap = margins === 'minimal' ? 32 : 64;
-  const maxContentCap =
-    contentWidth === 'editorial'
-      ? columns === 2
-        ? Math.min(containerWidth, 1024)
-        : Math.min(containerWidth, 740)
-      : containerWidth;
-
-  const singlePageWidth =
-    columns === 2
-      ? Math.max(240, (maxContentCap - hPad - spreadGap) / 2)
-      : Math.max(240, maxContentCap - hPad);
-
-  const usableHeight = Math.max(180, containerHeight - vPad - SAFETY_PX);
-  // El medidor de canvas da el mismo corte que el DOM con las cuatro familias,
-  // así que el ancho de composición es el ancho real de la columna: descontarle
-  // unos píxeles de más sólo adelantaba saltos de página sin evitar desbordes.
-  const textWidth = Math.max(180, singlePageWidth - scrollbarGutter());
-  const linePx = fontSize * LINE_HEIGHT_MULTIPLIER[lineHeight];
-  const headingFontPx = Math.round(fontSize * HEADING_SCALE);
-  const headingLinePx = headingFontPx * HEADING_LINE_HEIGHT;
-  const gapPx = PARAGRAPH_GAP_PX[paragraphSpacing];
+  const geometry = pageGeometry({
+    containerWidth,
+    containerHeight,
+    fontSize,
+    lineHeight,
+    margins,
+    verticalMargins,
+    contentWidth,
+    paragraphSpacing,
+    columns,
+  });
+  const { usableHeight, textWidth, linePx, headingFontPx, headingLinePx, gapPx } = geometry;
 
   const family = resolveFontFamily(fontFamily);
   const bodyFont = `${fontSize}px ${family}`;
@@ -322,7 +404,7 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
 
     for (const block of chapter.blocks) {
       if (block.type === 'image') {
-        const imagePx = Math.round(usableHeight * 0.68);
+        const imagePx = geometry.imagePx;
         if (currentBlocks.length > 0 && usedPx + gapBefore() + imagePx > usableHeight) {
           flushPage();
         }
@@ -410,4 +492,65 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
   }
 
   return pages;
+}
+
+export interface PageFill {
+  pageNumber: number;
+  usedPx: number;
+  usableHeight: number;
+  /** 0-1; por encima de 1 la pagina no entra en el alto util. */
+  fill: number;
+}
+
+/**
+ * Recalcula el alto de cada pagina desde sus bloques, sin mirar el cursor del
+ * empaquetado: si el paginador cobra de menos (un gap que no suma, un relleno
+ * olvidado), este repaso lo delata. Comparte con el lector los mismos anchos y
+ * rellenos (`pageGeometry`), asi que sin DOM compone con la columna real y no
+ * con una mas ancha, que es lo que dejaba pasar un sobrellenado.
+ */
+export function measurePageFill(
+  options: Omit<PaginationOptions, 'chapters'>,
+  pages: PaginatedPage[]
+): PageFill[] {
+  const geometry = pageGeometry(options);
+  const family = resolveFontFamily(options.fontFamily);
+  const bodyFont = `${options.fontSize}px ${family}`;
+  const headingFont = `700 ${geometry.headingFontPx}px ${family}`;
+  const quoteFont = `italic ${options.fontSize}px ${family}`;
+  const measurer = createMeasurer();
+
+  const lines = (text: string, font: string, width: number): number => {
+    const words = text.split(/\s+/).filter(Boolean);
+    if (words.length === 0) return 0;
+    return Math.max(1, measurer.wrap(words, 0, font, width, Number.MAX_SAFE_INTEGER).lines);
+  };
+
+  return pages.map((page) => {
+    let usedPx = 0;
+    let previous: ContentBlock['type'] | null = null;
+    for (const block of page.blocks) {
+      if (previous !== null) {
+        usedPx +=
+          previous === 'heading' ? Math.max(HEADING_MARGIN_PX, geometry.gapPx) : geometry.gapPx;
+      }
+      if (block.type === 'image') {
+        usedPx += geometry.imagePx;
+      } else if (block.type === 'heading') {
+        usedPx += lines(block.text ?? '', headingFont, geometry.textWidth) * geometry.headingLinePx;
+      } else if (block.type === 'quote') {
+        const width = Math.max(120, geometry.textWidth - QUOTE_INSET_PX);
+        usedPx += lines(block.text ?? '', quoteFont, width) * geometry.linePx + QUOTE_PADDING_PX;
+      } else {
+        usedPx += lines(block.text ?? '', bodyFont, geometry.textWidth) * geometry.linePx;
+      }
+      previous = block.type;
+    }
+    return {
+      pageNumber: page.pageNumber,
+      usedPx: Math.round(usedPx * 100) / 100,
+      usableHeight: geometry.usableHeight,
+      fill: usedPx / geometry.usableHeight,
+    };
+  });
 }

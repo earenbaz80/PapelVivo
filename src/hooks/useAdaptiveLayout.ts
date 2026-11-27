@@ -5,9 +5,7 @@ export interface AdaptiveMetrics {
   width: number;
   height: number;
   sizeClass: WindowSizeClass;
-  isLandscape: boolean;
   isTouchDevice: boolean;
-  recommendedColumns: 1 | 2;
 }
 
 function computeMetrics(): AdaptiveMetrics {
@@ -21,43 +19,36 @@ function computeMetrics(): AdaptiveMetrics {
     sizeClass = 'medium';
   }
 
-  const isLandscape = width > height;
   const isTouchDevice =
     typeof window !== 'undefined' &&
     ('ontouchstart' in window || navigator.maxTouchPoints > 0);
-
-  // Two-column open-book spread when expanded or medium-landscape tablet
-  const recommendedColumns: 1 | 2 =
-    width >= 1024 || (width >= 760 && isLandscape) ? 2 : 1;
 
   return {
     width,
     height,
     sizeClass,
-    isLandscape,
     isTouchDevice,
-    recommendedColumns,
   };
 }
 
+/**
+ * Medidas de la ventana. No decide columnas: el lector las deriva del canvas que
+ * mide con `measureCanvas` (ancho real de la caja de lectura, no de la ventana).
+ * La medición se hace en el acto, sin `requestAnimationFrame`: en una pestaña en
+ * segundo plano el frame no llega nunca y las medidas se quedaban viejas.
+ */
 export function useAdaptiveLayout(): AdaptiveMetrics {
   const [metrics, setMetrics] = useState<AdaptiveMetrics>(computeMetrics);
 
   useEffect(() => {
-    let rafId = 0;
-    const handleResize = () => {
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(() => {
-        setMetrics(computeMetrics());
-      });
-    };
+    const update = () => setMetrics(computeMetrics());
 
-    window.addEventListener('resize', handleResize);
-    window.addEventListener('orientationchange', handleResize);
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
     return () => {
-      cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', handleResize);
-      window.removeEventListener('orientationchange', handleResize);
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
     };
   }, []);
 
