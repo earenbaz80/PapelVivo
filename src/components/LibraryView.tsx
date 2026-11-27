@@ -1244,6 +1244,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     setActiveCollection(id);
   };
 
+  // El panel solo existe en la seccion "all": al salir se desmonta y, sin esto,
+  // volveria abierto al regresar.
+  useEffect(() => {
+    if (activeSection !== 'all') setShelvesMenuOpen(false);
+  }, [activeSection]);
+
   // Escape cierra el menu de estanterias y devuelve el foco al disparador; un
   // clic afuera lo cierra sin mover el foco.
   useEffect(() => {
@@ -1721,50 +1727,38 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 {/* Colecciones: una fila con scroll y "Nueva coleccion" siempre a la vista */}
                 {activeSection === 'all' && (
                   <div className="order-last hidden min-w-0 items-center gap-1.5 sm:flex sm:w-full xl:order-none xl:flex-1">
-                    <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto py-1">
+                    <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                       {shelfOptions.map((option) => {
                         const active = activeCollection === option.id;
-                        return option.custom ? (
+                        return (
                           <div key={option.id} className="inline-flex shrink-0 items-center">
                             <button
                               type="button"
                               onClick={() => selectShelf(option.id)}
                               aria-pressed={active}
-                              className={`min-h-[30px] pl-2.5 pr-1.5 rounded-l-lg text-[11px] font-medium border border-r-0 cursor-pointer whitespace-nowrap transition-colors ${
+                              className={`min-h-[30px] text-[11px] font-medium border cursor-pointer whitespace-nowrap transition-colors ${
                                 active
                                   ? `${t.accentBgClass} border-transparent`
                                   : `${t.borderClass} ${t.surfaceClass} opacity-80 hover:opacity-100`
-                              }`}
+                              } ${option.custom ? 'pl-2.5 pr-1.5 rounded-l-lg border-r-0' : 'px-2.5 rounded-lg'}`}
                             >
                               {option.label}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => requestDeleteCollection(option.id)}
-                              aria-label={fill(ui.deleteCollection, { name: option.label })}
-                              className={`min-h-[30px] px-1.5 rounded-r-lg border border-l-0 flex items-center justify-center cursor-pointer ${
-                                active
-                                  ? `${t.accentBgClass} border-transparent opacity-90 hover:opacity-100`
-                                  : `${t.borderClass} ${t.surfaceClass} opacity-65 hover:opacity-100`
-                              }`}
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
+                            {option.custom && (
+                              <button
+                                type="button"
+                                onClick={() => requestDeleteCollection(option.id)}
+                                aria-label={fill(ui.deleteCollection, { name: option.label })}
+                                className={`min-h-[30px] px-1.5 rounded-r-lg border border-l-0 flex items-center justify-center cursor-pointer ${
+                                  active
+                                    ? `${t.accentBgClass} border-transparent opacity-90 hover:opacity-100`
+                                    : `${t.borderClass} ${t.surfaceClass} opacity-65 hover:opacity-100`
+                                }`}
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
                           </div>
-                        ) : (
-                          <button
-                            key={option.id}
-                            type="button"
-                            onClick={() => selectShelf(option.id)}
-                            aria-pressed={active}
-                            className={`min-h-[30px] shrink-0 px-2.5 rounded-lg text-[11px] font-medium border cursor-pointer whitespace-nowrap transition-colors ${
-                              active
-                                ? `${t.accentBgClass} border-transparent`
-                                : `${t.borderClass} ${t.surfaceClass} opacity-80 hover:opacity-100`
-                            }`}
-                          >
-                            {option.label}
-                          </button>
                         );
                       })}
                     </div>
