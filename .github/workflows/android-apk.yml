@@ -100,6 +100,9 @@ jobs:
           set -euo pipefail
           tag="${GITHUB_REF_NAME#v}"
           bun scripts/build-apk.mjs --copy="dist/papelvivo-${tag}.apk"
+          # Nombre relativo para que `sha256sum -c` funcione junto al .apk.
+          (cd dist && sha256sum "papelvivo-${tag}.apk" > "papelvivo-${tag}.apk.sha256")
+          cat "dist/papelvivo-${tag}.apk.sha256"
 
       - name: Adjuntar el APK al release
         if: startsWith(github.ref, 'refs/tags/')
@@ -112,14 +115,16 @@ jobs:
           gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" --title "PapelVivo $tag" --generate-notes \
             || gh release view "$GITHUB_REF_NAME" > /dev/null
-          gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
+          gh release upload "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --clobber
 
       - name: Guardar el APK como artefacto
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: papelvivo-apk-${{ github.ref_name }}
-          path: dist/papelvivo-*.apk
+          path: |
+            dist/papelvivo-*.apk
+            dist/papelvivo-*.apk.sha256
           if-no-files-found: warn
           retention-days: 14
 
