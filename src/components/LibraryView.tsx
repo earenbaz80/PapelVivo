@@ -1298,7 +1298,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-24 md:pb-12 space-y-10">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 sm:pt-5 pb-24 md:pb-10 space-y-6 sm:space-y-8">
         {!isOnline && (
           <div
             className={`px-4 py-3 rounded-xl border ${t.borderClass} ${t.surfaceClass} flex items-center gap-3 text-xs font-medium`}
@@ -1450,9 +1450,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         ) : activeSection !== 'settings' ? (
           <>
             {/* Bookshelf Grid */}
-            <section aria-labelledby="estanteria-heading" className="space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div>
+            <section aria-labelledby="estanteria-heading" className="space-y-3 sm:space-y-4">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end justify-between gap-3 sm:gap-4">
+                <div className="sm:shrink-0">
                   <h2 id="estanteria-heading" className="text-xl sm:text-2xl font-semibold tracking-tight">
                     {activeCollection === 'comics'
                       ? ui.navComics
@@ -1460,7 +1460,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       ? ui.illustratedShelf
                       : ui.yourShelf}
                   </h2>
-                  <div className="flex flex-wrap items-center gap-3 mt-1">
+                  <div className="flex flex-wrap items-center gap-2 mt-1">
                     {activeSection === 'all' && (
                       <div className={`inline-flex p-0.5 rounded-lg border ${t.borderClass} ${t.surfaceClass} text-xs`}>
                         <button
@@ -1526,11 +1526,148 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   </div>
                 </div>
 
+                {/* Collections / Custom Shelves Filter Strip */}
+                {activeSection === 'all' && (
+                  <div className="order-last flex flex-wrap items-center gap-1.5 sm:w-full xl:order-none xl:min-w-0 xl:flex-1 xl:flex-nowrap xl:overflow-x-auto xl:py-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap', hapticsEnabled);
+                        if (activeCollection === 'comics') {
+                          setActiveCollection('all');
+                        } else {
+                          setActiveCollection('comics');
+                          setShelfTypeFilter('all');
+                        }
+                      }}
+                      aria-pressed={activeCollection === 'comics'}
+                      className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-medium border cursor-pointer whitespace-nowrap transition-colors ${
+                        activeCollection === 'comics'
+                          ? `${t.accentBgClass} border-transparent`
+                          : `${t.borderClass} ${t.surfaceClass} opacity-80 hover:opacity-100`
+                      }`}
+                    >
+                      {ui.navComics}
+                    </button>
+
+                    {BUILTIN_COLLECTIONS.map((colId) => {
+                      const active = activeCollection === colId;
+                      return (
+                        <button
+                          key={colId}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('tap', hapticsEnabled);
+                            setActiveCollection(colId);
+                          }}
+                          className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-medium border cursor-pointer whitespace-nowrap transition-colors ${
+                            active
+                              ? `${t.accentBgClass} border-transparent`
+                              : `${t.borderClass} ${t.surfaceClass} opacity-80 hover:opacity-100`
+                          }`}
+                        >
+                          {ui[COLLECTION_LABEL_KEYS[colId]]}
+                        </button>
+                      );
+                    })}
+
+                    {collectionsState.customNames.map((colName) => {
+                      const active = activeCollection === colName;
+                      return (
+                        <div key={colName} className="inline-flex items-center">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap', hapticsEnabled);
+                              setActiveCollection(colName);
+                            }}
+                            className={`min-h-[30px] pl-2.5 pr-1.5 rounded-l-lg text-[11px] font-medium border border-r-0 cursor-pointer whitespace-nowrap transition-colors ${
+                              active
+                                ? `${t.accentBgClass} border-transparent`
+                                : `${t.borderClass} ${t.surfaceClass} opacity-80 hover:opacity-100`
+                            }`}
+                          >
+                            {colName}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => requestDeleteCollection(colName)}
+                            aria-label={fill(ui.deleteCollection, { name: colName })}
+                            className={`min-h-[30px] px-1.5 rounded-r-lg border border-l-0 flex items-center justify-center cursor-pointer ${
+                              active
+                                ? `${t.accentBgClass} border-transparent opacity-90 hover:opacity-100`
+                                : `${t.borderClass} ${t.surfaceClass} opacity-65 hover:opacity-100`
+                            }`}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      );
+                    })}
+
+                    {creatingCollection ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const clean = newCollectionName.trim();
+                          if (clean && !RESERVED_COLLECTION_NAMES.has(clean.toLowerCase())) {
+                            triggerHaptic('success', hapticsEnabled);
+                            onCreateCollection(clean);
+                            setActiveCollection(clean);
+                          }
+                          setNewCollectionName('');
+                          setCreatingCollection(false);
+                        }}
+                        className="inline-flex items-center gap-1"
+                      >
+                        <input
+                          type="text"
+                          value={newCollectionName}
+                          onChange={(e) => setNewCollectionName(e.target.value)}
+                          placeholder={ui.shelfNamePlaceholder}
+                          autoFocus
+                          className={`min-h-[30px] w-36 px-2.5 rounded-lg border ${t.borderClass} ${t.surfaceClass} text-[11px] focus:outline-none focus:ring-2 focus:ring-[#B45309]`}
+                        />
+                        <button
+                          type="submit"
+                          aria-label={ui.saveCollection}
+                          className={`min-w-[30px] min-h-[30px] rounded-lg flex items-center justify-center cursor-pointer ${t.accentBgClass}`}
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCreatingCollection(false);
+                            setNewCollectionName('');
+                          }}
+                          aria-label={ui.cancel}
+                          className={`min-w-[30px] min-h-[30px] rounded-lg border ${t.borderClass} flex items-center justify-center cursor-pointer`}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </form>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', hapticsEnabled);
+                          setCreatingCollection(true);
+                        }}
+                        className={`min-h-[30px] px-2.5 rounded-lg border border-dashed ${t.borderClass} text-[11px] font-medium inline-flex items-center gap-1 opacity-75 hover:opacity-100 cursor-pointer whitespace-nowrap`}
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{ui.newCollection}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {/* Real-time Title & Author Search Bar + compact add books access */}
                 <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap sm:shrink-0">
-                  <div className="relative min-w-0 flex-1 sm:flex-none sm:w-56 md:w-64 lg:w-80">
+                  <div className="relative min-w-0 flex-1 sm:flex-none sm:w-60 md:w-72">
                   <Search
-                    className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none ${t.mutedClass}`}
+                    className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${t.mutedClass}`}
                   />
                   <input
                     type="search"
@@ -1538,8 +1675,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={ui.searchPlaceholder}
                     aria-label={ui.searchPlaceholder}
-                    className={`w-full min-h-[44px] pl-10 ${
-                      searchQuery ? 'pr-11' : 'pr-4'
+                    className={`w-full min-h-[44px] sm:min-h-[40px] pl-9 ${
+                      searchQuery ? 'pr-11' : 'pr-3'
                     } rounded-xl border ${t.borderClass} ${t.surfaceClass} text-sm placeholder:opacity-65 focus:outline-none focus:ring-2 focus:ring-[#B45309]`}
                   />
                   {searchQuery && (
@@ -1562,151 +1699,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     disabled={isImportingFolder || isImportingLibraryBook}
                     aria-label={ui.addBooks}
                     aria-haspopup="dialog"
+                    aria-busy={isImportingFolder || isImportingLibraryBook}
                     title={ui.addBooks}
-                    className={`min-h-[44px] w-full shrink-0 px-4 rounded-xl border ${t.borderClass} ${t.surfaceClass} inline-flex items-center justify-center gap-2 cursor-pointer text-xs font-semibold hover:bg-current/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/40 disabled:opacity-60 disabled:cursor-wait sm:w-auto`}
+                    className={`size-11 shrink-0 rounded-xl border ${t.borderClass} ${t.surfaceClass} inline-flex items-center justify-center cursor-pointer hover:bg-current/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/40 disabled:opacity-60 disabled:cursor-wait sm:size-10`}
                   >
                     <Plus className="w-4 h-4" aria-hidden="true" />
-                    <span>{ui.addBooks}</span>
                   </button>
                 </div>
               </div>
-
-              {/* Collections / Custom Shelves Filter Strip */}
-              {activeSection === 'all' && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap', hapticsEnabled);
-                      if (activeCollection === 'comics') {
-                        setActiveCollection('all');
-                      } else {
-                        setActiveCollection('comics');
-                        setShelfTypeFilter('all');
-                      }
-                    }}
-                    aria-pressed={activeCollection === 'comics'}
-                    className={`min-h-[36px] px-3 rounded-xl text-xs font-medium border cursor-pointer whitespace-nowrap transition-colors ${
-                      activeCollection === 'comics'
-                        ? `${t.accentBgClass} border-transparent`
-                        : `${t.borderClass} ${t.surfaceClass} opacity-80 hover:opacity-100`
-                    }`}
-                  >
-                    {ui.navComics}
-                  </button>
-
-                  {BUILTIN_COLLECTIONS.map((colId) => {
-                    const active = activeCollection === colId;
-                    return (
-                      <button
-                        key={colId}
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic('tap', hapticsEnabled);
-                          setActiveCollection(colId);
-                        }}
-                        className={`min-h-[36px] px-3 rounded-xl text-xs font-medium border cursor-pointer whitespace-nowrap transition-colors ${
-                          active
-                            ? `${t.accentBgClass} border-transparent`
-                            : `${t.borderClass} ${t.surfaceClass} opacity-80 hover:opacity-100`
-                        }`}
-                      >
-                        {ui[COLLECTION_LABEL_KEYS[colId]]}
-                      </button>
-                    );
-                  })}
-
-                  {collectionsState.customNames.map((colName) => {
-                    const active = activeCollection === colName;
-                    return (
-                      <div key={colName} className="inline-flex items-center">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('tap', hapticsEnabled);
-                            setActiveCollection(colName);
-                          }}
-                          className={`min-h-[36px] pl-3 pr-2 rounded-l-xl text-xs font-medium border border-r-0 cursor-pointer whitespace-nowrap transition-colors ${
-                            active
-                              ? `${t.accentBgClass} border-transparent`
-                              : `${t.borderClass} ${t.surfaceClass} opacity-80 hover:opacity-100`
-                          }`}
-                        >
-                          {colName}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => requestDeleteCollection(colName)}
-                          aria-label={fill(ui.deleteCollection, { name: colName })}
-                          className={`min-h-[36px] px-2 rounded-r-xl border border-l-0 flex items-center justify-center cursor-pointer ${
-                            active
-                              ? `${t.accentBgClass} border-transparent opacity-90 hover:opacity-100`
-                              : `${t.borderClass} ${t.surfaceClass} opacity-65 hover:opacity-100`
-                          }`}
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
-                    );
-                  })}
-
-                  {creatingCollection ? (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const clean = newCollectionName.trim();
-                        if (clean && !RESERVED_COLLECTION_NAMES.has(clean.toLowerCase())) {
-                          triggerHaptic('success', hapticsEnabled);
-                          onCreateCollection(clean);
-                          setActiveCollection(clean);
-                        }
-                        setNewCollectionName('');
-                        setCreatingCollection(false);
-                      }}
-                      className="inline-flex items-center gap-1"
-                    >
-                      <input
-                        type="text"
-                        value={newCollectionName}
-                        onChange={(e) => setNewCollectionName(e.target.value)}
-                        placeholder={ui.shelfNamePlaceholder}
-                        autoFocus
-                        className={`min-h-[36px] w-40 px-2.5 rounded-xl border ${t.borderClass} ${t.surfaceClass} text-xs focus:outline-none focus:ring-2 focus:ring-[#B45309]`}
-                      />
-                      <button
-                        type="submit"
-                        aria-label={ui.saveCollection}
-                        className={`min-w-[36px] min-h-[36px] rounded-xl flex items-center justify-center cursor-pointer ${t.accentBgClass}`}
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCreatingCollection(false);
-                          setNewCollectionName('');
-                        }}
-                        aria-label={ui.cancel}
-                        className={`min-w-[36px] min-h-[36px] rounded-xl border ${t.borderClass} flex items-center justify-center cursor-pointer`}
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </form>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('tap', hapticsEnabled);
-                        setCreatingCollection(true);
-                      }}
-                      className={`min-h-[36px] px-3 rounded-xl border border-dashed ${t.borderClass} text-xs font-medium inline-flex items-center gap-1 opacity-75 hover:opacity-100 cursor-pointer whitespace-nowrap`}
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>{ui.newCollection}</span>
-                    </button>
-                  )}
-                </div>
-              )}
 
               {folderMessage && (
                 <p role="status" className={`text-xs leading-relaxed ${t.mutedClass}`}>
@@ -1770,7 +1770,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   onRequestDeleteBook={requestDeleteBook}
                 />
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 lg:gap-5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
                   {filteredBooks.map((book) => {
                     const prog = progressMap[book.id];
                     const showColorPreview =
