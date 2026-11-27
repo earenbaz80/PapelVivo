@@ -23,6 +23,7 @@ import type {
   ContentWidthMode,
   LayoutPreference,
   LineHeightPreset,
+  LineMeasurePreset,
   MarginPreset,
   OrientationLock,
   ParagraphSpacingPreset,
@@ -37,6 +38,7 @@ import { triggerHaptic } from '../utils/haptics';
 import { FONT_FAMILY_META, THEME_TOKENS } from '../utils/themeTokens';
 import {
   FONT_DESC_KEYS,
+  LINE_MEASURE_KEYS,
   MARGIN_LABEL_KEYS,
   PARAGRAPH_SPACING_KEYS,
   THEME_ICONS,
@@ -447,6 +449,28 @@ export const TypographySheet: React.FC<TypographySheetProps> = ({
                     }`}
                   >
                     {cw.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <span className={`block text-xs mb-2 ${themeToken.mutedClass}`}>
+                {ui.lineMeasureTitle}
+              </span>
+              <div className={`grid grid-cols-2 p-1 rounded-xl ${themeToken.surfaceClass}`}>
+                {(['full', 'column'] as LineMeasurePreset[]).map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => updateWithHaptic({ lineMeasure: preset })}
+                    className={`min-h-[38px] px-2 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
+                      (settings.lineMeasure ?? 'full') === preset
+                        ? `${themeToken.bgClass} shadow-xs`
+                        : 'opacity-70 hover:opacity-100'
+                    }`}
+                  >
+                    {ui[LINE_MEASURE_KEYS[preset]]}
                   </button>
                 ))}
               </div>

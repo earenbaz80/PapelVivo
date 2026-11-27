@@ -64,6 +64,7 @@ import {
 import {
   FONT_FAMILY_META,
   LINE_HEIGHT_VALUES,
+  LINE_MEASURE_MAX_PX,
   MARGIN_CLASSES,
   PARAGRAPH_SPACING_CLASSES,
   READING_HEADING,
@@ -547,6 +548,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     canvasSize.width,
   ]);
 
+  // La medida de línea recorta el artículo y lo centra; no toca los márgenes,
+  // que siguen siendo el relleno de la caja. En el pliego no se aplica.
+  const lineMeasureStyle = useMemo(() => {
+    const cap = LINE_MEASURE_MAX_PX[settings.lineMeasure ?? 'full'];
+    if (cap === null || isComic || effectiveColumns !== 1) return undefined;
+    return { maxWidth: `${cap}px`, marginLeft: 'auto', marginRight: 'auto' };
+  }, [settings.lineMeasure, isComic, effectiveColumns]);
+
   const pages: PaginatedPage[] = useMemo(() => {
     if (isComic) return [];
     return paginateChapters({
@@ -558,6 +567,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       margins: settings.margins,
       verticalMargins: settings.verticalMargins ?? 'minimal',
       contentWidth: settings.contentWidth ?? 'full',
+      lineMeasure: settings.lineMeasure ?? 'full',
       paragraphSpacing: settings.paragraphSpacing ?? 'compact',
       chapterFlow: settings.chapterFlow ?? false,
       columns: effectiveColumns,
@@ -578,6 +588,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     settings.margins,
     settings.verticalMargins,
     settings.contentWidth,
+    settings.lineMeasure,
     settings.paragraphSpacing,
     settings.chapterFlow,
     settings.uiLanguage,
@@ -3375,6 +3386,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 fontSize: `${settings.fontSize}px`,
                 lineHeight: LINE_HEIGHT_VALUES[settings.lineHeight],
                 textAlign: settings.alignment,
+                ...lineMeasureStyle,
                 // Reserva el canal del scroll: el paginador descuenta ese ancho
                 // y así la barra no cambia el ancho del texto a mitad de página.
                 scrollbarGutter: 'stable',

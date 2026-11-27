@@ -54,6 +54,7 @@ const DEFAULT_SETTINGS: ReaderSettings = {
   margins: 'minimal',
   verticalMargins: 'minimal',
   contentWidth: 'full',
+  lineMeasure: 'full',
   paragraphSpacing: 'compact',
   chapterFlow: false,
   alignment: 'justify',

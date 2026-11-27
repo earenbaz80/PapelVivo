@@ -10,6 +10,13 @@ export type VerticalMarginPreset = 'minimal' | 'compact' | 'normal';
 
 export type ContentWidthMode = 'full' | 'editorial';
 
+/**
+ * Medida de línea: tope del ancho de texto, centrado, independiente de los
+ * márgenes. `column` deja ~600 px de columna en pantallas anchas; en el pliego
+ * no aplica, porque cada columna ya es angosta.
+ */
+export type LineMeasurePreset = 'full' | 'column';
+
 export type ParagraphSpacingPreset = 'compact' | 'normal' | 'relaxed';
 
 export type TextAlignment = 'justify' | 'left';
@@ -135,6 +142,8 @@ export interface ReaderSettings {
   margins: MarginPreset;
   verticalMargins: VerticalMarginPreset;
   contentWidth: ContentWidthMode;
+  /** Tope de ancho de texto, separado de los márgenes. Por defecto, sin tope. */
+  lineMeasure?: LineMeasurePreset;
   paragraphSpacing: ParagraphSpacingPreset;
   /**
    * Flujo entre capítulos: el texto del capítulo siguiente sigue en la misma

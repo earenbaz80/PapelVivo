@@ -1,6 +1,7 @@
 import { Moon, Palette, Sun, Sunset, type LucideIcon } from 'lucide-react';
 import type { UIStrings } from '../i18n/translations';
 import type {
+  LineMeasurePreset,
   MarginPreset,
   ParagraphSpacingPreset,
   ReaderFontFamily,
@@ -68,6 +69,11 @@ export const MARGIN_LABEL_KEYS: Record<MarginPreset, keyof UIStrings> = {
   narrow: 'marginNarrow',
   medium: 'marginMedium',
   wide: 'marginWide',
+};
+
+export const LINE_MEASURE_KEYS: Record<LineMeasurePreset, keyof UIStrings> = {
+  full: 'lineMeasureFull',
+  column: 'lineMeasureColumn',
 };
 
 export const VERTICAL_MARGIN_LABEL_KEYS: Record<VerticalMarginPreset, keyof UIStrings> = {

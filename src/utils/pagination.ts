@@ -4,13 +4,14 @@ import type {
   ContentBlock,
   ContentWidthMode,
   LineHeightPreset,
+  LineMeasurePreset,
   MarginPreset,
   PaginatedPage,
   ParagraphSpacingPreset,
   VerticalMarginPreset,
 } from '../types/reader';
 import { getUIStrings } from '../i18n/translations';
-import { READING_HEADING } from './themeTokens';
+import { LINE_MEASURE_MAX_PX, READING_HEADING } from './themeTokens';
 
 export interface PaginationOptions {
   chapters: BookChapter[];
@@ -21,6 +22,8 @@ export interface PaginationOptions {
   margins: MarginPreset;
   verticalMargins?: VerticalMarginPreset;
   contentWidth?: ContentWidthMode;
+  /** Tope del ancho de texto, centrado; sólo aplica a una columna. */
+  lineMeasure?: LineMeasurePreset;
   paragraphSpacing?: ParagraphSpacingPreset;
   /**
    * Deja que el capítulo siguiente siga en la página en curso. Apagado (por
@@ -94,6 +97,8 @@ export interface PageGeometryOptions {
   margins: MarginPreset;
   verticalMargins?: VerticalMarginPreset;
   contentWidth?: ContentWidthMode;
+  /** Tope del ancho de texto, centrado; sólo aplica a una columna. */
+  lineMeasure?: LineMeasurePreset;
   paragraphSpacing?: ParagraphSpacingPreset;
   columns: 1 | 2;
 }
@@ -128,6 +133,7 @@ export function pageGeometry(options: PageGeometryOptions): PageGeometry {
     margins,
     verticalMargins = 'minimal',
     contentWidth = 'full',
+    lineMeasure = 'full',
     paragraphSpacing = 'compact',
     columns,
   } = options;
@@ -149,10 +155,19 @@ export function pageGeometry(options: PageGeometryOptions): PageGeometry {
           Math.min(containerWidth, 768)
       : containerWidth;
 
-  const singlePageWidth =
+  const singlePageWidthRaw =
     columns === 2
       ? Math.max(240, (maxContentCap - hPad - spreadGap) / 2)
       : Math.max(240, maxContentCap - hPad);
+
+  // La medida de línea es un tope del propio artículo (`max-width` centrado en
+  // el lector), no de los márgenes: en una columna recorta la página; en el
+  // pliego no se aplica, porque cada columna ya es más angosta que el tope.
+  const measureCap = lineMeasure === 'column' ? LINE_MEASURE_MAX_PX.column : null;
+  const singlePageWidth =
+    columns === 1 && measureCap !== null
+      ? Math.max(240, Math.min(singlePageWidthRaw, measureCap))
+      : singlePageWidthRaw;
 
   const usableHeight = Math.max(180, containerHeight - vPad - SAFETY_PX);
   const headingFontPx = Math.round(fontSize * HEADING_SCALE);
@@ -314,6 +329,7 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
     margins,
     verticalMargins = 'minimal',
     contentWidth = 'full',
+    lineMeasure = 'full',
     paragraphSpacing = 'compact',
     chapterFlow = false,
     columns,
@@ -330,6 +346,7 @@ export function paginateChapters(options: PaginationOptions): PaginatedPage[] {
     margins,
     verticalMargins,
     contentWidth,
+    lineMeasure,
     paragraphSpacing,
     columns,
   });

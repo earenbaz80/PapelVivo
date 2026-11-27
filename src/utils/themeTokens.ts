@@ -1,5 +1,6 @@
 import type {
   LineHeightPreset,
+  LineMeasurePreset,
   MarginPreset,
   ParagraphSpacingPreset,
   ReaderFontFamily,
@@ -149,6 +150,17 @@ export const MARGIN_CLASSES: Record<MarginPreset, string> = {  minimal: 'px-2 sm
   narrow: 'px-4 sm:px-6',
   medium: 'px-6 sm:px-10',
   wide: 'px-8 sm:px-16',
+};
+
+/**
+ * Tope del ancho de texto de `LineMeasurePreset`, en px; `null` es sin tope.
+ * Lo usan el lector (ancho máximo del artículo, centrado) y el paginador, que
+ * recorta la columna al componer para que la línea pintada y la medida
+ * coincidan.
+ */
+export const LINE_MEASURE_MAX_PX: Record<LineMeasurePreset, number | null> = {
+  full: null,
+  column: 600,
 };
 
 export const VERTICAL_MARGIN_CLASSES: Record<VerticalMarginPreset, string> = {

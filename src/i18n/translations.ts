@@ -157,6 +157,9 @@ export interface UIStrings {
   spacingCompact: string;
   spacingNormal: string;
   spacingRelaxed: string;
+  lineMeasureTitle: string;
+  lineMeasureFull: string;
+  lineMeasureColumn: string;
   chapterFlowTitle: string;
   chapterFlowDesc: string;
   focusMode: string;
@@ -719,6 +722,9 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     spacingCompact: 'Compacto',
     spacingNormal: 'Normal',
     spacingRelaxed: 'Amplio',
+    lineMeasureTitle: 'Ancho de línea',
+    lineMeasureFull: 'Completo',
+    lineMeasureColumn: 'Columna (~600 px)',
     chapterFlowTitle: 'Flujo entre capítulos',
     chapterFlowDesc:
       'El texto del capítulo siguiente continúa en la misma página en vez de abrir una nueva',
@@ -1281,6 +1287,9 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     spacingCompact: 'Compact',
     spacingNormal: 'Normal',
     spacingRelaxed: 'Relaxed',
+    lineMeasureTitle: 'Line width',
+    lineMeasureFull: 'Full',
+    lineMeasureColumn: 'Column (~600 px)',
     chapterFlowTitle: 'Flow between chapters',
     chapterFlowDesc:
       'The next chapter continues on the same page instead of starting a new one',
@@ -1841,6 +1850,9 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     spacingCompact: 'Kompakt',
     spacingNormal: 'Normal',
     spacingRelaxed: 'Weit',
+    lineMeasureTitle: 'Zeilenbreite',
+    lineMeasureFull: 'Voll',
+    lineMeasureColumn: 'Spalte (~600 px)',
     chapterFlowTitle: 'Fluss zwischen Kapiteln',
     chapterFlowDesc:
       'Der Text des nächsten Kapitels läuft auf derselben Seite weiter, statt eine neue zu beginnen',
@@ -2405,6 +2417,9 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     spacingCompact: 'Compact',
     spacingNormal: 'Normal',
     spacingRelaxed: 'Large',
+    lineMeasureTitle: 'Largeur de ligne',
+    lineMeasureFull: 'Pleine',
+    lineMeasureColumn: 'Colonne (~600 px)',
     chapterFlowTitle: 'Enchaînement des chapitres',
     chapterFlowDesc:
       'Le texte du chapitre suivant continue sur la même page au lieu d’en ouvrir une nouvelle',
@@ -2968,6 +2983,9 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     spacingCompact: 'Compatto',
     spacingNormal: 'Normale',
     spacingRelaxed: 'Ampio',
+    lineMeasureTitle: 'Larghezza riga',
+    lineMeasureFull: 'Piena',
+    lineMeasureColumn: 'Colonna (~600 px)',
     chapterFlowTitle: 'Flusso tra capitoli',
     chapterFlowDesc:
       'Il testo del capitolo successivo continua sulla stessa pagina invece di aprirne una nuova',
@@ -3531,6 +3549,9 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     spacingCompact: 'Compacto',
     spacingNormal: 'Normal',
     spacingRelaxed: 'Amplo',
+    lineMeasureTitle: 'Largura da linha',
+    lineMeasureFull: 'Completa',
+    lineMeasureColumn: 'Coluna (~600 px)',
     chapterFlowTitle: 'Fluxo entre capítulos',
     chapterFlowDesc:
       'O texto do capítulo seguinte continua na mesma página em vez de abrir uma nova',
