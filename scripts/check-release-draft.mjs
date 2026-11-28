@@ -1,13 +1,14 @@
 #!/usr/bin/env bun
 /**
  * Prueba `scripts/publish-release.sh` contra un `gh` falso: comprueba que el
- * release nace en borrador y se publica sólo cuando están el APK y el IPA.
+ * release nace en borrador, que se publica apenas está el APK y que el IPA es
+ * opcional —si llega, se suma al mismo release—.
  *
  *   bun scripts/check-release-draft.mjs
  *
  * No toca la red ni GitHub. El `gh` falso guarda el estado del release en un
  * directorio temporal y falla si el script lo crea publicado, así que un cambio
- * que vuelva a publicar de entrada rompe este chequeo.
+ * que publique antes de tener el APK rompe este chequeo.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -132,18 +133,18 @@ function reset(ctx) {
 
 const asset = (ctx, name) => path.join(ctx.dist, name);
 
-// 1. Sólo el APK: queda en borrador y no publica.
+// 1. Sólo el APK: publica igual, sin esperar el IPA.
 {
   const ctx = setup();
   const result = run(ctx, [TAG, asset(ctx, APK), asset(ctx, SHA)]);
   check('APK solo: sale con 0', result.status === 0, `exit ${result.status}`);
-  check('APK solo: el release queda en borrador', releaseState(ctx) === 'draft', releaseState(ctx));
+  check('APK solo: el release queda publicado', releaseState(ctx) === 'published', releaseState(ctx));
   check(
     'APK solo: sube el APK y su .sha256',
     JSON.stringify(releaseAssets(ctx)) === JSON.stringify([APK, SHA].sort()),
     JSON.stringify(releaseAssets(ctx))
   );
-  check('APK solo: avisa que falta el IPA', result.output.includes(IPA), result.output.trim());
+  check('APK solo: lo dice en el log', result.output.includes('publicado con el APK (sin IPA)'), result.output.trim());
   fs.rmSync(ctx.dir, { recursive: true, force: true });
 }
 
@@ -164,10 +165,10 @@ const asset = (ctx, name) => path.join(ctx.dist, name);
   const first = run(ctx, [TAG, asset(ctx, APK), asset(ctx, SHA)]);
   const afterFirst = releaseState(ctx);
   const second = run(ctx, [TAG, asset(ctx, IPA)]);
-  check('APK→IPA: el primero deja borrador', first.status === 0 && afterFirst === 'draft', afterFirst);
+  check('APK→IPA: el primero publica sin IPA', first.status === 0 && afterFirst === 'published', afterFirst);
   check('APK→IPA: el segundo sale con 0', second.status === 0, `exit ${second.status}`);
-  check('APK→IPA: publica con los tres archivos', releaseState(ctx) === 'published' && releaseAssets(ctx).length === 3, `${releaseState(ctx)} ${JSON.stringify(releaseAssets(ctx))}`);
-  check('APK→IPA: lo dice en el log', second.output.includes('publicado con APK e IPA'), second.output.trim());
+  check('APK→IPA: queda con los tres archivos', releaseState(ctx) === 'published' && releaseAssets(ctx).length === 3, `${releaseState(ctx)} ${JSON.stringify(releaseAssets(ctx))}`);
+  check('APK→IPA: el segundo avisa que ya estaba publicado', second.output.includes('ya estaba publicado'), second.output.trim());
   fs.rmSync(ctx.dir, { recursive: true, force: true });
 }
 
@@ -179,14 +180,15 @@ const asset = (ctx, name) => path.join(ctx.dist, name);
   const second = run(ctx, [TAG, asset(ctx, APK), asset(ctx, SHA)]);
   check('IPA→APK: el primero deja borrador', first.status === 0 && afterFirst === 'draft', afterFirst);
   check('IPA→APK: el segundo publica', second.status === 0 && releaseState(ctx) === 'published', `${releaseState(ctx)} (exit ${second.status})`);
+  check('IPA→APK: lo dice en el log', second.output.includes('publicado con APK e IPA'), second.output.trim());
   fs.rmSync(ctx.dir, { recursive: true, force: true });
 }
 
 // 5. Carrera: el otro workflow publica justo antes de nuestro edit.
 {
   const ctx = setup();
-  run(ctx, [TAG, asset(ctx, APK), asset(ctx, SHA)]);
-  const result = run(ctx, [TAG, asset(ctx, IPA)], { FAKE_GH_RACE: '1' });
+  run(ctx, [TAG, asset(ctx, IPA)]);   // deja el release en borrador
+  const result = run(ctx, [TAG, asset(ctx, APK), asset(ctx, SHA)], { FAKE_GH_RACE: '1' });
   check('carrera: el edit falla pero el job no rompe', result.status === 0, `exit ${result.status}`);
   check('carrera: el release queda publicado', releaseState(ctx) === 'published', releaseState(ctx));
   check('carrera: lo explica en el log', result.output.includes('ya estaba publicado'), result.output.trim());
@@ -216,8 +218,8 @@ const asset = (ctx, name) => path.join(ctx.dist, name);
   check('carrera de creación: el bucle lo encuentra y sale con 0', result.status === 0, `exit ${result.status}`);
   check('carrera de creación: hubo un create fallido', calls.includes('release create'), calls.trim());
   check(
-    'carrera de creación: el release queda en borrador con el APK',
-    releaseState(ctx) === 'draft' && releaseAssets(ctx).includes(APK),
+    'carrera de creación: el release termina publicado con el APK',
+    releaseState(ctx) === 'published' && releaseAssets(ctx).includes(APK),
     `${releaseState(ctx)} ${JSON.stringify(releaseAssets(ctx))}`
   );
   fs.rmSync(ctx.dir, { recursive: true, force: true });
@@ -240,4 +242,4 @@ if (failures.length > 0) {
   console.error(`\n${failures.length} comprobación(es) fallida(s): ${failures.join(', ')}`);
   process.exit(1);
 }
-console.log('\nRelease en borrador y publicación coordinada: comportamiento correcto.');
+console.log('\nRelease: publica con el APK y el IPA es opcional. Comportamiento correcto.');

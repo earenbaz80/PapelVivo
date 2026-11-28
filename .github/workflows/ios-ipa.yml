@@ -199,16 +199,15 @@ jobs:
           cp build/ipa/*.ipa "dist/papelvivo-${tag}.ipa"
           ls -l "dist/papelvivo-${tag}.ipa"
 
-      - name: Adjuntar el IPA y publicar si ya está el APK
+      - name: Adjuntar el IPA al release
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME#v}"
-          # El release nace en borrador y lo publica el script recién cuando
-          # están el APK y el IPA, así nadie ve un release a medias mientras
-          # este workflow todavía compila.
+          # El APK ya publicó el release; acá sólo se suma el IPA. Si llegara
+          # antes que el APK, queda en borrador y lo publica el workflow del APK.
           bash scripts/publish-release.sh "$GITHUB_REF_NAME" "dist/papelvivo-${tag}.ipa"
 
       - name: Guardar el IPA como artefacto

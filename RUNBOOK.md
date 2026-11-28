@@ -143,7 +143,7 @@ En orden, en el log:
 2. `Secretos completos (alias papelvivo).`
 3. `Android SDK: … build-tools: 36.0.0` — lo imprime `build-apk.mjs --print-tools`, es exactamente lo que usa la validación.
 4. El bloque de validación con `✔` en paquete, `versionCode` (`10001`), `versionName` (`1.0.1`), `minSdkVersion` (`24`), `targetSdkVersion` (`36`), firma v2, huella, web empaquetada, APK universal sin librerías nativas y frescura.
-5. `Release v1.0.1 en borrador: falta papelvivo-1.0.1.ipa.`
+5. `Release v1.0.1 publicado con el APK (sin IPA).` El IPA es opcional: si llega, se adjunta al release ya publicado.
 
 ### IPA (~20–35 min)
 
@@ -154,29 +154,26 @@ En orden, en el log:
 
 ## 4. Si el APK termina antes que el IPA
 
-Es lo esperado: el APK tarda unos 10 minutos y el IPA el doble o el triple. **No hay nada que arreglar.**
+Es lo esperado: el APK tarda unos 10 minutos y el IPA el doble o el triple. **No hay nada que arreglar y no hay que publicar nada a mano.**
 
-El APK crea el release en borrador, sube `papelvivo-1.0.1.apk` y su `.sha256`, y no publica porque falta el IPA. El release existe pero sólo lo ven quienes tienen permiso de escritura; en la pestaña pública no aparece.
+El APK crea el release en borrador, sube `papelvivo-1.0.1.apk` y su `.sha256`, y lo publica en el mismo paso: el IPA es opcional. En el log se lee `Release v1.0.1 publicado con el APK (sin IPA).`
 
 Para confirmarlo:
 
 ```bash
 gh release view v1.0.1 --json isDraft,assets -q '{draft: .isDraft, assets: [.assets[].name]}'
-# {draft: true, assets: ["papelvivo-1.0.1.apk", "papelvivo-1.0.1.apk.sha256"]}
+# {draft: false, assets: ["papelvivo-1.0.1.apk", "papelvivo-1.0.1.apk.sha256"]}
 ```
 
-Cuando el IPA termina, su último paso ve los dos archivos y publica: `Release v1.0.1 publicado con APK e IPA.`
+Cuando el IPA termina, su paso de publicación sube el archivo al mismo release y el log lo dice: `Release v1.0.1 ya estaba publicado; sólo se actualizaron los archivos.`
 
-**No publiques el borrador a mano para ir viendo.** Eso reintroduce justo el release a medias que el diseño evita.
-
-Si el IPA falla, el release queda en borrador y nadie lo ve. Dos salidas:
+Si el IPA falla, no hay nada roto: el release ya está público con el APK y sirve. Para reintentarlo:
 
 ```bash
 gh workflow run ios-ipa.yml --ref v1.0.1    # arreglar el secreto y reintentar sobre el tag
-gh release edit v1.0.1 --draft=false        # o publicar sin IPA, a propósito
 ```
 
-La primera también se hace desde la UI: *Actions → IPA de iOS → Re-run failed jobs*.
+Eso también se hace desde la UI: *Actions → IPA de iOS → Re-run failed jobs*.
 
 ## 5. Verificación final
 
@@ -200,7 +197,7 @@ Queda fuera del log, y por lo tanto hay que probarlo a mano: instalar el APK en 
 | `El perfil es para …, no para com.papelvivo.app` | perfil de otra app | descargar el correcto |
 | `El perfil caducó el …` | perfil vencido | renovarlo en el portal |
 | `El método es ad-hoc y el perfil no tiene ProvisionedDevices` | perfil de App Store con método ad-hoc | usar un perfil Ad Hoc con UDIDs o cambiar `IOS_EXPORT_METHOD` |
-| El release sigue en borrador | el IPA no terminó | sección 4 |
+| El release sigue en borrador | el APK no se subió | revisar el paso «Adjuntar el APK y publicar el release» |
 | `Tag y versión` no coincide | tag y `package.json` distintos | rehacer el tag |
 
 Rehacer un tag mal puesto:
@@ -289,6 +286,8 @@ argumentos:
 bash scripts/publish-release.sh v1.0.1 \
   dist/papelvivo-1.0.1.apk dist/papelvivo-1.0.1.apk.sha256
 ```
+
+El script crea el release en borrador, sube los dos archivos y **lo publica en el mismo paso**: no hace falta `gh release edit --draft=false`. El IPA es opcional; si existiera, se sumaría al mismo release.
 
 Regenerar `dist/` —un build de tienda o `bun run --bun sites:app`— borra el
 `.sha256`, así que se crea justo antes de publicar. El keystore no se sube a

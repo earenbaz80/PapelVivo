@@ -255,13 +255,12 @@ git push origin v1.0.1   # dispara el workflow y crea/actualiza el release
 ```
 
 El release **nace en borrador**. `scripts/publish-release.sh` lo crea así,
-adjunta lo que le pasan y lo publica recién cuando están
-`papelvivo-<versión>.apk` y `papelvivo-<versión>.ipa`, así nadie ve un release a
-medias mientras el workflow de iOS todavía compila. Los dos workflows corren ese
-mismo script, que resuelve la carrera: el que sube el último archivo publica, y
-si el otro ya publicó, lo toma como éxito. Si uno de los dos falla, el release
-queda en borrador y sólo lo ven los que tienen permiso de escritura: se puede
-reintentar el workflow que faltó o publicarlo a mano desde *Releases*.
+adjunta lo que le pasan y lo publica apenas está `papelvivo-<versión>.apk`, sin
+esperar al IPA: iOS es opcional, y si algún día se compila, el IPA se suma al
+mismo release. Los dos workflows corren ese mismo script, que resuelve la
+carrera: el del APK publica, y el del IPA lo toma como éxito tanto si llega
+antes como si llega después. Si el APK no se sube, el release queda en borrador y
+sólo lo ven los que tienen permiso de escritura.
 
 El paso a paso del primer tag —comprobaciones previas, secretos por workflow,
 orden de empuje, qué mirar en cada log y qué hacer si el APK termina antes que
@@ -295,12 +294,31 @@ Para instalar: abrí el `.apk` en el teléfono (permitiendo «instalar apps
 desconocidas» para el navegador o el gestor de archivos) o `adb install
 papelvivo-1.0.1.apk`.
 
+### Publicar un release sin CI ni CLI
+
+Cuando el APK ya está compilado y firmado a mano, el release se puede armar
+entero desde el navegador: hace falta una cuenta con permiso de escritura sobre
+el repo y nada más.
+
+1. En el repo, abrí **Releases** → *Draft a new release*.
+2. En *Choose a tag* elegí el tag que **ya existe** (`v1.0.1`). No lo crees de
+   nuevo: el release cuelga del tag, y recrearlo mueve el commit al que apunta.
+3. Título `PapelVivo 1.0.1`, y en la descripción los requisitos y cómo instalar.
+4. Arrastrá `dist/papelvivo-1.0.1.apk` y `dist/papelvivo-1.0.1.apk.sha256` a la
+   caja de adjuntos. Los dos van al mismo release: el `.sha256` es lo que verifica
+   quien lo descarga.
+5. *Publish release*.
+
+No hace falta `gh`, ni token, ni que los workflows corran. Si el release ya
+existía en borrador —lo dejó un workflow a medias—, desde esa misma pantalla se
+edita y se publica; los adjuntos que falten se agregan ahí mismo.
+
 ### IPA de iOS desde GitHub Actions
 
 `.github/workflows/ios-ipa.yml` corre en `macos-latest`: `build:store`,
 `capacitor sync ios`, `xcodebuild archive` con firma manual y
 `xcodebuild -exportArchive`. Adjunta `papelvivo-<tag>.ipa` al release del tag
-—que sigue en borrador hasta que también está el APK— y lo deja como artefacto
+—que ya publicó el workflow del APK si llegó primero— y lo deja como artefacto
 de la corrida durante 14 días.
 
 El proyecto usa SwiftPM (`CapApp-SPM`), así que no hay `pod install`. Para que

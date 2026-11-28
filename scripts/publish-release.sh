@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Adjunta archivos al release del tag y lo publica recién cuando están el APK y
-# el IPA. Lo llaman los dos workflows (APK e IPA), que corren en paralelo.
+# Adjunta archivos al release del tag y lo publica en cuanto está el APK. El IPA
+# es opcional: si algún día se compila, se suma al mismo release. Lo llaman los
+# dos workflows (APK e IPA), que corren en paralelo.
 #
 #   bash scripts/publish-release.sh v1.0.1 dist/papelvivo-1.0.1.apk dist/papelvivo-1.0.1.apk.sha256
 #
-# El release se crea como **borrador**: nadie lo ve hasta que el último workflow
-# termina de subir lo suyo. Si el otro archivo todavía no está, el release queda
-# en borrador y lo publica el workflow que suba el último. Necesita `gh` en el
-# PATH y `GH_TOKEN` con permiso de escritura sobre los releases.
+# El release se crea como **borrador** y sale de borrador apenas el APK está
+# adjunto, así nadie ve un release sin nada que instalar. Sin IPA —no hay macOS
+# en el flujo— el APK solo alcanza. Necesita `gh` en el PATH y `GH_TOKEN` con
+# permiso de escritura sobre los releases.
 set -euo pipefail
 
 tag="${1:-}"
@@ -68,23 +69,26 @@ for file in "$@"; do
   fi
 done
 
-# 3. Publicar sólo cuando están los dos archivos y el release sigue en borrador.
+# 3. Publicar apenas el APK está adjunto y el release sigue en borrador. El IPA
+#    es opcional: sin macOS no se compila, y el APK solo ya sirve para instalar
+#    por sideload. Si el IPA llega después, el paso 1 lo encuentra ya publicado.
 if [ "$(gh release view "$tag" --json isDraft -q .isDraft)" != "true" ]; then
   echo "El release $tag ya estaba publicado; sólo se actualizaron los archivos."
   exit 0
 fi
 
 assets=$(gh release view "$tag" --json assets -q '.assets[].name')
-missing=""
-grep -qx "$apk_name" <<< "$assets" || missing="$missing $apk_name"
-grep -qx "$ipa_name" <<< "$assets" || missing="$missing $ipa_name"
-if [ -n "$missing" ]; then
-  echo "Release $tag en borrador: falta$missing. Lo publica el workflow que suba el último archivo."
+if ! grep -qx "$apk_name" <<< "$assets"; then
+  echo "Release $tag en borrador: falta $apk_name. Lo publica el job que lo suba; el IPA es opcional."
   exit 0
 fi
 
 if gh release edit "$tag" --draft=false; then
-  echo "Release $tag publicado con APK e IPA."
+  if grep -qx "$ipa_name" <<< "$assets"; then
+    echo "Release $tag publicado con APK e IPA."
+  else
+    echo "Release $tag publicado con el APK (sin IPA)."
+  fi
   exit 0
 fi
 # Los dos workflows pueden llegar acá en el mismo instante: si el otro publicó
