@@ -134,33 +134,44 @@ Para volver a HTTPS —por ejemplo para leer sin credenciales, ya que el repo es
 
 ## 2. Orden de empuje
 
+Un solo camino, con los pasos en este orden: commit, tag apuntando a ese commit, y
+push de rama y tag juntos.
+
 ```bash
-git push -u origin main    # 1: el -u, sólo la primera vez, deja el upstream configurado
-git push origin v1.0.1     # 2
+git commit -am "docs: …"                          # 1: el cambio, commiteado
+git tag -f -a v1.0.2 -m "PapelVivo 1.0.2"         # 2: el tag apunta a ese commit
+git push -u origin main --follow-tags             # 3: el -u, sólo la primera vez
 ```
 
-Primero la rama, después el tag. Si empujás sólo el tag, GitHub lo acepta y crea el release, pero el commit queda fuera de `main` hasta que empujes la rama, y el repo se ve incoherente: un release apuntando a un commit que la rama no tiene.
+`--follow-tags` empuja `main` y los tags anotados alcanzables desde ella, así que
+rama y tag viajan en el mismo push. Primero la rama, después el tag: si se empuja
+el tag solo, GitHub lo acepta y crea el release, pero el commit queda fuera de
+`main` hasta que empujes la rama, y el repo se ve incoherente —un release
+apuntando a un commit que la rama no tiene—.
 
-El `-u` sólo hace falta la primera vez: deja `main` siguiendo a `origin/main`, y a partir de ahí `git status` muestra cuántos commits hay adelante o atrás. Con el upstream ya configurado, el primer comando se reduce a `git push origin main`.
+El `-u` sólo hace falta la primera vez: deja `main` siguiendo a `origin/main`, y a
+partir de ahí `git status` muestra cuántos commits hay adelante o atrás. Con el
+upstream ya configurado, el comando queda `git push origin main --follow-tags`.
 
-Qué dispara cada uno:
+Qué dispara cada parte:
 
-| Comando | Workflows |
+| Parte del push | Workflows |
 |---|---|
-| `git push origin main` | ninguno: los dos escuchan sólo tags |
-| `git push origin v1.0.1` | `android-apk.yml` e `ios-ipa.yml`, en paralelo |
+| `main` | ninguno: los dos escuchan sólo tags |
+| el tag | `android-apk.yml` e `ios-ipa.yml`, en paralelo |
 
-### Los tres pasos, en orden
+### Cuándo hace falta forzar el tag
 
-Cuando el release tiene que llevar la nota corregida —o cualquier cambio que deba estar en el árbol del tag, como el propio workflow—, el orden es éste:
+`--follow-tags` **no** toca un tag que ya existe en el remoto con otro sha. Si el
+tag se movió después de haberlo empujado, el push normal lo deja como estaba y la
+corrida usa el árbol viejo; ahí sí hay que forzarlo, después de comprobar que el
+local es el bueno:
 
 ```bash
-git commit -am "docs: …"                             # 1: el cambio, commiteado
-git tag -f -a v1.0.2 -m "PapelVivo 1.0.2"            # 2: el tag apunta a ese commit
-git push origin main --follow-tags                   # 3: rama y tag anotado, juntos
+git ls-remote --tags origin     # sha del tag en el remoto
+git rev-parse 'v1.0.2^{}'       # sha local: si coinciden, no hay nada que forzar
+git push --force origin v1.0.2  # sólo si difieren
 ```
-
-`--follow-tags` empuja `main` y los tags anotados alcanzables desde ella. Si el tag **ya existía** en el remoto y se movió, ese push no lo actualiza: hace falta `git push --force origin v1.0.2`, después de confirmar con `git ls-remote --tags origin` que el sha es el nuevo.
 
 **El síntoma de invertirlo** —tag empujado antes del commit, o tag movido después de empujarlo— es que no hay error: la corrida sale en verde y el release se publica igual, pero con el árbol anterior. Se nota en dos lugares:
 
