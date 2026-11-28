@@ -100,10 +100,15 @@ export const WelcomeFlow = ({
   const finish = useCallback(() => onFinish(language), [onFinish, language]);
 
   // El foco entra al diálogo al abrirlo y vuelve a donde estaba al cerrarlo.
+  // Mientras está abierto, el documento de detrás no se desplaza: el tutorial
+  // ocupa la pantalla entera y arrastrar sobre él movía la app de fondo.
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     dialogRef.current?.focus();
     return () => {
+      document.body.style.overflow = previousOverflow;
       previous?.focus?.();
     };
   }, []);
@@ -172,8 +177,13 @@ export const WelcomeFlow = ({
       aria-modal="true"
       aria-labelledby="welcome-title"
       tabIndex={-1}
-      className="fixed inset-0 z-[60] flex items-start sm:items-center justify-center overflow-y-auto focus:outline-none"
-      style={{backgroundColor: PAPER, color: INK}}
+      className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain focus:outline-none"
+      style={{
+        backgroundColor: PAPER,
+        color: INK,
+        paddingTop: 'env(safe-area-inset-top)',
+        paddingBottom: 'env(safe-area-inset-bottom)',
+      }}
     >
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
         <div
@@ -192,7 +202,10 @@ export const WelcomeFlow = ({
           }}
         />
       </div>
-      <div className="relative z-10 w-full max-w-xl px-6 py-8 sm:py-10">
+      {/* El contenido se centra cuando cabe y se desplaza desde arriba cuando
+          no: nunca queda cortado por el borde superior. */}
+      <div className="relative z-10 flex min-h-full w-full items-center justify-center">
+        <div className="w-full max-w-xl px-6 py-[clamp(1rem,4dvh,2rem)]">
         <div className="flex items-center justify-between gap-3">
           <span
             className="text-xl font-semibold tracking-tight"
@@ -214,22 +227,22 @@ export const WelcomeFlow = ({
         </div>
 
         {isLanguageStep ? (
-          <section aria-labelledby="welcome-title" className="mt-10">
+          <section aria-labelledby="welcome-title" className="mt-[clamp(1rem,3dvh,2.5rem)]">
             <h1
               id="welcome-title"
-              className="text-3xl sm:text-4xl font-semibold leading-tight tracking-tight"
+              className="text-[clamp(1.5rem,5.5dvh,2.25rem)] font-semibold leading-tight tracking-tight"
               style={{fontFamily: 'var(--font-serif-editorial)'}}
             >
               {ui.onbChooseTitle}
             </h1>
-            <p className="mt-3 text-sm leading-relaxed" style={{color: MUTED}}>
+            <p className="mt-2 text-sm leading-relaxed" style={{color: MUTED}}>
               {ui.onbChooseBody}
             </p>
 
             <div
               role="group"
               aria-label={ui.onbLanguageLabel}
-              className="mt-7 grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+              className="mt-5 grid grid-cols-2 gap-2"
             >
               {LANGUAGES.map((code) => {
                 const active = code === language;
@@ -240,7 +253,7 @@ export const WelcomeFlow = ({
                     aria-pressed={active}
                     lang={code}
                     onClick={() => setLanguage(code)}
-                    className="min-h-[54px] px-4 rounded-xl border text-sm font-medium inline-flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                    className="min-h-[48px] px-3.5 rounded-xl border text-sm font-medium inline-flex items-center justify-between gap-2 cursor-pointer transition-colors"
                     style={{
                       borderColor: active ? ACCENT : LINE,
                       backgroundColor: active ? 'rgba(180, 83, 9, 0.08)' : 'transparent',
@@ -257,7 +270,7 @@ export const WelcomeFlow = ({
             <button
               type="button"
               onClick={() => setStep(1)}
-              className={`mt-7 w-full ${primary}`}
+              className={`mt-6 w-full ${primary}`}
               style={primaryStyle}
             >
               <span>{ui.onbContinue}</span>
@@ -265,16 +278,18 @@ export const WelcomeFlow = ({
             </button>
           </section>
         ) : (
-          <section aria-labelledby="welcome-title" className="mt-10">
+          <section aria-labelledby="welcome-title" className="mt-[clamp(0.5rem,2dvh,1.5rem)]">
             {slide?.image ? (
+              // La altura manda: en pantallas bajas la ilustración encoge en vez
+              // de empujar los botones fuera de la vista.
               <div
-                className="mt-7 mx-auto w-44 sm:w-52 overflow-hidden rounded-2xl border"
-                style={{borderColor: LINE}}
+                className="mx-auto overflow-hidden rounded-2xl border"
+                style={{borderColor: LINE, height: 'clamp(108px, 22dvh, 232px)', aspectRatio: '2 / 3'}}
               >
                 <img
                   src={slide.image}
                   alt=""
-                  className="block aspect-[2/3] w-full object-cover object-center"
+                  className="block h-full w-full object-cover object-center"
                 />
               </div>
             ) : (
@@ -287,16 +302,16 @@ export const WelcomeFlow = ({
             )}
             <h1
               id="welcome-title"
-              className="mt-6 text-3xl sm:text-4xl font-semibold leading-tight tracking-tight"
+              className="mt-5 text-[clamp(1.25rem,4dvh,2rem)] font-semibold leading-tight tracking-tight"
               style={{fontFamily: 'var(--font-serif-editorial)'}}
             >
               {slide ? ui[slide.titleKey] : ''}
             </h1>
-            <p className="mt-3 text-sm sm:text-base leading-relaxed" style={{color: MUTED}}>
+            <p className="mt-2 text-sm sm:text-base leading-relaxed" style={{color: MUTED}}>
               {slide ? ui[slide.bodyKey] : ''}
             </p>
 
-            <div className="mt-8 flex items-center gap-2" aria-hidden="true">
+            <div className="mt-[clamp(1rem,3dvh,2rem)] flex items-center gap-2" aria-hidden="true">
               {SLIDES.map((_, index) => (
                 <span
                   key={index}
@@ -309,7 +324,7 @@ export const WelcomeFlow = ({
               ))}
             </div>
 
-            <div className="mt-7 flex flex-col sm:flex-row gap-2.5">
+            <div className="mt-[clamp(1rem,3dvh,1.75rem)] flex flex-col sm:flex-row gap-2.5">
               {/* Al repetir el tutorial no se vuelve al selector de idioma. */}
               {!(startAtTutorial && step === 1) && (
                 <button
@@ -334,6 +349,7 @@ export const WelcomeFlow = ({
             </div>
           </section>
         )}
+        </div>
       </div>
     </div>
   );

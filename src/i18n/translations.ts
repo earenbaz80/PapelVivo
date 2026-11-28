@@ -35,6 +35,8 @@ export interface UIStrings {
   libraryFolderNeedFolder: string;
   libraryFolderCopyFailed: string;
   libraryFolderRefresh: string;
+  libraryFolderScanDevice: string;
+  libraryFolderSkipped: string;
   libraryFolderNoCopyHint: string;
   libraryFolderAppOnly: string;
   interfaceLanguage: string;
@@ -589,6 +591,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderNeedFolder: 'Elige primero una carpeta para la biblioteca.',
     libraryFolderCopyFailed: 'No se pudo copiar el libro a la carpeta.',
     libraryFolderRefresh: 'Releer carpeta',
+    libraryFolderScanDevice: 'Buscar en todo el dispositivo',
+    libraryFolderSkipped: 'No se pudieron importar: {count}.',
     libraryFolderNoCopyHint:
       'Este navegador no permite escribir en la carpeta elegida. La carpeta se usa para incorporar libros; los libros nuevos se guardan solo en PapelVivo.',
     libraryFolderAppOnly:
@@ -1151,6 +1155,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderNeedFolder: 'Choose a library folder first.',
     libraryFolderCopyFailed: 'The book could not be copied to the folder.',
     libraryFolderRefresh: 'Rescan folder',
+    libraryFolderScanDevice: 'Search the whole device',
+    libraryFolderSkipped: 'Could not be imported: {count}.',
     libraryFolderNoCopyHint:
       'This browser cannot write to the chosen folder. The folder is used to bring books in; new books are saved only in PapelVivo.',
     libraryFolderAppOnly:
@@ -1711,6 +1717,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderNeedFolder: 'Wähle zuerst einen Bibliotheksordner.',
     libraryFolderCopyFailed: 'Das Buch konnte nicht in den Ordner kopiert werden.',
     libraryFolderRefresh: 'Ordner neu einlesen',
+    libraryFolderScanDevice: 'Gesamtes Gerät durchsuchen',
+    libraryFolderSkipped: 'Nicht importiert: {count}.',
     libraryFolderNoCopyHint:
       'Dieser Browser kann nicht in den gewählten Ordner schreiben. Der Ordner dient zum Einlesen von Büchern; neue Bücher werden nur in PapelVivo gespeichert.',
     libraryFolderAppOnly:
@@ -2275,6 +2283,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderNeedFolder: 'Choisissez d’abord un dossier de bibliothèque.',
     libraryFolderCopyFailed: 'Le livre n’a pas pu être copié dans le dossier.',
     libraryFolderRefresh: 'Relire le dossier',
+    libraryFolderScanDevice: 'Chercher sur tout l’appareil',
+    libraryFolderSkipped: 'Non importés : {count}.',
     libraryFolderNoCopyHint:
       'Ce navigateur ne peut pas écrire dans le dossier choisi. Le dossier sert à importer des livres ; les nouveaux livres sont enregistrés uniquement dans PapelVivo.',
     libraryFolderAppOnly:
@@ -2838,6 +2848,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderNeedFolder: 'Scegli prima una cartella per la libreria.',
     libraryFolderCopyFailed: 'Non è stato possibile copiare il libro nella cartella.',
     libraryFolderRefresh: 'Rileggi cartella',
+    libraryFolderScanDevice: 'Cerca in tutto il dispositivo',
+    libraryFolderSkipped: 'Non importati: {count}.',
     libraryFolderNoCopyHint:
       'Questo browser non può scrivere nella cartella scelta. La cartella serve a importare libri; i nuovi libri vengono salvati solo in PapelVivo.',
     libraryFolderAppOnly:
@@ -3401,6 +3413,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderNeedFolder: 'Escolhe primeiro uma pasta para a biblioteca.',
     libraryFolderCopyFailed: 'Não foi possível copiar o livro para a pasta.',
     libraryFolderRefresh: 'Releia a pasta',
+    libraryFolderScanDevice: 'Procurar em todo o dispositivo',
+    libraryFolderSkipped: 'Não importados: {count}.',
     libraryFolderNoCopyHint:
       'Este navegador não permite escrever na pasta escolhida. A pasta serve para importar livros; os livros novos ficam guardados apenas no PapelVivo.',
     libraryFolderAppOnly:

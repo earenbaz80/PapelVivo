@@ -81,6 +81,16 @@ import {
 } from '../utils/readerOptionKeys';
 import type { ThemeStyleTokens } from '../utils/themeTokens';
 import { isNativeShell } from '../utils/privacyRoute';
+import {
+  listNativeLibraryBooks,
+  loadNativeLibraryFolder,
+  pickNativeDeviceBooks,
+  pickNativeLibraryFolder,
+  readNativeBooks,
+  saveNativeLibraryFolder,
+  supportsNativeLibraryFolder,
+  type NativeFolderRef,
+} from '../utils/libraryFolderNative';
 import { APP_INFO } from '../config/appInfo';
 import { AboutModal } from './AboutModal';
 import { ModalPortal } from './ModalPortal';
@@ -755,10 +765,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const lastLightThemeRef = useRef<ReadingTheme>(
     settings.theme === 'night' ? 'eink' : settings.theme
   );
+  // Carpeta elegida en Android (SAF): el WebView no tiene File System Access.
+  const [nativeFolder, setNativeFolder] = useState<NativeFolderRef | null>(null);
 
   const t = THEME_TOKENS[settings.theme];
   const isNightTheme = settings.theme === 'night';
   const canPersistLibraryFolder = supportsLibraryDirectoryPicker();
+  const canPickNativeFolder = supportsNativeLibraryFolder();
   const needsFolderForImport = !libraryDirectory && canPersistLibraryFolder;
   const addBooksDialogRef = useModalA11y(addBooksOpen, () => setAddBooksOpen(false));
   const deleteDialogRef = useModalA11y(pendingDeletion !== null, () =>
@@ -821,6 +834,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   useEffect(() => {
     let active = true;
+    setNativeFolder(loadNativeLibraryFolder());
     void loadLibraryDirectoryHandle().then((handle) => {
       if (active && handle) setLibraryDirectory(handle);
     });
@@ -1006,15 +1020,22 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     }
   };
 
-  const importFolderFiles = async (files: File[], folderName: string) => {
+  const importFolderFiles = async (
+    files: File[],
+    folderName: string,
+    rememberFolder = true,
+    skipped = 0
+  ) => {
     const supported = files.filter((file) =>
       /\.(epub|cbz|fb2|pdf|txt|md)$/i.test(file.name)
     );
+    const skippedNote =
+      skipped > 0 ? ` ${fill(ui.libraryFolderSkipped, {count: skipped})}` : '';
 
-    onUpdateSettings({ libraryFolderName: folderName });
+    if (rememberFolder) onUpdateSettings({ libraryFolderName: folderName });
     setFolderMessage(null);
     if (supported.length === 0) {
-      setFolderMessage(ui.libraryFolderEmpty);
+      setFolderMessage(`${ui.libraryFolderEmpty}${skippedNote}`);
       return;
     }
 
@@ -1035,11 +1056,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       }
     }
     setIsImportingFolder(false);
-    setFolderMessage(
+    const result =
       importedCount > 0
         ? fill(ui.libraryFolderResult, { count: importedCount })
-        : ui.importErrorGeneric
-    );
+        : ui.importErrorGeneric;
+    setFolderMessage(`${result}${skippedNote}`);
   };
 
   const handleFolderChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1058,6 +1079,25 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   const openFolderPicker = async () => {
     setFolderMessage(null);
+
+    // Android: selector de carpetas del sistema (SAF) a través del plugin.
+    if (canPickNativeFolder) {
+      setIsImportingFolder(true);
+      try {
+        const folder = await pickNativeLibraryFolder();
+        if (!folder) return;
+        setNativeFolder(folder);
+        saveNativeLibraryFolder(folder);
+        const books = await listNativeLibraryBooks(folder.uri);
+        const {files, skipped} = await readNativeBooks(books);
+        await importFolderFiles(files, folder.name, true, skipped);
+      } catch {
+        setFolderMessage(ui.libraryFolderCopyFailed);
+      } finally {
+        setIsImportingFolder(false);
+      }
+      return;
+    }
 
     if (supportsLibraryDirectoryPicker()) {
       setIsImportingFolder(true);
@@ -1085,6 +1125,25 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const refreshLibraryFolder = async () => {
     if (isImportingFolder) return;
     setFolderMessage(null);
+
+    if (canPickNativeFolder) {
+      if (!nativeFolder) {
+        await openFolderPicker();
+        return;
+      }
+      setIsImportingFolder(true);
+      setFolderMessage(ui.importing);
+      try {
+        const books = await listNativeLibraryBooks(nativeFolder.uri);
+        const {files, skipped} = await readNativeBooks(books);
+        await importFolderFiles(files, nativeFolder.name, false, skipped);
+      } catch {
+        setFolderMessage(ui.libraryFolderCopyFailed);
+      } finally {
+        setIsImportingFolder(false);
+      }
+      return;
+    }
 
     if (!settings.libraryFolderName || !libraryDirectory) {
       await openFolderPicker();
@@ -1163,6 +1222,26 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       setFolderMessage(copied ? ui.importErrorGeneric : ui.libraryFolderCopyFailed);
     } finally {
       setIsImportingLibraryBook(false);
+    }
+  };
+
+  /** Varios libros sueltos desde cualquier parte del almacenamiento. */
+  const scanWholeDevice = async () => {
+    if (!canPickNativeFolder || isImportingFolder || isImportingLibraryBook) return;
+    setIsImportingFolder(true);
+    setFolderMessage(ui.importing);
+    try {
+      const picked = await pickNativeDeviceBooks();
+      if (!picked) {
+        setFolderMessage(null);
+        return;
+      }
+      const {files, skipped} = await readNativeBooks(picked);
+      await importFolderFiles(files, settings.libraryFolderName ?? '', false, skipped);
+    } catch {
+      setFolderMessage(ui.importErrorGeneric);
+    } finally {
+      setIsImportingFolder(false);
     }
   };
 
@@ -2107,9 +2186,24 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <FolderPlus className="w-4 h-4 shrink-0" />
                   <span>{isImportingLibraryBook ? ui.importing : ui.importBook}</span>
                 </button>
+                {canPickNativeFolder && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap', hapticsEnabled);
+                      void scanWholeDevice();
+                    }}
+                    disabled={isImportingFolder || isImportingLibraryBook}
+                    aria-busy={isImportingFolder}
+                    className={`min-h-[44px] px-4 py-2 rounded-xl border ${t.borderClass} text-xs font-semibold inline-flex items-center gap-2 cursor-pointer hover:bg-current/5 disabled:opacity-60 disabled:cursor-wait`}
+                  >
+                    <Search className="w-4 h-4 shrink-0" />
+                    <span>{ui.libraryFolderScanDevice}</span>
+                  </button>
+                )}
                 {settings.libraryFolderName && (
                   <>
-                    {canPersistLibraryFolder && (
+                    {(canPersistLibraryFolder || canPickNativeFolder) && (
                       <button
                         type="button"
                         onClick={() => {
@@ -2131,6 +2225,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         triggerHaptic('tap', hapticsEnabled);
                         onUpdateSettings({ libraryFolderName: undefined });
                         setLibraryDirectory(null);
+                        setNativeFolder(null);
+                        saveNativeLibraryFolder(null);
                         void clearLibraryDirectoryHandle();
                         setFolderMessage(null);
                       }}
@@ -2152,6 +2248,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <p className={`mt-3 text-[11px] leading-relaxed ${t.mutedClass}`}>
                 {canPersistLibraryFolder
                   ? ui.libraryFolderHint
+                  : canPickNativeFolder
+                  ? ui.libraryFolderBody
                   : ui.libraryFolderNoCopyHint}
               </p>
             </div>
