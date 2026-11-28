@@ -1,0 +1,54 @@
+name: Verificaciones
+
+# Corre `verify` en GitHub. Hasta acá las validaciones —tipos, workflows, notas
+# del release, artefactos, medición del onboarding— sólo corrían en la máquina
+# de quien desarrollaba: un push podía dejar `main` en rojo sin que nadie se
+# enterara hasta el release.
+#
+# En cada push a main y en cada pull request. No firma nada y no necesita
+# secretos: son chequeos estáticos, más el build de `dist/` que pide la medición
+# del onboarding.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Un push nuevo sobre la misma rama cancela el run anterior: el veredicto que
+# importa es el del último commit.
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # `check:release-notes` compara las notas con el texto que lleva el tag
+          # `v<versión>`, y un clone superficial no trae tags ni historia.
+          fetch-depth: 0
+
+      - name: Instalar Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          # La misma serie con la que se generó el bun.lock: otra puede migrar
+          # el lockfile y hacer fallar --frozen-lockfile.
+          bun-version: 1.4.x
+
+      - name: Instalar dependencias
+        run: bun install --frozen-lockfile
+
+      # Antes de verify: `check:onboarding-height` sirve `dist/` y mide con Chrome
+      # headless (el runner lo trae en el PATH), y `check:artifacts` compara la
+      # fecha de los artefactos con la del fuente más nuevo.
+      - name: Compilar dist
+        run: bun run --bun build
+
+      - name: Verificar
+        run: bun run --bun verify
