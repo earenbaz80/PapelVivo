@@ -6,15 +6,16 @@
  *
  * El contenido del onboarding ya se desbordó sin que nadie lo notara: el bug de
  * alturas se arregló midiendo a mano, y nada impedía que volviera. Este chequeo
- * abre la app real en tres tamaños de teléfono y falla si en algún paso el
- * diálogo necesita desplazarse.
+ * abre la app real en seis tamaños de teléfono —tres verticales y tres
+ * apaisados— y falla si en algún paso el diálogo necesita desplazarse.
  *
  * Cómo: sirve `dist/` (el mismo paquete que va al APK) desde 127.0.0.1 y abre
- * una página de sonda con tres iframes de 360×640, 360×720 y 393×852. Dentro de
- * un iframe, `dvh` y las media queries valen lo que mide el iframe, así que cada
- * uno es un teléfono de verdad sin tocar la ventana del navegador. La sonda
- * recorre el paso de idioma y los cuatro del tutorial, mide
- * `scrollHeight - clientHeight` del diálogo y deja el informe en el DOM.
+ * una página de sonda con un iframe por tamaño (verticales 360×640, 360×720 y
+ * 393×852; apaisados 720×400, 640×360 y 568×320, que es donde entran en juego
+ * las dos columnas). Dentro de un iframe, `dvh` y las media queries valen lo que
+ * mide el iframe, así que cada uno es un teléfono de verdad sin tocar la ventana
+ * del navegador. La sonda recorre el paso de idioma y los cuatro del tutorial,
+ * mide `scrollHeight - clientHeight` del diálogo y deja el informe en el DOM.
  *
  * Sin servidor de desarrollo: el navegador es el que haya en el PATH o el que
  * deja Playwright al instalarse (`~/.cache/ms-playwright`), siempre en modo
@@ -35,9 +36,14 @@ const TOLERANCE = 1;
 
 /** Tamaños de teléfono que se comprueban, en píxeles CSS. */
 const VIEWPORTS = [
+  // Verticales: el layout de una columna.
   {width: 360, height: 640},
   {width: 360, height: 720},
   {width: 393, height: 852},
+  // Apaisados: el layout de dos columnas, el más apretado en alto.
+  {width: 720, height: 400},
+  {width: 640, height: 360},
+  {width: 568, height: 320},
 ];
 
 const BROWSERS = [
@@ -63,7 +69,7 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-/** Página de la sonda: tres teléfonos y un informe en el DOM. */
+/** Página de la sonda: un teléfono por tamaño y un informe en el DOM. */
 function probeHtml() {
   return `<!doctype html>
 <html lang="es">

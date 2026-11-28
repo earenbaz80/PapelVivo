@@ -31,27 +31,44 @@ pass=$(grep -E '^storePassword=' android/keystore.properties | cut -d= -f2-)
 # 3D:07:CB:A0:E0:48:2C:B7:28:03:2E:EA:18:DB:DF:F0:56:D4:EF:C4:9C:CA:BC:A5:C4:2C:B7:C9:AF:02:13:4A
 ```
 
-### Checklist de secretos
+### Los ocho secretos que faltan
 
-Los nombres son exactos y no se pueden leer de vuelta. El primer paso de cada workflow falla en menos de un minuto nombrando los que faltan, así que una carga incompleta se ve enseguida.
+Los dos runs del tag `v1.0.1` —[`#46127188966`](https://github.com/earenbaz80/PapelVivo/actions/runs/46127188966) del APK y [`#46127188951`](https://github.com/earenbaz80/PapelVivo/actions/runs/46127188951) del IPA— se detuvieron en el paso «Comprobar los secretos de firma», antes de compilar nada:
+
+```text
+Faltan secretos: ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
+Faltan secretos: IOS_CERTIFICATE_P12_BASE64 IOS_CERTIFICATE_PASSWORD IOS_PROVISIONING_PROFILE_BASE64 IOS_TEAM_ID
+```
+
+No es un fallo del código ni del YAML: el chequeo del tag pasó (`Tag y versión: 1.0.1`) y el checkout fue correcto; lo que llega vacío al bloque `env:` del runner son estos ocho valores. Los pasos «Guardar el APK/IPA como artefacto» figuran en verde sólo porque llevan `if: always()` y avisan `No files were found`: no hay binario que descargar.
+
+Los nombres son exactos y no se pueden leer de vuelta. El primer paso de cada workflow falla en menos de un minuto nombrando los que faltan, así que una carga incompleta se ve enseguida. Van como **repository secrets** (*Settings → Secrets and variables → Actions → Secrets*, no *Variables* ni *Environments*): los workflows leen `secrets.*`, y un secreto de environment no llega.
 
 `android-apk.yml`:
 
-- [ ] `ANDROID_KEYSTORE_BASE64`
-- [ ] `ANDROID_KEYSTORE_PASSWORD`
-- [ ] `ANDROID_KEY_ALIAS`
-- [ ] `ANDROID_KEY_PASSWORD`
+- [ ] `ANDROID_KEYSTORE_BASE64` — el `.jks` en base64; sin él no hay con qué firmar el APK
+- [ ] `ANDROID_KEYSTORE_PASSWORD` — contraseña del store; sin ella `keytool` y Gradle no abren la clave
+- [ ] `ANDROID_KEY_ALIAS` — el alias de la clave (`papelvivo`); el workflow comprueba que exista
+- [ ] `ANDROID_KEY_PASSWORD` — contraseña de la clave; sin ella el alias no se desbloquea
 
 `ios-ipa.yml`:
 
-- [ ] `IOS_CERTIFICATE_P12_BASE64`
-- [ ] `IOS_CERTIFICATE_PASSWORD`
-- [ ] `IOS_PROVISIONING_PROFILE_BASE64`
-- [ ] `IOS_TEAM_ID`
+- [ ] `IOS_CERTIFICATE_P12_BASE64` — certificado con su clave privada; sin él el llavero temporal queda sin identidad de firma
+- [ ] `IOS_CERTIFICATE_PASSWORD` — contraseña del `.p12`
+- [ ] `IOS_PROVISIONING_PROFILE_BASE64` — perfil de `com.papelvivo.app`; sin él `xcodebuild` no sabe con qué firmar
+- [ ] `IOS_TEAM_ID` — Team ID de 10 caracteres (*developer.apple.com → Membership*)
 
 Variable opcional del repositorio, sólo si no querés el método por defecto (`ad-hoc`):
 
 - [ ] `IOS_EXPORT_METHOD` = `development` o `app-store-connect`
+
+Comprobación después de cargarlos —lista nombres, nunca valores—: tienen que aparecer los ocho.
+
+```bash
+gh secret list --repo earenbaz80/PapelVivo
+```
+
+Con los ocho cargados, los dos runs del tag se arreglan sin tocar el código: *Actions → el workflow → Re-run failed jobs*. Empujar un tag nuevo también sirve, con el mismo commit.
 
 ### Acceso al remoto por SSH (configurado en esta máquina)
 

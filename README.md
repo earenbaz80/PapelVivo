@@ -46,6 +46,48 @@ buscan con y sin `%20`.
 - **Navegador integrado** con accesos directos configurables y aviso explícito
   cuando un sitio bloquea su visualización en `iframe`.
 
+## Carpeta de la biblioteca: relectura incremental
+
+Además del archivo suelto, la biblioteca puede leer una carpeta entera: en el
+navegador con File System Access (`src/utils/libraryFolder.ts`) y en Android con
+el selector de carpetas del sistema, vía el plugin `LibraryFolder`
+(`src/utils/libraryFolderNative.ts`). Cada libro recibe un id calculado sobre su
+ruta dentro de la carpeta, así que dos `01.cbz` en subcarpetas distintas son dos
+libros y reimportar actualiza en vez de duplicar.
+
+«Releer carpeta» no vuelve a copiar ni a parsear todo: `src/utils/libraryIndex.ts`
+guarda por libro una huella con nombre, tamaño y fecha de modificación en
+`localStorage` (clave `papelvivo_library_index_v1`), indexada por `carpeta::ruta`,
+y en cada relectura sólo se lee lo que cambió.
+
+| Huella guardada | Lo que informa el proveedor | Resultado |
+|---|---|---|
+| mismo tamaño y misma fecha | tamaño y fecha | se saltea |
+| tamaño distinto | tamaño (con o sin fecha) | se reimporta |
+| mismo tamaño, otra fecha | tamaño y fecha | se reimporta: el archivo se reescribió |
+| mismo tamaño, sin fecha | tamaño, fecha `0` | se saltea |
+| cualquier huella | **sin tamaño** (`-1`) | **nunca se saltea**: se reimporta y se parsea entero |
+
+La última fila es deliberada. El tamaño es la única señal que siempre está, así
+que cuando el proveedor no lo informa —o la entrada la escribió una versión
+anterior— ese libro se vuelve a leer en cada relectura. Cuesta tiempo, no
+corrección: nunca se muestra una copia vieja del archivo.
+
+El índice es una comodidad, no un registro. Si el navegador no deja escribir en
+`localStorage` o alguien lo vacía, todo se reimporta como la primera vez y la
+biblioteca queda igual, porque los ids por ruta son estables. Se recorta a
+**2000 entradas** (`MAX_ENTRIES`): al pasarse se descartan las que se registraron
+primero, que son las que hace más tiempo no se tocan, y esas se vuelven a leer en
+la próxima relectura. Al quitar un libro de la biblioteca se borra también su
+entrada (`forgetBooks`), para que la relectura lo traiga de vuelta.
+
+Un archivo que no se puede importar no corta la carpeta: se importan los demás y
+la pantalla detalla cada fallo con su motivo —demasiado grande, sin permiso,
+ilegible— en los seis idiomas. El tope de la importación nativa es de 64 MB por
+archivo y lo aplica el plugin en Java antes de copiar. Todo esto está cubierto
+por `check:folder-ids`, `check:folder-reread`, `check:folder-failures` y
+`check:native-import`, que corren dentro de `bun run --bun verify`.
+
 ## Requisitos
 
 - Node.js 20 o superior (o Bun) y npm/Bun para instalar dependencias.
@@ -223,7 +265,10 @@ release de Play sigue armándose con `bundleRelease`, `build-apks.mjs` y
 `release-android.mjs` como siempre.
 
 El keystore no está en el repo: se carga desde cuatro secretos del repositorio
-(*Settings → Secrets and variables → Actions*).
+(*Settings → Secrets and variables → Actions*), que con los cuatro de iOS suman
+los ocho que necesitan los dos workflows del tag. La lista de los ocho, qué rompe
+cada uno y el estado de los runs de `v1.0.1`, en
+[Los ocho secretos que faltan](RUNBOOK.md#los-ocho-secretos-que-faltan).
 
 | Secreto | Contenido |
 |---|---|
