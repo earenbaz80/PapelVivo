@@ -31,7 +31,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {chromium} from 'playwright';
-import {PORTAL_MARKERS} from '../src/data/webPortals.ts';
+import {PORTAL_MARKERS} from '../src/data/portalMarkers.ts';
 
 const BASE = process.env.PV_URL ?? 'http://127.0.0.1:4173/';
 const OUT_PHONE = 'play-store/phone';
