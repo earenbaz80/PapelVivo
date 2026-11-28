@@ -293,16 +293,32 @@ git push origin v1.0.1   # dispara el workflow y crea/actualiza el release
 El release **nace en borrador**. `scripts/publish-release.sh` lo crea así,
 adjunta lo que le pasan y lo publica apenas está `papelvivo-<versión>.apk`, sin
 esperar al IPA. El cuerpo del release son las notas versionadas
-(`notas-release-v<versión>.md`, al lado del README, con la misma `v` que el tag):
-`check:release-notes` falla en `verify` si el archivo de la versión no está. El
-script las usa en vez de
-`--generate-notes` —que dejaba sólo «Full Changelog»— y falla si el archivo de la
-versión del tag no existe, así que hay que escribirlo y commitearlo antes de
-empujar el tag: iOS es opcional, y si algún día se compila, el IPA se suma al
-mismo release. Los dos workflows corren ese mismo script, que resuelve la
+(`notas-release-v<versión>.md`, al lado del README, con la misma `v` que el tag).
+El script las usa en vez de `--generate-notes` —que dejaba sólo «Full
+Changelog»—, así que hay que escribirlas y commitearlas en el commit del tag:
+iOS es opcional, y si algún día se compila, el IPA se suma al mismo release. Los dos workflows corren ese mismo script, que resuelve la
 carrera: el del APK publica, y el del IPA lo toma como éxito tanto si llega
 antes como si llega después. Si el APK no se sube, el release queda en borrador y
 sólo lo ven los que tienen permiso de escritura.
+
+`check:release-notes` —dentro de `verify` y como paso propio en los dos
+workflows, siempre antes de compilar— controla las tres cosas que hacen que el
+cuerpo salga bien:
+
+- que exista `notas-release-v<versión>.md`, con la `v` del tag, en la raíz del
+  repositorio;
+- que el tag local `v<versión>`, si existe, traiga ese archivo con el mismo
+  texto que el árbol: el workflow hace checkout del tag, así que una nota
+  editada sin commitear o un tag desactualizado publicarían el texto viejo;
+- si el tag no apunta a HEAD pero el texto coincide, **no** falla: avisa
+  (`⚠ El tag … no apunta a HEAD`) porque el cuerpo que se publicaría es el
+  correcto. Así `verify` no se pone rojo tras cada commit posterior al release.
+
+Cuando falla, el mensaje dice cuál de los tres casos es: si falta el archivo,
+se escribe y se commitea; si el texto difiere o el tag no lo incluye, se
+commitea la nota y se repunta el tag (`git tag -f -a v<versión> -m
+"PapelVivo <versión>" <commit>`). `bun run --bun verify` después de eso es lo
+que confirma que quedó alineado.
 
 El paso a paso del primer tag —comprobaciones previas, secretos por workflow,
 orden de empuje, qué mirar en cada log y qué hacer si el APK termina antes que
