@@ -59,6 +59,12 @@ jobs:
           # puede migrar el lockfile y hacer fallar --frozen-lockfile.
           bun-version: 1.4.x
 
+      # Sin red y antes de compilar: publish-release.sh usa la nota como cuerpo
+      # del release y se detiene si falta. La regla del nombre vive en
+      # `check:release-notes` (la misma que corre en `verify` y en el APK).
+      - name: Comprobar las notas del release
+        run: bun run check:release-notes
+
       - name: Instalar dependencias
         run: bun install --frozen-lockfile
 
