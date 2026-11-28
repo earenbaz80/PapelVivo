@@ -28,8 +28,20 @@ import {
   exportBackup,
   MAX_BACKUP_BYTES,
   parseBackup,
+  parseBackupFile,
   previewBackup,
 } from '../src/utils/libraryBackup.ts';
+import { buildZip, readZip, runBackupZipRequest } from '../src/utils/backupZip.ts';
+import { assembleBackupZip, readBackupZip } from '../src/utils/backupZipClient.ts';
+
+/** Los dos ZIP tienen que ser iguales byte a byte. */
+function equalBytes(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+const JPEG_WORKER = new Uint8Array(2048).fill(9);
 
 /**
  * IndexedDB mínimo en memoria. Fuera del navegador no existe, y sin él
@@ -341,6 +353,77 @@ for (const includeBooks of [false, true]) {
     `zipPedido=${zipPedido} error=${rechazoPrevio?.message}`
   );
 }
+
+console.log('Worker del ZIP: mismo resultado que el camino directo');
+
+// El worker sólo conecta `runBackupZipRequest` a `postMessage`, así que probar
+// esa función es probar el worker. Se compara byte a byte con el camino directo
+// y con el archivo mandado tal cual, que es lo que hace la app al importar.
+const manifiestoWorker = JSON.stringify(manifest({ progress: { libro: progress('libro', 3, 1_000) } }));
+const archivosWorker = [
+  { path: 'images/libro/cover.jpg', blob: new Blob([JPEG_WORKER]) },
+  { path: 'images/libro/page-01.jpg', blob: new Blob([JPEG_WORKER]) },
+];
+const zipDirecto = await buildZip(manifiestoWorker, archivosWorker);
+const armadoPorWorker = await runBackupZipRequest({
+  id: 1,
+  kind: 'build',
+  manifest: manifiestoWorker,
+  files: archivosWorker,
+});
+check('el worker arma el contenedor', armadoPorWorker.kind === 'built', armadoPorWorker.kind);
+check(
+  'y da los mismos bytes que el camino directo',
+  armadoPorWorker.kind === 'built' &&
+    equalBytes(new Uint8Array(armadoPorWorker.data), new Uint8Array(zipDirecto)),
+  `${armadoPorWorker.kind === 'built' ? armadoPorWorker.data.byteLength : '—'} vs ${zipDirecto.byteLength}`
+);
+
+const leidoDirecto = await readZip(zipDirecto);
+const leidoPorWorker = await runBackupZipRequest({ id: 2, kind: 'readBytes', data: zipDirecto });
+const leidoDesdeArchivo = await runBackupZipRequest({
+  id: 3,
+  kind: 'readFile',
+  file: new Blob([zipDirecto]),
+});
+const describe = (contents) =>
+  `${contents.manifest?.length ?? -1}|${contents.entries}|${contents.images
+    .map((image) => `${image.path}:${image.blob.size}`)
+    .join(',')}`;
+check(
+  'el worker lee el mismo manifiesto y las mismas imágenes',
+  leidoPorWorker.kind === 'read' &&
+    describe(leidoPorWorker.contents) === describe(leidoDirecto) &&
+    leidoPorWorker.contents.manifest === manifiestoWorker,
+  leidoPorWorker.kind === 'read' ? describe(leidoPorWorker.contents) : leidoPorWorker.kind
+);
+check(
+  'y leer un archivo tal cual da lo mismo que sus bytes',
+  leidoDesdeArchivo.kind === 'read' &&
+    describe(leidoDesdeArchivo.contents) === describe(leidoDirecto),
+  leidoDesdeArchivo.kind === 'read' ? describe(leidoDesdeArchivo.contents) : leidoDesdeArchivo.kind
+);
+
+// Sin worker (Bun, o un WebView viejo) la app cae al camino directo y tiene que
+// dar exactamente lo mismo.
+const leidoSinWorker = await readBackupZip(new Blob([zipDirecto]));
+check(
+  'sin worker, la lectura del archivo da lo mismo',
+  describe(leidoSinWorker) === describe(leidoDirecto),
+  describe(leidoSinWorker)
+);
+const archivadoSinWorker = await assembleBackupZip(manifiestoWorker, archivosWorker);
+check(
+  'sin worker, el armado da los mismos bytes',
+  equalBytes(new Uint8Array(archivadoSinWorker), new Uint8Array(zipDirecto)),
+  `${archivadoSinWorker.byteLength} vs ${zipDirecto.byteLength}`
+);
+const validadoSinWorker = await parseBackupFile(new Blob([zipDirecto]));
+check(
+  'y el archivo importado pasa la misma validación',
+  validadoSinWorker.ok === true && validadoSinWorker.archive.images.size === 2,
+  JSON.stringify(validadoSinWorker.ok ? validadoSinWorker.archive.images.size : validadoSinWorker.errors)
+);
 
 console.log('Importación: las imágenes son archivos, no base64');
 

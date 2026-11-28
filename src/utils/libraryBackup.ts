@@ -31,25 +31,16 @@ import {
   hydrateBookFromRecord,
   type StoredBookRecord,
 } from './bookStorage';
-
-// JSZip publica sus tipos con `export =` y pesa, así que se carga bajo demanda,
-// igual que en `bookImporter`.
-type JSZipConstructor = typeof import('jszip');
-
-let jsZipPromise: Promise<JSZipConstructor> | null = null;
-
-async function loadJSZip(): Promise<JSZipConstructor> {
-  if (!jsZipPromise) {
-    jsZipPromise = import('jszip').then((mod) => {
-      const interop = mod as unknown as { default?: JSZipConstructor };
-      return interop.default ?? (mod as unknown as JSZipConstructor);
-    });
-    jsZipPromise.catch(() => {
-      jsZipPromise = null;
-    });
-  }
-  return jsZipPromise;
-}
+import { assembleBackupZip, readBackupZip } from './backupZipClient';
+import {
+  buildZip,
+  isSafeImagePath,
+  MANIFEST_NAME,
+  readZip,
+  type JSZipConstructor,
+  type ZipContents,
+  type ZipFileEntry,
+} from './backupZip';
 
 export const BACKUP_FORMAT = 'papelvivo-backup';
 export const BACKUP_VERSION = 2;
@@ -77,7 +68,6 @@ export class BackupTooLargeError extends Error {
   }
 }
 
-const MANIFEST = 'backup.json';
 const IMAGES_DIR = 'images/';
 const BLOB_PREFIX = 'idb-blob://';
 const MAX_MANIFEST_BYTES = 32 * 1024 * 1024;
@@ -169,12 +159,6 @@ const isFiniteNumber = (value: unknown): value is number =>
 const isString = (value: unknown): value is string => typeof value === 'string';
 
 /** Ruta de imagen aceptable: dentro de `images/`, un solo nivel de libro. */
-function isSafeImagePath(value: unknown): value is string {
-  if (!isString(value) || !value.startsWith(IMAGES_DIR)) return false;
-  const rest = value.slice(IMAGES_DIR.length);
-  if (rest.includes('..') || rest.includes('\\')) return false;
-  return /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(rest);
-}
 
 function imageExtension(type: string): string {
   if (type === 'image/png') return '.png';
@@ -289,22 +273,22 @@ export async function exportBackup(
   const projectedBytes = manifestBytes(state) + imageBytes;
   if (projectedBytes > limit) throw tooBig(projectedBytes);
 
-  const JSZip = await (options.loadZip ?? loadJSZip)();
-  const zip = new JSZip();
   const books: BackupBook[] = [];
-
+  const files: ZipFileEntry[] = [];
   for (const record of records) {
-    const { entry, files } = await recordToBackupBook(record);
+    const { entry, files: recordFiles } = await recordToBackupBook(record);
     books.push(entry);
-    // STORE y no DEFLATE: las imágenes ya vienen comprimidas y recomprimir
-    // sólo cuesta tiempo.
-    for (const file of files) zip.file(file.path, file.blob, { compression: 'STORE' });
+    files.push(...recordFiles);
   }
 
   const payload = buildPayload(state, books);
-
-  zip.file(MANIFEST, `${JSON.stringify(payload, null, 2)}\n`, { compression: 'STORE' });
-  const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+  const manifestText = `${JSON.stringify(payload, null, 2)}\n`;
+  // El armado va al worker: con libros son decenas de megabytes y la pantalla
+  // tiene que seguir respondiendo. El `ArrayBuffer` vuelve transferido.
+  const data = options.loadZip
+    ? await buildZip(manifestText, files, options.loadZip)
+    : await assembleBackupZip(manifestText, files);
+  const blob = new Blob([data], { type: 'application/zip' });
   // Segundo control, ya sobre el tamaño real: las cabeceras del ZIP no se
   // sumaron en el cálculo previo.
   if (blob.size > limit) throw tooBig(blob.size);
@@ -677,34 +661,57 @@ function validateManifest(
  * no están y entradas por encima del techo por imagen.
  */
 export async function parseBackup(data: ArrayBuffer): Promise<BackupValidation> {
-  if (data.byteLength > MAX_BACKUP_BYTES) {
-    return {
-      ok: false,
-      errors: [`el archivo pasa de ${Math.round(MAX_BACKUP_BYTES / 1024 / 1024)} MiB`],
-    };
-  }
-  let zip: Awaited<ReturnType<JSZipConstructor['loadAsync']>>;
+  if (data.byteLength > MAX_BACKUP_BYTES) return tooLarge();
+  let contents: ZipContents;
   try {
-    const JSZip = await loadJSZip();
-    zip = await JSZip.loadAsync(data);
+    contents = await readZip(data);
   } catch {
-    return {
-      ok: false,
-      errors: [
-        'no es un ZIP válido; si es un respaldo JSON de la versión 1, esta app lee la 2',
-      ],
-    };
+    return notAZip();
   }
+  return parseContents(contents);
+}
 
-  const manifest = zip.file(MANIFEST);
-  if (!manifest) return { ok: false, errors: [`no tiene ${MANIFEST}`] };
+/**
+ * Igual que `parseBackup`, pero desde el archivo elegido: al worker le va el
+ * `Blob` tal cual, así el hilo principal no tiene que materializar sus bytes.
+ */
+export async function parseBackupFile(file: Blob): Promise<BackupValidation> {
+  if (file.size > MAX_BACKUP_BYTES) return tooLarge();
+  let contents: ZipContents;
+  try {
+    contents = await readBackupZip(file);
+  } catch {
+    return notAZip();
+  }
+  return parseContents(contents);
+}
 
-  const entries = Object.values(zip.files).filter((entry) => !entry.dir);
-  if (entries.length > MAX_FILES) {
+function tooLarge(): BackupValidation {
+  return {
+    ok: false,
+    errors: [`el archivo pasa de ${Math.round(MAX_BACKUP_BYTES / 1024 / 1024)} MiB`],
+  };
+}
+
+function notAZip(): BackupValidation {
+  return {
+    ok: false,
+    errors: [
+      'no es un ZIP válido; si es un respaldo JSON de la versión 1, esta app lee la 2',
+    ],
+  };
+}
+
+/**
+ * Lo que sigue a leer el ZIP, sea del worker o del camino directo: manifiesto
+ * presente y razonable, imágenes dentro de `images/` y del techo por archivo.
+ */
+function parseContents(contents: ZipContents): BackupValidation {
+  const { manifest: manifestText, images: imageEntries, entries } = contents;
+  if (manifestText === null) return { ok: false, errors: [`no tiene ${MANIFEST_NAME}`] };
+  if (entries > MAX_FILES) {
     return { ok: false, errors: [`el archivo pasa de ${MAX_FILES} entradas`] };
   }
-
-  const manifestText = await manifest.async('string');
   if (manifestText.length > MAX_MANIFEST_BYTES) {
     return {
       ok: false,
@@ -714,14 +721,13 @@ export async function parseBackup(data: ArrayBuffer): Promise<BackupValidation> 
 
   const imagePaths = new Set<string>();
   const images = new Map<string, Blob>();
-  for (const entry of entries) {
-    if (!isSafeImagePath(entry.name)) continue;
-    const blob = await entry.async('blob');
-    if (blob.size > MAX_IMAGE_BYTES) {
-      return { ok: false, errors: [`la imagen ${entry.name} pasa de 16 MiB`] };
+  for (const entry of imageEntries) {
+    if (!isSafeImagePath(entry.path)) continue;
+    if (entry.blob.size > MAX_IMAGE_BYTES) {
+      return { ok: false, errors: [`la imagen ${entry.path} pasa de 16 MiB`] };
     }
-    imagePaths.add(entry.name);
-    images.set(entry.name, blob);
+    imagePaths.add(entry.path);
+    images.set(entry.path, entry.blob);
   }
 
   const manifestResult = validateManifest(manifestText, imagePaths);

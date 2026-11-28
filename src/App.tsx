@@ -48,7 +48,7 @@ import {
   estimateBackupBytes,
   exportBackup,
   MAX_BACKUP_BYTES,
-  parseBackup,
+  parseBackupFile,
   previewBackup,
   type BackupArchive,
   type ImportPreview,
@@ -430,7 +430,9 @@ export default function App() {
           `el archivo pasa de ${Math.round(MAX_BACKUP_BYTES / 1024 / 1024)} MiB`
         );
       }
-      const validation = await parseBackup(await file.arrayBuffer());
+      // El ZIP se lee en el worker: el archivo le va tal cual y el hilo
+      // principal no materializa sus megabytes.
+      const validation = await parseBackupFile(file);
       if (!validation.ok) throw new Error(validation.errors.join('; '));
       pendingBackupRef.current = {
         archive: validation.archive,
