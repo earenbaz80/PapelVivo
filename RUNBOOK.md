@@ -353,16 +353,31 @@ Regenerar `dist/` —un build de tienda o `bun run --bun sites:app`— borra el
 Actions para esto: se queda en `android/`, y `.tools/`, `android/app/build/` y
 `dist/` están ignorados por git.
 
-## 9. Formato del respaldo (versión 1)
+## 9. Formato del respaldo (versión 2)
 
-Lo que exporta Ajustes → «Respaldo y espacio» es un JSON en UTF-8, descargado como
-`papelvivo-respaldo-AAAAMMDD.json`. Está pensado para poder escribirse a mano o
-generarse desde otra herramienta sin leer `src/utils/libraryBackup.ts`.
+Lo que exporta Ajustes → «Respaldo y espacio» es un ZIP, descargado como
+`papelvivo-respaldo-AAAAMMDD.pvbackup`, con esta forma:
+
+```
+backup.json                  manifiesto con todos los datos
+images/<libro>/cover.jpg     portada del libro
+images/<libro>/page-01.jpg   páginas de cómic, en orden
+```
+
+Los archivos van con compresión `STORE`: las imágenes ya vienen comprimidas y
+recomprimirlas sólo cuesta tiempo.
+
+Por defecto el respaldo **no lleva libros**: sólo progreso, marcadores,
+subrayados, colecciones, estadísticas y ajustes, y pesa medio kilobyte. La
+casilla «Incluir los libros y sus imágenes» agrega `library.books` y los archivos
+de `images/`.
+
+### Manifiesto
 
 ```json
 {
   "format": "papelvivo-backup",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "exportedAt": "2026-11-28T18:27:12.050Z",
   "appVersion": "1.0.2",
   "library": { "books": [] },
@@ -375,12 +390,10 @@ generarse desde otra herramienta sin leer `src/utils/libraryBackup.ts`.
 }
 ```
 
-### Encabezado
-
 | Campo | Tipo | Obligatorio | Regla |
 | --- | --- | --- | --- |
 | `format` | string | sí | exactamente `papelvivo-backup` |
-| `formatVersion` | entero | sí | 1; mayor que la soportada se rechaza |
+| `formatVersion` | entero | sí | exactamente 2; la 1 se rechaza porque cambió el contenedor |
 | `exportedAt` | string ISO | no | informativo |
 | `appVersion` | string | no | informativo |
 
@@ -390,14 +403,15 @@ que un archivo con datos extra sigue importándose.
 
 ### Secciones
 
-- **`library.books[]`** — sólo los libros **importados** (los que están en IndexedDB),
-  no los del catálogo. Cada entrada es `{id, savedAt, book}`: `id` no vacío y
-  sin repetir, `savedAt` en milisegundos, y `book` con la forma de `BookItem`
-  (`title` obligatorio y no vacío; `author`, `category`, `formatLabel`,
-  `synopsis`, `coverUrl`, `chapters`, `comicPages`, `preferredTheme`,
-  `isUserImported`). Las imágenes viajan como `data:` URL en `book.coverUrl` y en
-  `comicPages[].imageUrl`; al importar se convierten otra vez en blobs de
-  IndexedDB. Techo: 5000 libros.
+- **`library.books[]`** — sólo los libros **importados** (los que están en
+  IndexedDB), no los del catálogo. Cada entrada es `{id, savedAt, book}`: `id` no
+  vacío y sin repetir, `savedAt` en milisegundos, y `book` con la forma de
+  `BookItem` (`title` obligatorio y no vacío; `author`, `category`,
+  `formatLabel`, `synopsis`, `coverUrl`, `chapters`, `comicPages`,
+  `preferredTheme`, `isUserImported`). Las imágenes no van dentro del JSON:
+  `book.coverUrl` y `comicPages[].imageUrl` llevan la ruta
+  `images/<libro>/<archivo>`, que tiene que existir dentro del ZIP. Un `data:`
+  URL se rechaza con el motivo en el mensaje. Techo: 5000 libros.
 - **`progress`** — objeto indexado por id de libro:
   `{bookId, pageIndex ≥ 0, totalPages ≥ 0, percentage 0–100, lastReadAt, completed?, completedAt?}`.
   Una entrada inválida invalida el archivo entero (no se saltea en silencio).
@@ -435,14 +449,30 @@ que un archivo con datos extra sigue importándose.
 
 ### Cómo se importa
 
-Se valida el archivo entero antes de tocar nada; si algo falla, la interfaz
-muestra `No se pudo importar: <motivo>` y no se escribe nada. Límites: 200 MiB
-de archivo y `formatVersion` no mayor que 1. Nada se borra: lo importado gana
-cuando comparte `id`, las colecciones se unen, y de las estadísticas se guarda el
-mayor de cada día. El texto entra tal cual, así que un respaldo escrito a mano
-tiene que respetar los tipos de la tabla.
+Se valida el contenedor entero antes de tocar nada; si algo falla, la interfaz
+muestra `No se pudo importar: <motivo>` y no se escribe nada. Un archivo JSON de
+la versión 1 no se lee: el contenedor cambió. Límites: 400 MiB de archivo,
+20 000 entradas, `backup.json` de hasta 32 MiB, cada imagen de hasta 16 MiB y
+`formatVersion` exactamente 2.
 
-Un respaldo con cómics pesa: las imágenes van en base64 dentro del JSON, un 33 %
-más que los archivos originales (medido: 30,8 MiB de imágenes → 41,1 MiB). En una
-biblioteca ilustrada conviene exportar con la biblioteca vacía de cómics o
-reimportarlos desde la carpeta.
+Nada se borra. El progreso gana por `lastReadAt` más reciente —un respaldo viejo
+no devuelve la página atrás ni desmarca un libro—, notas y libros por `id`, las
+colecciones se unen, de las estadísticas se guarda el mayor de cada día y de los
+ajustes sólo se aceptan claves conocidas.
+
+### Cuánto pesa
+
+Medición con tres cómics de 24 páginas: 75 imágenes JPEG de 1200×1800, 7,04 MiB
+en crudo.
+
+| Formato | Tamaño | Respecto del original |
+| --- | --- | --- |
+| ZIP con imágenes (v2) | 7,06 MiB | 100,3 % |
+| JSON con `data:` (v1) | 9,39 MiB | 133,4 % |
+| ZIP sin imágenes | 0,5 KB | — |
+
+El ZIP ahorra un 24,8 % frente al base64 y evita las copias gigantes en memoria
+del formato anterior, porque arma el contenedor con los blobs tal cual. Lo que
+sigue pesando es la biblioteca ilustrada, no el formato: para ese caso está la
+exportación sin libros. Para comparar, la medición anterior —JSON con base64—
+daba 41,1 MiB con 30,8 MiB de imágenes.
