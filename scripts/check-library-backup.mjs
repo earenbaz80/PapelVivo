@@ -567,6 +567,29 @@ const antesDelPreview = JSON.stringify(estadoPrevio);
 previewBackup(previa.archive, estadoPrevio);
 check('la vista previa no muta el estado', JSON.stringify(estadoPrevio) === antesDelPreview);
 
+// La vista previa no lleva reglas propias: lo que anuncia tiene que ser lo que
+// el merge deja. Se aplica de verdad y se compara contra el recuento previo.
+const aplicadoDelPreview = await applyBackup(previa.archive, estadoPrevio);
+const progresoDelArchivo = previa.archive.backup.progress;
+const ganadosReales = Object.keys(aplicadoDelPreview.progress).filter(
+  (bookId) =>
+    progresoDelArchivo[bookId] &&
+    aplicadoDelPreview.progress[bookId].lastReadAt === progresoDelArchivo[bookId].lastReadAt
+).length;
+check(
+  'la vista previa anuncia el mismo progreso que aplica el merge',
+  ganadosReales === vista.progress.applied,
+  `${ganadosReales} vs ${vista.progress.applied}`
+);
+check(
+  'los recuentos de notas suman lo que queda tras el merge',
+  vista.notes.added + vista.notes.updated + vista.notes.kept ===
+    aplicadoDelPreview.bookmarks.length + aplicadoDelPreview.highlights.length,
+  `${vista.notes.added}+${vista.notes.updated}+${vista.notes.kept} vs ${
+    aplicadoDelPreview.bookmarks.length + aplicadoDelPreview.highlights.length
+  }`
+);
+
 console.log('Ajustes y colecciones: sólo si se piden');
 
 const sinExtras = await applyBackup(mixto.archive, conNotas);

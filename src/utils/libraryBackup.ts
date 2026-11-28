@@ -715,6 +715,23 @@ function mergeById<T extends { id: string }>(current: T[], incoming: T[]): T[] {
   return [...byId.values()];
 }
 
+/**
+ * Notas por id: lo importado pisa a la nota del mismo id, lo demás se conserva.
+ * Devuelve el merge y sus recuentos juntos para que la vista previa no tenga
+ * una copia propia de la regla.
+ */
+function mergeNotesById<T extends { id: string }>(current: T[], incoming: T[]) {
+  const existingIds = new Set(current.map((item) => item.id));
+  const incomingIds = new Set(incoming.map((item) => item.id));
+  let added = 0;
+  let updated = 0;
+  for (const id of incomingIds) {
+    if (existingIds.has(id)) updated += 1;
+    else added += 1;
+  }
+  return { merged: mergeById(current, incoming), added, updated, kept: current.length - updated };
+}
+
 /** Une los registros diarios quedándose con el mayor de cada día. */
 function mergeStats(current: ReadingStatsData, incoming: ReadingStatsData | null): ReadingStatsData {
   if (!incoming) return current;
@@ -743,6 +760,17 @@ function mergeStats(current: ReadingStatsData, incoming: ReadingStatsData | null
 }
 
 /**
+ * La nota más reciente gana: la vista previa y el merge preguntan lo mismo, así
+ * no pueden contar y aplicar reglas distintas.
+ */
+function progressEntryWins(
+  existing: ReadingProgress | undefined,
+  entry: ReadingProgress
+): boolean {
+  return !existing || (entry.lastReadAt ?? 0) > (existing.lastReadAt ?? 0);
+}
+
+/**
  * Progreso: gana la lectura más reciente (`lastReadAt`), no el archivo. Un
  * respaldo viejo no puede devolver la página atrás ni desmarcar un libro.
  */
@@ -753,7 +781,7 @@ function mergeProgress(
   const result = { ...current };
   for (const [bookId, entry] of Object.entries(incoming)) {
     const existing = result[bookId];
-    if (!existing || (entry.lastReadAt ?? 0) > (existing.lastReadAt ?? 0)) {
+    if (progressEntryWins(existing, entry)) {
       // Un libro terminado no se desmarca aunque el archivo lo traiga a medias.
       result[bookId] = existing?.completed
         ? { ...entry, completed: true, completedAt: existing.completedAt ?? entry.completedAt }
@@ -805,33 +833,23 @@ export interface ImportPreview {
 export function previewBackup(archive: BackupArchive, current: BackupState): ImportPreview {
   const { backup } = archive;
 
-  let applied = 0;
-  let keptProgress = 0;
-  for (const [bookId, entry] of Object.entries(backup.progress)) {
-    const existing = current.progress[bookId];
-    if (!existing || (entry.lastReadAt ?? 0) > (existing.lastReadAt ?? 0)) applied += 1;
-    else keptProgress += 1;
-  }
+  const entries = Object.entries(backup.progress);
+  const applied = entries.filter(([bookId, entry]) =>
+    progressEntryWins(current.progress[bookId], entry)
+  ).length;
 
-  const currentNotes = new Set([
-    ...current.bookmarks.map((bookmark) => bookmark.id),
-    ...current.highlights.map((highlight) => highlight.id),
-  ]);
-  const incomingIds = new Set(
-    [...backup.bookmarks, ...backup.highlights].map((note) => note.id)
-  );
-  let added = 0;
-  let updated = 0;
-  for (const noteId of incomingIds) {
-    if (currentNotes.has(noteId)) updated += 1;
-    else added += 1;
-  }
-  const keptNotes = [...currentNotes].filter((noteId) => !incomingIds.has(noteId)).length;
+  // Los mismos recuentos que produce el merge de las notas al aplicarse.
+  const bookmarks = mergeNotesById(current.bookmarks, backup.bookmarks);
+  const highlights = mergeNotesById(current.highlights, backup.highlights);
 
   return {
     books: backup.library.books.length,
-    progress: { applied, kept: keptProgress },
-    notes: { added, updated, kept: keptNotes },
+    progress: { applied, kept: entries.length - applied },
+    notes: {
+      added: bookmarks.added + highlights.added,
+      updated: bookmarks.updated + highlights.updated,
+      kept: bookmarks.kept + highlights.kept,
+    },
   };
 }
 
@@ -861,6 +879,8 @@ export async function applyBackup(
   const records: StoredBookRecord[] = backup.library.books.map((entry) =>
     backupBookToRecord(entry, images)
   );
+  const mergedBookmarks = mergeNotesById(current.bookmarks, backup.bookmarks);
+  const mergedHighlights = mergeNotesById(current.highlights, backup.highlights);
 
   // Si IndexedDB no está disponible, el progreso, las notas y los ajustes
   // igual se recuperan: se pierden los libros, no el resto del respaldo.
@@ -899,8 +919,8 @@ export async function applyBackup(
       notes: backup.bookmarks.length + backup.highlights.length,
     },
     progress: mergeProgress(current.progress, backup.progress),
-    bookmarks: mergeById(current.bookmarks, backup.bookmarks),
-    highlights: mergeById(current.highlights, backup.highlights),
+    bookmarks: mergedBookmarks.merged,
+    highlights: mergedHighlights.merged,
     collections,
     stats: mergeStats(current.stats, backup.stats),
     settings: options.applySettings
