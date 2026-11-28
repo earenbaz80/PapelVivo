@@ -101,7 +101,10 @@ integrado, búsqueda online del diccionario, sitios externos que abras).
   Jakarta Sans viven en `public/fonts/` (`fonts.css` + 20 `.woff2`, ~605 KB con
   los mismos subconjuntos y `unicode-range` que servía Google Fonts. `index.html`
   enlaza `/fonts/fonts.css`: no quedan peticiones a `fonts.googleapis.com` ni a
-  `fonts.gstatic.com`, tampoco en la web.
+  `fonts.gstatic.com`, tampoco en la web. Las cuatro son **SIL Open Font License
+  1.1 y no están cubiertas por el MIT del repositorio**: los avisos de copyright
+  y el texto completo de la licencia están en `public/fonts/OFL.txt`, con una
+  copia junto a los TTF de la ficha en `play-store/fonts/OFL.txt`.
 
 ```bash
 bun run cap:sync           # build de tienda + copia a android/ e ios/ (la que va al AAB)
