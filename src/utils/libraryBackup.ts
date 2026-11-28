@@ -1,15 +1,20 @@
 /**
- * Respaldo completo de la biblioteca: libros importados, progreso, notas
- * (marcadores y subrayados), colecciones, estadísticas y ajustes.
+ * Respaldo de la biblioteca en un contenedor ZIP versionado:
  *
- * El archivo es JSON con un encabezado versionado:
+ *   backup.json                 manifiesto con todos los datos
+ *   images/<libro>/cover.jpg    imágenes de portada
+ *   images/<libro>/page-01.jpg  páginas de cómic
  *
- *   { "format": "papelvivo-backup", "formatVersion": 1, "exportedAt": "…", … }
+ * El manifiesto es JSON y guarda sólo la ruta de cada imagen; los archivos van
+ * como binarios dentro del ZIP, sin base64 (un 25 % menos y sin copias gigantes
+ * en memoria). Se puede exportar sin libros —sólo progreso, notas, colecciones,
+ * estadísticas y ajustes—, que es el modo por defecto y pesa kilobytes.
  *
- * Al importar se valida antes de tocar nada: si el archivo no es un respaldo,
- * trae una versión más nueva o alguna sección tiene la forma equivocada, se
- * devuelven los motivos y no se escribe en disco. Los libros del catálogo
- * incluido no viajan: vienen con la app y se identifican por id.
+ * Al importar se valida el contenedor entero antes de escribir nada: manifiesto,
+ * versión, forma de cada sección, rutas de imagen seguras y presentes. Si algo
+ * falla se devuelven los motivos y no se toca el equipo.
+ *
+ * Los libros del catálogo no viajan: vienen con la app y se referencian por id.
  */
 import type {
   BookHighlight,
@@ -27,10 +32,37 @@ import {
   type StoredBookRecord,
 } from './bookStorage';
 
+// JSZip publica sus tipos con `export =` y pesa, así que se carga bajo demanda,
+// igual que en `bookImporter`.
+type JSZipConstructor = typeof import('jszip');
+
+let jsZipPromise: Promise<JSZipConstructor> | null = null;
+
+async function loadJSZip(): Promise<JSZipConstructor> {
+  if (!jsZipPromise) {
+    jsZipPromise = import('jszip').then((mod) => {
+      const interop = mod as unknown as { default?: JSZipConstructor };
+      return interop.default ?? (mod as unknown as JSZipConstructor);
+    });
+    jsZipPromise.catch(() => {
+      jsZipPromise = null;
+    });
+  }
+  return jsZipPromise;
+}
+
 export const BACKUP_FORMAT = 'papelvivo-backup';
-export const BACKUP_VERSION = 1;
-/** Techo del archivo que se acepta al importar (200 MiB de JSON). */
-export const MAX_BACKUP_BYTES = 200 * 1024 * 1024;
+export const BACKUP_VERSION = 2;
+export const BACKUP_EXTENSION = 'pvbackup';
+/** Techo del contenedor completo que se acepta al importar. */
+export const MAX_BACKUP_BYTES = 400 * 1024 * 1024;
+
+const MANIFEST = 'backup.json';
+const IMAGES_DIR = 'images/';
+const BLOB_PREFIX = 'idb-blob://';
+const MAX_MANIFEST_BYTES = 32 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
+const MAX_FILES = 20_000;
 const MAX_BOOKS = 5000;
 const MAX_NOTES = 50_000;
 
@@ -64,6 +96,11 @@ export interface BackupState {
   appVersion?: string;
 }
 
+export interface BackupOptions {
+  /** `false` deja sólo los datos: progreso, notas, colecciones, estadísticas y ajustes. */
+  includeBooks: boolean;
+}
+
 /** Lo que se aplicó al importar, para contarlo en la interfaz. */
 export interface ImportSummary {
   books: number;
@@ -71,8 +108,14 @@ export interface ImportSummary {
   notes: number;
 }
 
+export interface BackupArchive {
+  backup: BackupPayload;
+  /** Imágenes del contenedor, indexadas por su ruta dentro del ZIP. */
+  images: Map<string, Blob>;
+}
+
 export type BackupValidation =
-  | { ok: true; backup: BackupPayload }
+  | { ok: true; archive: BackupArchive }
   | { ok: false; errors: string[] };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -83,95 +126,58 @@ const isFiniteNumber = (value: unknown): value is number =>
 
 const isString = (value: unknown): value is string => typeof value === 'string';
 
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ''));
-    reader.onerror = () => reject(reader.error ?? new Error('No se pudo leer la imagen'));
-    reader.readAsDataURL(blob);
-  });
+/** Ruta de imagen aceptable: dentro de `images/`, un solo nivel de libro. */
+function isSafeImagePath(value: unknown): value is string {
+  if (!isString(value) || !value.startsWith(IMAGES_DIR)) return false;
+  const rest = value.slice(IMAGES_DIR.length);
+  if (rest.includes('..') || rest.includes('\\')) return false;
+  return /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(rest);
 }
 
-async function dataUrlToBlob(dataUrl: string): Promise<Blob | null> {
-  try {
-    const response = await fetch(dataUrl);
-    if (!response.ok) return null;
-    return await response.blob();
-  } catch {
-    return null;
-  }
+function imageExtension(type: string): string {
+  if (type === 'image/png') return '.png';
+  if (type === 'image/webp') return '.webp';
+  if (type === 'image/gif') return '.gif';
+  return '.jpg';
 }
 
-const BLOB_PREFIX = 'idb-blob://';
+function safeSegment(value: string): string {
+  const clean = value.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 60);
+  return clean === '' ? 'libro' : clean;
+}
 
-/**
- * Un registro de IndexedDB tal como viaja en el respaldo: las imágenes que
- * apuntaban a blobs guardados se convierten a `data:` para que el archivo se
- * baste solo, sin depender de la base del equipo de origen.
- */
-async function recordToBackupBook(record: StoredBookRecord): Promise<BackupBook> {
+/** Un registro de IndexedDB tal como viaja: manifiesto + archivos binarios. */
+async function recordToBackupBook(
+  record: StoredBookRecord
+): Promise<{ entry: BackupBook; files: Array<{ path: string; blob: Blob }> }> {
   const blobs = record.blobs ?? {};
-  const entries = Object.entries(blobs).filter(([, blob]) => blob instanceof Blob);
-  const dataUrls = new Map<string, string>();
-  for (const [key, blob] of entries) {
-    try {
-      dataUrls.set(key, await blobToDataUrl(blob));
-    } catch {
-      // Una imagen ilegible no invalida el respaldo: queda sin ella.
-    }
+  const files: Array<{ path: string; blob: Blob }> = [];
+  const folder = `${IMAGES_DIR}${safeSegment(record.id)}/`;
+
+  let coverUrl = '';
+  const cover = blobs.cover;
+  if (cover instanceof Blob && cover.size > 0) {
+    const path = `${folder}cover${imageExtension(cover.type)}`;
+    files.push({ path, blob: cover });
+    coverUrl = path;
   }
 
-  const resolve = (value: string | undefined): string | undefined => {
-    if (!value?.startsWith(BLOB_PREFIX)) return value;
-    const dataUrl = dataUrls.get(value.slice(BLOB_PREFIX.length));
-    return dataUrl ?? '';
-  };
+  const comicPages = record.book.comicPages?.map((page, index) => {
+    const key = `comic-${index}`;
+    const blob = blobs[key];
+    if (!(blob instanceof Blob) || blob.size === 0) return { ...page, imageUrl: '' };
+    const path = `${folder}page-${String(index + 1).padStart(2, '0')}${imageExtension(blob.type)}`;
+    files.push({ path, blob });
+    return { ...page, imageUrl: path };
+  });
 
   return {
-    id: record.id,
-    savedAt: record.savedAt ?? 0,
-    book: {
-      ...record.book,
-      coverUrl: resolve(record.book.coverUrl) ?? '',
-      comicPages: record.book.comicPages?.map((page) => ({
-        ...page,
-        imageUrl: resolve(page.imageUrl) ?? '',
-      })),
+    entry: {
+      id: record.id,
+      savedAt: record.savedAt ?? 0,
+      book: { ...record.book, coverUrl, comicPages, isUserImported: true },
     },
-  };
-}
-
-/** Registro listo para IndexedDB: deshace la conversión a `data:`. */
-async function backupBookToRecord(entry: BackupBook): Promise<StoredBookRecord> {
-  const blobs: Record<string, Blob> = {};
-  let coverUrl = entry.book.coverUrl;
-
-  if (coverUrl?.startsWith('data:')) {
-    const blob = await dataUrlToBlob(coverUrl);
-    if (blob) {
-      blobs.cover = blob;
-      coverUrl = `${BLOB_PREFIX}cover`;
-    }
-  }
-
-  const comicPages = entry.book.comicPages
-    ? await Promise.all(
-        entry.book.comicPages.map(async (page, index) => {
-          if (!page.imageUrl.startsWith('data:')) return page;
-          const blob = await dataUrlToBlob(page.imageUrl);
-          if (!blob) return page;
-          const key = `comic-${index}`;
-          blobs[key] = blob;
-          return { ...page, imageUrl: `${BLOB_PREFIX}${key}` };
-        })
-      )
-    : undefined;
-
-  return {
-    id: entry.id,
-    savedAt: entry.savedAt || Date.now(),
-    book: { ...entry.book, coverUrl, comicPages, isUserImported: true },
-    blobs,
+    files,
   };
 }
 
@@ -179,16 +185,33 @@ export function backupFileName(date = new Date()): string {
   const stamp = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(
     date.getDate()
   ).padStart(2, '0')}`;
-  return `papelvivo-respaldo-${stamp}.json`;
+  return `papelvivo-respaldo-${stamp}.${BACKUP_EXTENSION}`;
 }
 
-/** Arma el objeto del respaldo con lo que hay ahora en el equipo. */
-export async function buildBackup(state: BackupState): Promise<BackupPayload> {
-  const records = await readStoredBookRecords();
+/**
+ * Arma el respaldo con el estado de la app. Con `includeBooks: false` el
+ * contenedor sólo lleva el manifiesto: kilobytes, sin imágenes ni base64.
+ */
+export async function exportBackup(
+  state: BackupState,
+  options: BackupOptions
+): Promise<{ fileName: string; blob: Blob; bytes: number; books: number }> {
+  const JSZip = await loadJSZip();
+  const zip = new JSZip();
   const books: BackupBook[] = [];
-  for (const record of records) books.push(await recordToBackupBook(record));
 
-  return {
+  if (options.includeBooks) {
+    const records = await readStoredBookRecords();
+    for (const record of records) {
+      const { entry, files } = await recordToBackupBook(record);
+      books.push(entry);
+      // STORE y no DEFLATE: las imágenes ya vienen comprimidas y recomprimir
+      // sólo cuesta tiempo.
+      for (const file of files) zip.file(file.path, file.blob, { compression: 'STORE' });
+    }
+  }
+
+  const payload: BackupPayload = {
     format: BACKUP_FORMAT,
     formatVersion: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
@@ -201,10 +224,10 @@ export async function buildBackup(state: BackupState): Promise<BackupPayload> {
     stats: state.stats,
     settings: state.settings,
   };
-}
 
-export function serializeBackup(backup: BackupPayload): string {
-  return `${JSON.stringify(backup, null, 2)}\n`;
+  zip.file(MANIFEST, `${JSON.stringify(payload, null, 2)}\n`, { compression: 'STORE' });
+  const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+  return { fileName: backupFileName(), blob, bytes: blob.size, books: books.length };
 }
 
 function validateProgress(value: unknown, errors: string[]): Record<string, ReadingProgress> {
@@ -304,7 +327,10 @@ function validateHighlights(value: unknown, errors: string[]): BookHighlight[] {
       pageIndex: raw.pageIndex,
       selectedText: raw.selectedText,
       ...(isString(raw.note) && raw.note ? { note: raw.note } : {}),
-      color: isString(raw.color) && HIGHLIGHT_COLORS.has(raw.color) ? (raw.color as BookHighlight['color']) : 'amber',
+      color:
+        isString(raw.color) && HIGHLIGHT_COLORS.has(raw.color)
+          ? (raw.color as BookHighlight['color'])
+          : 'amber',
       createdAt: isString(raw.createdAt) ? raw.createdAt : new Date().toISOString(),
     });
   }
@@ -429,7 +455,11 @@ function validateSettings(value: unknown): Partial<ReaderSettings> {
   return result as Partial<ReaderSettings>;
 }
 
-function validateBooks(value: unknown, errors: string[]): BackupBook[] {
+function validateBooks(
+  value: unknown,
+  errors: string[],
+  imagePaths: Set<string>
+): BackupBook[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
     errors.push('«library.books» no es una lista');
@@ -456,46 +486,81 @@ function validateBooks(value: unknown, errors: string[]): BackupBook[] {
       errors.push(`el libro «${raw.id}» no tiene título`);
       continue;
     }
+
+    /** Cada imagen del libro tiene que ser una ruta segura y estar en el ZIP. */
+    const checkImage = (path: unknown, label: string): string => {
+      if (path === undefined || path === '') return '';
+      if (isString(path) && path.startsWith('data:')) {
+        errors.push(`«${raw.id}» trae ${label} como data:; va como archivo del ZIP`);
+        return '';
+      }
+      if (!isSafeImagePath(path)) {
+        errors.push(`«${raw.id}» tiene ${label} con una ruta fuera de ${IMAGES_DIR}`);
+        return '';
+      }
+      if (!imagePaths.has(path)) {
+        errors.push(`«${raw.id}» referencia ${label} que no está en el archivo (${path})`);
+        return '';
+      }
+      return path;
+    };
+
+    const coverUrl = checkImage(book.coverUrl, 'la portada');
+    const comicPages = Array.isArray(book.comicPages)
+      ? book.comicPages.map((page, index) => {
+          if (!isObject(page)) return page;
+          const imageUrl = checkImage(page.imageUrl, `la página ${index + 1}`);
+          return { ...(page as Record<string, unknown>), imageUrl } as unknown as BookItem['comicPages'] extends (infer P)[] | undefined ? P : never;
+        })
+      : undefined;
+
     books.push({
       id: raw.id,
       savedAt: isFiniteNumber(raw.savedAt) ? raw.savedAt : 0,
-      book: { ...book, id: raw.id, isUserImported: true },
+      book: { ...book, id: raw.id, coverUrl, comicPages, isUserImported: true },
     });
   }
   return books;
 }
 
-/** Valida el texto de un archivo; no escribe nada. */
-export function validateBackup(text: string): BackupValidation {
-  if (text.length > MAX_BACKUP_BYTES) {
-    return { ok: false, errors: [`el archivo pasa de ${Math.round(MAX_BACKUP_BYTES / 1024 / 1024)} MiB`] };
-  }
+/** Valida el manifiesto ya leído; devuelve el respaldo o los motivos. */
+function validateManifest(
+  text: string,
+  imagePaths: Set<string>
+): { ok: true; backup: BackupPayload } | { ok: false; errors: string[] } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    return { ok: false, errors: ['no es JSON'] };
+    return { ok: false, errors: ['el manifiesto no es JSON'] };
   }
-  if (!isObject(parsed)) return { ok: false, errors: ['no es un objeto JSON'] };
+  if (!isObject(parsed)) return { ok: false, errors: ['el manifiesto no es un objeto JSON'] };
   if (parsed.format !== BACKUP_FORMAT) {
     return { ok: false, errors: ['el encabezado «format» no es de PapelVivo'] };
   }
   if (!isFiniteNumber(parsed.formatVersion) || !Number.isInteger(parsed.formatVersion)) {
     return { ok: false, errors: ['«formatVersion» no es un entero'] };
   }
-  if (parsed.formatVersion < 1) {
-    return { ok: false, errors: ['«formatVersion» no es válida'] };
-  }
   if (parsed.formatVersion > BACKUP_VERSION) {
     return {
       ok: false,
-      errors: [`el respaldo es de una versión más nueva (${parsed.formatVersion}); esta app lee hasta ${BACKUP_VERSION})`],
+      errors: [
+        `el respaldo es de una versión más nueva (${parsed.formatVersion}); esta app lee hasta ${BACKUP_VERSION}`,
+      ],
+    };
+  }
+  if (parsed.formatVersion < BACKUP_VERSION) {
+    return {
+      ok: false,
+      errors: [
+        `el respaldo es de la versión ${parsed.formatVersion} y esta app lee la ${BACKUP_VERSION}`,
+      ],
     };
   }
 
   const errors: string[] = [];
   const library = isObject(parsed.library) ? parsed.library : {};
-  const books = validateBooks(library.books, errors);
+  const books = validateBooks(library.books, errors, imagePaths);
   const progress = validateProgress(parsed.progress, errors);
   const bookmarks = validateBookmarks(parsed.bookmarks, errors);
   const highlights = validateHighlights(parsed.highlights, errors);
@@ -521,6 +586,59 @@ export function validateBackup(text: string): BackupValidation {
       settings,
     },
   };
+}
+
+/**
+ * Lee y valida un contenedor completo sin escribir nada. Rechaza ZIP inválidos,
+ * manifiesto ausente o enorme, imágenes fuera de `images/`, imágenes citadas que
+ * no están y entradas por encima del techo por imagen.
+ */
+export async function parseBackup(data: ArrayBuffer): Promise<BackupValidation> {
+  if (data.byteLength > MAX_BACKUP_BYTES) {
+    return {
+      ok: false,
+      errors: [`el archivo pasa de ${Math.round(MAX_BACKUP_BYTES / 1024 / 1024)} MiB`],
+    };
+  }
+  let zip: Awaited<ReturnType<JSZipConstructor['loadAsync']>>;
+  try {
+    const JSZip = await loadJSZip();
+    zip = await JSZip.loadAsync(data);
+  } catch {
+    return { ok: false, errors: ['no es un ZIP válido'] };
+  }
+
+  const manifest = zip.file(MANIFEST);
+  if (!manifest) return { ok: false, errors: [`no tiene ${MANIFEST}`] };
+
+  const entries = Object.values(zip.files).filter((entry) => !entry.dir);
+  if (entries.length > MAX_FILES) {
+    return { ok: false, errors: [`el archivo pasa de ${MAX_FILES} entradas`] };
+  }
+
+  const manifestText = await manifest.async('string');
+  if (manifestText.length > MAX_MANIFEST_BYTES) {
+    return {
+      ok: false,
+      errors: [`el manifiesto pasa de ${Math.round(MAX_MANIFEST_BYTES / 1024 / 1024)} MiB`],
+    };
+  }
+
+  const imagePaths = new Set<string>();
+  const images = new Map<string, Blob>();
+  for (const entry of entries) {
+    if (!isSafeImagePath(entry.name)) continue;
+    const blob = await entry.async('blob');
+    if (blob.size > MAX_IMAGE_BYTES) {
+      return { ok: false, errors: [`la imagen ${entry.name} pasa de 16 MiB`] };
+    }
+    imagePaths.add(entry.name);
+    images.set(entry.name, blob);
+  }
+
+  const manifestResult = validateManifest(manifestText, imagePaths);
+  if (!manifestResult.ok) return manifestResult;
+  return { ok: true, archive: { backup: manifestResult.backup, images } };
 }
 
 /** Junta dos listas por id: lo importado pisa lo que ya estaba con ese id. */
@@ -557,6 +675,49 @@ function mergeStats(current: ReadingStatsData, incoming: ReadingStatsData | null
   };
 }
 
+/**
+ * Progreso: gana la lectura más reciente (`lastReadAt`), no el archivo. Un
+ * respaldo viejo no puede devolver la página atrás ni desmarcar un libro.
+ */
+function mergeProgress(
+  current: Record<string, ReadingProgress>,
+  incoming: Record<string, ReadingProgress>
+): Record<string, ReadingProgress> {
+  const result = { ...current };
+  for (const [bookId, entry] of Object.entries(incoming)) {
+    const existing = result[bookId];
+    if (!existing || (entry.lastReadAt ?? 0) >= (existing.lastReadAt ?? 0)) {
+      result[bookId] = entry;
+    }
+  }
+  return result;
+}
+
+/** Registro de IndexedDB a partir de la entrada del manifiesto y sus imágenes. */
+function backupBookToRecord(entry: BackupBook, images: Map<string, Blob>): StoredBookRecord {
+  const blobs: Record<string, Blob> = {};
+  const take = (path: string | undefined, key: string): string => {
+    if (!path) return '';
+    const blob = images.get(path);
+    if (!blob) return '';
+    blobs[key] = blob;
+    return `${BLOB_PREFIX}${key}`;
+  };
+
+  const coverUrl = take(entry.book.coverUrl, 'cover');
+  const comicPages = entry.book.comicPages?.map((page, index) => ({
+    ...page,
+    imageUrl: take(page.imageUrl, `comic-${index}`),
+  }));
+
+  return {
+    id: entry.id,
+    savedAt: entry.savedAt || Date.now(),
+    book: { ...entry.book, coverUrl, comicPages, isUserImported: true },
+    blobs,
+  };
+}
+
 export interface ApplyBackupResult {
   summary: ImportSummary;
   progress: Record<string, ReadingProgress>;
@@ -570,15 +731,19 @@ export interface ApplyBackupResult {
 
 /**
  * Aplica un respaldo ya validado sobre lo que hay. No borra nada: los libros,
- * notas y progresos que no vienen en el archivo se conservan, y lo importado
- * gana cuando comparte id. Devuelve el estado nuevo para que la app lo fije.
+ * notas y progresos que no vienen en el archivo se conservan. El progreso gana
+ * por `lastReadAt`; notas y libros, por id; las colecciones se unen y de las
+ * estadísticas se guarda el mayor de cada día.
  */
 export async function applyBackup(
-  backup: BackupPayload,
+  archive: BackupArchive,
   current: BackupState
 ): Promise<ApplyBackupResult> {
-  const records: StoredBookRecord[] = [];
-  for (const entry of backup.library.books) records.push(await backupBookToRecord(entry));
+  const { backup, images } = archive;
+  const records: StoredBookRecord[] = backup.library.books.map((entry) =>
+    backupBookToRecord(entry, images)
+  );
+
   // Si IndexedDB no está disponible, el progreso, las notas y los ajustes
   // igual se recuperan: se pierden los libros, no el resto del respaldo.
   let written = 0;
@@ -605,24 +770,18 @@ export async function applyBackup(
     collections.assignments[bookId] = [...new Set([...existing, ...names])];
   }
 
-  const progress = { ...current.progress, ...backup.progress };
-  const bookmarks = mergeById(current.bookmarks, backup.bookmarks);
-  const highlights = mergeById(current.highlights, backup.highlights);
-  const stats = mergeStats(current.stats, backup.stats);
-  const settings: ReaderSettings = { ...current.settings, ...backup.settings };
-
   return {
     summary: {
       books: written,
       progress: Object.keys(backup.progress).length,
       notes: backup.bookmarks.length + backup.highlights.length,
     },
-    progress,
-    bookmarks,
-    highlights,
+    progress: mergeProgress(current.progress, backup.progress),
+    bookmarks: mergeById(current.bookmarks, backup.bookmarks),
+    highlights: mergeById(current.highlights, backup.highlights),
     collections,
-    stats,
-    settings,
+    stats: mergeStats(current.stats, backup.stats),
+    settings: { ...current.settings, ...backup.settings },
     books: importedBooks,
   };
 }

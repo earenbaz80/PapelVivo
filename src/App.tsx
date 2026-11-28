@@ -45,11 +45,9 @@ import { APP_INFO } from './config/appInfo';
 import { requestPersistentStorage } from './hooks/useStorageStatus';
 import {
   applyBackup,
-  backupFileName,
-  buildBackup,
+  exportBackup,
   MAX_BACKUP_BYTES,
-  serializeBackup,
-  validateBackup,
+  parseBackup,
 } from './utils/libraryBackup';
 
 const STORAGE_SETTINGS_KEY = 'papelvivo_settings_v1';
@@ -365,26 +363,30 @@ export default function App() {
 
   // El respaldo se arma con el estado de la app y no releyendo localStorage:
   // así no se cuela una escritura a medias ni queda fuera lo recién importado.
-  const handleExportBackup = useCallback(async () => {
-    const backup = await buildBackup({
-      progress: progressMap,
-      bookmarks,
-      highlights,
-      collections: collectionsState,
-      stats,
-      settings,
-      appVersion: APP_INFO.version,
-    });
-    const blob = new Blob([serializeBackup(backup)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const fileName = backupFileName();
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = fileName;
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return { fileName, bytes: blob.size };
-  }, [progressMap, bookmarks, highlights, collectionsState, stats, settings]);
+  const handleExportBackup = useCallback(
+    async (includeBooks: boolean) => {
+      const { fileName, blob, bytes } = await exportBackup(
+        {
+          progress: progressMap,
+          bookmarks,
+          highlights,
+          collections: collectionsState,
+          stats,
+          settings,
+          appVersion: APP_INFO.version,
+        },
+        { includeBooks }
+      );
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = fileName;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return { fileName, bytes };
+    },
+    [progressMap, bookmarks, highlights, collectionsState, stats, settings]
+  );
 
   // Importar no borra: valida el archivo entero y recién entonces escribe, con
   // lo importado ganando cuando comparte id con lo que ya estaba.
@@ -395,9 +397,9 @@ export default function App() {
           `el archivo pasa de ${Math.round(MAX_BACKUP_BYTES / 1024 / 1024)} MiB`
         );
       }
-      const validation = validateBackup(await file.text());
+      const validation = await parseBackup(await file.arrayBuffer());
       if (!validation.ok) throw new Error(validation.errors.join('; '));
-      const applied = await applyBackup(validation.backup, {
+      const applied = await applyBackup(validation.archive, {
         progress: progressMap,
         bookmarks,
         highlights,

@@ -142,7 +142,7 @@ interface LibraryViewProps {
   onResetStats: () => void;
   onOpenPrivacy: () => void;
   onReplayTutorial: () => void;
-  onExportBackup: () => Promise<{ fileName: string; bytes: number }>;
+  onExportBackup: (includeBooks: boolean) => Promise<{ fileName: string; bytes: number }>;
   onImportBackup: (file: File) => Promise<ImportSummary>;
   activeSection: LibrarySection;
   onSelectSection: (section: LibrarySection) => void;
@@ -800,6 +800,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   // Respaldo: exportar el archivo y recuperarlo después.
   const [backupBusy, setBackupBusy] = useState<'export' | 'import' | null>(null);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
+  // Sin libros por defecto: el respaldo normal son unos pocos kilobytes y las
+  // imágenes sólo viajan si se piden a propósito.
+  const [backupIncludeBooks, setBackupIncludeBooks] = useState(false);
   const backupFileRef = useRef<HTMLInputElement | null>(null);
   const storage = useStorageStatus();
   const storageLine =
@@ -816,7 +819,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     setBackupBusy('export');
     setBackupMessage(null);
     try {
-      const { fileName, bytes } = await onExportBackup();
+      const { fileName, bytes } = await onExportBackup(backupIncludeBooks);
       setBackupMessage(
         fill(ui.backupExportDone, {
           name: fileName,
@@ -2374,6 +2377,18 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     {backupMessage}
                   </p>
                 )}
+                <label className="flex items-start gap-2.5 min-h-[44px] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={backupIncludeBooks}
+                    onChange={(event) => setBackupIncludeBooks(event.target.checked)}
+                    disabled={backupBusy !== null}
+                    className="mt-1 h-4 w-4 shrink-0 accent-current"
+                  />
+                  <span className={`text-xs leading-relaxed ${t.mutedClass}`}>
+                    {ui.backupIncludeBooks}
+                  </span>
+                </label>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -2408,7 +2423,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <input
                     ref={backupFileRef}
                     type="file"
-                    accept="application/json,.json"
+                    accept=".pvbackup,application/zip"
                     className="hidden"
                     onChange={(event) => void handleImportBackupFile(event.target.files?.[0])}
                   />

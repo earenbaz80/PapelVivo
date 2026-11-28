@@ -26,6 +26,7 @@ export interface UIStrings {
   backupTitle: string;
   backupDescription: string;
   backupBody: string;
+  backupIncludeBooks: string;
   backupExport: string;
   backupImport: string;
   backupWorking: string;
@@ -601,7 +602,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupTitle: 'Respaldo y espacio',
     backupDescription: 'Exportá o recuperá libros, progreso, notas y ajustes',
     backupBody:
-      'El respaldo es un archivo JSON con los libros importados, el progreso, los marcadores, los subrayados, las colecciones, las estadísticas y los ajustes. Los libros del catálogo no se incluyen: vienen con la app. Al importar no se borra nada: lo que ya tenés queda, y lo del archivo se suma o reemplaza lo que tenga el mismo id.',
+      'El respaldo es un archivo ZIP (.pvbackup) con el progreso, los marcadores, los subrayados, las colecciones, las estadísticas y los ajustes. Por defecto no lleva libros y pesa unos pocos kilobytes; si marcás «Incluir los libros», además viajan los importados con sus imágenes, cada una como archivo dentro del ZIP y no en base64. Los libros del catálogo no se incluyen nunca: vienen con la app. Al importar no se borra nada: lo que ya tenés queda, y lo del archivo se suma o reemplaza lo que tenga el mismo id.',
+    backupIncludeBooks: 'Incluir los libros y sus imágenes (pesa más)',
     backupExport: 'Exportar respaldo',
     backupImport: 'Importar respaldo',
     backupWorking: 'Procesando…',
@@ -1187,7 +1189,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupTitle: 'Backup and storage',
     backupDescription: 'Export or restore books, progress, notes and settings',
     backupBody:
-      'The backup is a JSON file with imported books, progress, bookmarks, highlights, collections, stats and settings. Catalogue books are not included: they ship with the app. Importing removes nothing: what you have stays, and the file adds to it or replaces entries with the same id.',
+      'The backup is a ZIP file (.pvbackup) with progress, bookmarks, highlights, collections, stats and settings. By default it carries no books and weighs a few kilobytes; if you tick “Include books”, imported books travel too, with their images as files inside the ZIP instead of base64. Catalogue books are never included: they ship with the app. Importing removes nothing: what you have stays, and the file adds to it or replaces entries with the same id.',
+    backupIncludeBooks: 'Include books and their images (heavier)',
     backupExport: 'Export backup',
     backupImport: 'Import backup',
     backupWorking: 'Working…',
@@ -1771,7 +1774,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupTitle: 'Sicherung und Speicher',
     backupDescription: 'Bücher, Fortschritt, Notizen und Einstellungen sichern oder wiederherstellen',
     backupBody:
-      'Die Sicherung ist eine JSON-Datei mit importierten Büchern, Fortschritt, Lesezeichen, Markierungen, Sammlungen, Statistiken und Einstellungen. Katalogbücher sind nicht enthalten: sie kommen mit der App. Beim Importieren wird nichts gelöscht: was da ist, bleibt, und die Datei ergänzt es oder ersetzt Einträge mit derselben id.',
+      'Die Sicherung ist eine ZIP-Datei (.pvbackup) mit Fortschritt, Lesezeichen, Markierungen, Sammlungen, Statistiken und Einstellungen. Standardmäßig enthält sie keine Bücher und wiegt wenige Kilobyte; wenn du „Bücher einschließen“ anhakst, reisen die importierten Bücher mit ihren Bildern mit, jedes als eigene Datei im ZIP statt als base64. Katalogbücher sind nie enthalten: sie kommen mit der App. Beim Importieren wird nichts gelöscht: was da ist, bleibt, und die Datei ergänzt es oder ersetzt Einträge mit derselben id.',
+    backupIncludeBooks: 'Bücher und ihre Bilder einschließen (größer)',
     backupExport: 'Sicherung exportieren',
     backupImport: 'Sicherung importieren',
     backupWorking: 'Wird verarbeitet…',
@@ -2359,7 +2363,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupTitle: 'Sauvegarde et espace',
     backupDescription: 'Exporter ou restaurer livres, progression, notes et réglages',
     backupBody:
-      'La sauvegarde est un fichier JSON avec les livres importés, la progression, les signets, les surlignages, les collections, les statistiques et les réglages. Les livres du catalogue ne sont pas inclus : ils viennent avec l’app. À l’import, rien n’est supprimé : ce que tu as reste, et le fichier s’y ajoute ou remplace les entrées de même id.',
+      'La sauvegarde est un fichier ZIP (.pvbackup) avec la progression, les signets, les surlignages, les collections, les statistiques et les réglages. Par défaut elle ne contient pas de livres et pèse quelques kilo-octets ; si tu coches « Inclure les livres », les livres importés voyagent aussi avec leurs images, chacune comme fichier dans le ZIP et non en base64. Les livres du catalogue ne sont jamais inclus : ils viennent avec l’app. À l’import, rien n’est supprimé : ce que tu as reste, et le fichier s’y ajoute ou remplace les entrées de même id.',
+    backupIncludeBooks: 'Inclure les livres et leurs images (plus lourd)',
     backupExport: 'Exporter la sauvegarde',
     backupImport: 'Importer une sauvegarde',
     backupWorking: 'Traitement…',
@@ -2946,7 +2951,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupTitle: 'Backup e spazio',
     backupDescription: 'Esporta o ripristina libri, avanzamento, note e impostazioni',
     backupBody:
-      'Il backup è un file JSON con i libri importati, l’avanzamento, i segnalibri, le sottolineature, le raccolte, le statistiche e le impostazioni. I libri del catalogo non sono inclusi: arrivano con l’app. Importando non si cancella nulla: quello che hai resta, e il file si aggiunge o sostituisce le voci con lo stesso id.',
+      'Il backup è un file ZIP (.pvbackup) con l’avanzamento, i segnalibri, le sottolineature, le raccolte, le statistiche e le impostazioni. Per impostazione predefinita non contiene libri e pesa pochi kilobyte; se spunti «Includi i libri», viaggiano anche i libri importati con le loro immagini, ognuna come file dentro lo ZIP e non in base64. I libri del catalogo non sono mai inclusi: arrivano con l’app. Importando non si cancella nulla: quello che hai resta, e il file si aggiunge o sostituisce le voci con lo stesso id.',
+    backupIncludeBooks: 'Includi i libri e le loro immagini (pesa di più)',
     backupExport: 'Esporta backup',
     backupImport: 'Importa backup',
     backupWorking: 'Elaborazione…',
@@ -3533,7 +3539,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupTitle: 'Cópia e espaço',
     backupDescription: 'Exporte ou recupere livros, progresso, notas e ajustes',
     backupBody:
-      'A cópia é um arquivo JSON com os livros importados, o progresso, os marcadores, os destaques, as coleções, as estatísticas e os ajustes. Os livros do catálogo não entram: vêm com o app. Ao importar nada é apagado: o que você tem fica, e o arquivo soma ou substitui as entradas com o mesmo id.',
+      'A cópia é um arquivo ZIP (.pvbackup) com o progresso, os marcadores, os destaques, as coleções, as estatísticas e os ajustes. Por padrão não leva livros e pesa alguns kilobytes; se marcar «Incluir os livros», os livros importados também viajam com suas imagens, cada uma como arquivo dentro do ZIP e não em base64. Os livros do catálogo nunca entram: vêm com o app. Ao importar nada é apagado: o que você tem fica, e o arquivo soma ou substitui as entradas com o mesmo id.',
+    backupIncludeBooks: 'Incluir os livros e suas imagens (pesa mais)',
     backupExport: 'Exportar cópia',
     backupImport: 'Importar cópia',
     backupWorking: 'Processando…',
