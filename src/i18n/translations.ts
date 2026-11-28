@@ -23,6 +23,19 @@ export interface UIStrings {
   searchPlaceholder: string;
   clearSearch: string;
   settingsTitle: string;
+  backupTitle: string;
+  backupDescription: string;
+  backupBody: string;
+  backupExport: string;
+  backupImport: string;
+  backupWorking: string;
+  backupExportDone: string;
+  backupImportDone: string;
+  backupImportInvalid: string;
+  backupPersisted: string;
+  backupNotPersisted: string;
+  backupPersistAction: string;
+  backupStorageUnknown: string;
   libraryFolderTitle: string;
   libraryFolderBody: string;
   libraryFolderChoose: string;
@@ -585,6 +598,20 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     searchPlaceholder: 'Buscar por título o autor…',
     clearSearch: 'Limpiar búsqueda',
     settingsTitle: 'Configuración de pantalla y dispositivo',
+    backupTitle: 'Respaldo y espacio',
+    backupDescription: 'Exportá o recuperá libros, progreso, notas y ajustes',
+    backupBody:
+      'El respaldo es un archivo JSON con los libros importados, el progreso, los marcadores, los subrayados, las colecciones, las estadísticas y los ajustes. Los libros del catálogo no se incluyen: vienen con la app. Al importar no se borra nada: lo que ya tenés queda, y lo del archivo se suma o reemplaza lo que tenga el mismo id.',
+    backupExport: 'Exportar respaldo',
+    backupImport: 'Importar respaldo',
+    backupWorking: 'Procesando…',
+    backupExportDone: 'Respaldo guardado: {name} ({size}).',
+    backupImportDone: 'Importado: {books} libros, {progress} progresos y {notes} notas.',
+    backupImportInvalid: 'No se pudo importar: {reason}.',
+    backupPersisted: 'El sistema no borrará estos datos para liberar espacio.',
+    backupNotPersisted: 'El sistema puede borrar estos datos si necesita espacio.',
+    backupPersistAction: 'Proteger datos',
+    backupStorageUnknown: 'El navegador no informa el espacio usado.',
     libraryFolderTitle: 'Carpeta de la biblioteca',
     libraryFolderBody:
       'Elige la carpeta donde guardas tu biblioteca. PapelVivo importa los libros compatibles que ya tenga y guarda una copia para leerlos sin conexión.',
@@ -1157,6 +1184,20 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     searchPlaceholder: 'Search by title or author…',
     clearSearch: 'Clear search',
     settingsTitle: 'Display and device settings',
+    backupTitle: 'Backup and storage',
+    backupDescription: 'Export or restore books, progress, notes and settings',
+    backupBody:
+      'The backup is a JSON file with imported books, progress, bookmarks, highlights, collections, stats and settings. Catalogue books are not included: they ship with the app. Importing removes nothing: what you have stays, and the file adds to it or replaces entries with the same id.',
+    backupExport: 'Export backup',
+    backupImport: 'Import backup',
+    backupWorking: 'Working…',
+    backupExportDone: 'Backup saved: {name} ({size}).',
+    backupImportDone: 'Imported: {books} books, {progress} progress entries and {notes} notes.',
+    backupImportInvalid: 'Could not import: {reason}.',
+    backupPersisted: 'The system will not delete this data to free up space.',
+    backupNotPersisted: 'The system may delete this data if it needs space.',
+    backupPersistAction: 'Protect data',
+    backupStorageUnknown: 'The browser does not report used space.',
     libraryFolderTitle: 'Library folder',
     libraryFolderBody:
       'Choose the folder where you keep your library. PapelVivo imports any compatible books already in it and keeps a copy for offline reading.',
@@ -1727,6 +1768,20 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     searchPlaceholder: 'Nach Titel oder Autor suchen…',
     clearSearch: 'Suche löschen',
     settingsTitle: 'Anzeige- und Geräteeinstellungen',
+    backupTitle: 'Sicherung und Speicher',
+    backupDescription: 'Bücher, Fortschritt, Notizen und Einstellungen sichern oder wiederherstellen',
+    backupBody:
+      'Die Sicherung ist eine JSON-Datei mit importierten Büchern, Fortschritt, Lesezeichen, Markierungen, Sammlungen, Statistiken und Einstellungen. Katalogbücher sind nicht enthalten: sie kommen mit der App. Beim Importieren wird nichts gelöscht: was da ist, bleibt, und die Datei ergänzt es oder ersetzt Einträge mit derselben id.',
+    backupExport: 'Sicherung exportieren',
+    backupImport: 'Sicherung importieren',
+    backupWorking: 'Wird verarbeitet…',
+    backupExportDone: 'Sicherung gespeichert: {name} ({size}).',
+    backupImportDone: 'Importiert: {books} Bücher, {progress} Fortschritte und {notes} Notizen.',
+    backupImportInvalid: 'Import nicht möglich: {reason}.',
+    backupPersisted: 'Das System löscht diese Daten nicht, um Speicher freizugeben.',
+    backupNotPersisted: 'Das System kann diese Daten löschen, wenn es Speicher braucht.',
+    backupPersistAction: 'Daten schützen',
+    backupStorageUnknown: 'Der Browser meldet den belegten Speicher nicht.',
     libraryFolderTitle: 'Bibliotheksordner',
     libraryFolderBody:
       'Wähle den Ordner, in dem deine Bibliothek liegt. PapelVivo importiert bereits vorhandene kompatible Bücher und speichert eine Kopie zum Offline-Lesen.',
@@ -2301,6 +2356,20 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     searchPlaceholder: 'Rechercher par titre ou auteur…',
     clearSearch: 'Effacer',
     settingsTitle: 'Paramètres d’écran et d’appareil',
+    backupTitle: 'Sauvegarde et espace',
+    backupDescription: 'Exporter ou restaurer livres, progression, notes et réglages',
+    backupBody:
+      'La sauvegarde est un fichier JSON avec les livres importés, la progression, les signets, les surlignages, les collections, les statistiques et les réglages. Les livres du catalogue ne sont pas inclus : ils viennent avec l’app. À l’import, rien n’est supprimé : ce que tu as reste, et le fichier s’y ajoute ou remplace les entrées de même id.',
+    backupExport: 'Exporter la sauvegarde',
+    backupImport: 'Importer une sauvegarde',
+    backupWorking: 'Traitement…',
+    backupExportDone: 'Sauvegarde enregistrée : {name} ({size}).',
+    backupImportDone: 'Importé : {books} livres, {progress} progressions et {notes} notes.',
+    backupImportInvalid: 'Import impossible : {reason}.',
+    backupPersisted: 'Le système ne supprimera pas ces données pour libérer de l’espace.',
+    backupNotPersisted: 'Le système peut supprimer ces données s’il manque d’espace.',
+    backupPersistAction: 'Protéger les données',
+    backupStorageUnknown: 'Le navigateur n’indique pas l’espace utilisé.',
     libraryFolderTitle: 'Dossier de la bibliothèque',
     libraryFolderBody:
       'Choisissez le dossier où vous gardez votre bibliothèque. PapelVivo importe les livres compatibles déjà présents et en garde une copie pour la lecture hors ligne.',
@@ -2874,6 +2943,20 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     searchPlaceholder: 'Cerca per titolo o autore…',
     clearSearch: 'Cancella ricerca',
     settingsTitle: 'Impostazioni schermo e dispositivo',
+    backupTitle: 'Backup e spazio',
+    backupDescription: 'Esporta o ripristina libri, avanzamento, note e impostazioni',
+    backupBody:
+      'Il backup è un file JSON con i libri importati, l’avanzamento, i segnalibri, le sottolineature, le raccolte, le statistiche e le impostazioni. I libri del catalogo non sono inclusi: arrivano con l’app. Importando non si cancella nulla: quello che hai resta, e il file si aggiunge o sostituisce le voci con lo stesso id.',
+    backupExport: 'Esporta backup',
+    backupImport: 'Importa backup',
+    backupWorking: 'Elaborazione…',
+    backupExportDone: 'Backup salvato: {name} ({size}).',
+    backupImportDone: 'Importati: {books} libri, {progress} avanzamenti e {notes} note.',
+    backupImportInvalid: 'Importazione non riuscita: {reason}.',
+    backupPersisted: 'Il sistema non eliminerà questi dati per liberare spazio.',
+    backupNotPersisted: 'Il sistema può eliminare questi dati se serve spazio.',
+    backupPersistAction: 'Proteggi i dati',
+    backupStorageUnknown: 'Il browser non indica lo spazio usato.',
     libraryFolderTitle: 'Cartella della libreria',
     libraryFolderBody:
       'Scegli la cartella in cui tieni la tua libreria. PapelVivo importa i libri compatibili già presenti e ne conserva una copia per la lettura offline.',
@@ -3447,6 +3530,20 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     searchPlaceholder: 'Buscar por título ou autor…',
     clearSearch: 'Limpar busca',
     settingsTitle: 'Configurações de tela e dispositivo',
+    backupTitle: 'Cópia e espaço',
+    backupDescription: 'Exporte ou recupere livros, progresso, notas e ajustes',
+    backupBody:
+      'A cópia é um arquivo JSON com os livros importados, o progresso, os marcadores, os destaques, as coleções, as estatísticas e os ajustes. Os livros do catálogo não entram: vêm com o app. Ao importar nada é apagado: o que você tem fica, e o arquivo soma ou substitui as entradas com o mesmo id.',
+    backupExport: 'Exportar cópia',
+    backupImport: 'Importar cópia',
+    backupWorking: 'Processando…',
+    backupExportDone: 'Cópia salva: {name} ({size}).',
+    backupImportDone: 'Importado: {books} livros, {progress} progressos e {notes} notas.',
+    backupImportInvalid: 'Não foi possível importar: {reason}.',
+    backupPersisted: 'O sistema não vai apagar estes dados para liberar espaço.',
+    backupNotPersisted: 'O sistema pode apagar estes dados se precisar de espaço.',
+    backupPersistAction: 'Proteger dados',
+    backupStorageUnknown: 'O navegador não informa o espaço usado.',
     libraryFolderTitle: 'Pasta da biblioteca',
     libraryFolderBody:
       'Escolhe a pasta onde guardas a tua biblioteca. O PapelVivo importa os livros compatíveis que já existam e guarda uma cópia para leitura offline.',
