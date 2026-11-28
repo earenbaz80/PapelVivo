@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag a compilar, con la v (por ejemplo v1.0.2)'
+        description: 'Tag a compilar: v1.0.2 o 1.0.2 (la v es opcional)'
         required: true
         type: string
 
@@ -36,12 +36,33 @@ jobs:
       IOS_EXPORT_METHOD: ${{ vars.IOS_EXPORT_METHOD || 'ad-hoc' }}
       IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
     steps:
+      # Mismo trato que el APK: `1.0.2` y `v1.0.2` valen igual, y un formato
+      # inválido falla acá con un mensaje propio, antes de tocar el checkout.
+      - name: Normalizar el tag
+        id: tag
+        env:
+          RAW_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          raw=$(printf '%s' "$RAW_TAG" | tr -d '[:space:]')
+          case "$raw" in
+            v*) tag="$raw" ;;
+            *) tag="v$raw" ;;
+          esac
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "El tag «$RAW_TAG» no tiene la forma vX.Y.Z (o X.Y.Z)." >&2
+            echo "Ejemplos válidos: v1.0.2, 1.0.2." >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Tag: $tag"
+
       - name: Checkout del tag
         uses: actions/checkout@v4
         with:
           # El árbol es el del tag que se pidió, no el de la rama desde la que se
           # lanzó: el IPA tiene que corresponder a ese release.
-          ref: ${{ inputs.tag }}
+          ref: ${{ steps.tag.outputs.tag }}
 
       - name: Comprobar los secretos de firma
         env:
@@ -192,7 +213,7 @@ jobs:
 
       - name: Exportar el IPA
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -220,7 +241,7 @@ jobs:
       - name: Adjuntar el IPA al release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
           set -euo pipefail
           tag="${TAG#v}"
@@ -233,7 +254,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: papelvivo-ipa-${{ inputs.tag }}
+          name: papelvivo-ipa-${{ steps.tag.outputs.tag }}
           path: dist/papelvivo-*.ipa
           if-no-files-found: warn
           retention-days: 14

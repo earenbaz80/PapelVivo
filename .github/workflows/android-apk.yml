@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag a compilar, con la v (por ejemplo v1.0.2)'
+        description: 'Tag a compilar: v1.0.2 o 1.0.2 (la v es opcional)'
         required: true
         type: string
 
@@ -29,17 +29,40 @@ jobs:
     name: APK universal
     runs-on: ubuntu-latest
     steps:
+      # Antes del checkout: el input puede llegar como `v1.0.2` o `1.0.2`, y con
+      # espacios de más. Se normaliza y se valida acá para que un formato
+      # inválido falle con este mensaje y no con el error de git del checkout
+      # («couldn't find remote ref»), que no dice qué corregir.
+      - name: Normalizar el tag
+        id: tag
+        env:
+          RAW_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          raw=$(printf '%s' "$RAW_TAG" | tr -d '[:space:]')
+          case "$raw" in
+            v*) tag="$raw" ;;
+            *) tag="v$raw" ;;
+          esac
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "El tag «$RAW_TAG» no tiene la forma vX.Y.Z (o X.Y.Z)." >&2
+            echo "Ejemplos válidos: v1.0.2, 1.0.2." >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Tag: $tag"
+
       - name: Checkout del tag
         uses: actions/checkout@v4
         with:
           # Lo que se compila es el árbol del tag, no el de la rama desde la que
           # se lanzó el workflow: así el APK no sale con otro contenido que el
           # del release que lo va a recibir.
-          ref: ${{ inputs.tag }}
+          ref: ${{ steps.tag.outputs.tag }}
 
       - name: Comprobar que el tag coincide con package.json
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
           set -euo pipefail
           version=$(grep -m1 '"version"' package.json | sed 's/.*: *"//; s/".*//')
@@ -137,7 +160,7 @@ jobs:
 
       - name: Compilar y validar el APK universal
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
           set -euo pipefail
           tag="${TAG#v}"
@@ -149,7 +172,7 @@ jobs:
       - name: Adjuntar el APK y publicar el release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
           set -euo pipefail
           tag="${TAG#v}"
@@ -163,7 +186,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: papelvivo-apk-${{ inputs.tag }}
+          name: papelvivo-apk-${{ steps.tag.outputs.tag }}
           path: |
             dist/papelvivo-*.apk
             dist/papelvivo-*.apk.sha256

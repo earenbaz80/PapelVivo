@@ -300,6 +300,11 @@ corrida durante 14 días, además de adjuntarlo al release.
 gh workflow run android-apk.yml -f tag=v1.0.1   # compila, adjunta y publica
 ```
 
+El input acepta `v1.0.1` o `1.0.1`. Antes del checkout el workflow le quita los
+espacios, le agrega la `v` si falta y valida la forma `vX.Y.Z`: un valor como
+`main` o `latest` falla ahí con un mensaje propio, no con el error de git del
+checkout.
+
 El release **nace en borrador**, y quien lo crea es el tag
 (`.github/workflows/tag-release.yml`): valida la versión y las notas, y lo deja
 con el cuerpo puesto y sin adjuntos. No firma nada ni necesita secretos.

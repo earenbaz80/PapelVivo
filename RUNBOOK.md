@@ -245,7 +245,7 @@ gh workflow run ios-ipa.yml -f tag=v1.0.2
 gh run list --limit 4
 ```
 
-El tag va como input (`-f tag=…`), no como `--ref`: el workflow hace checkout de ese tag, así que compila exactamente el árbol que se publica, se lance desde la rama que se lance. Desde la UI es *Actions → el workflow → Run workflow*, escribiendo el tag en el campo. *Re-run* sobre un run anterior reusa el tag con el que se lanzó.
+El tag va como input (`-f tag=…`), no como `--ref`: el workflow hace checkout de ese tag, así que compila exactamente el árbol que se publica, se lance desde la rama que se lance. Vale `v1.0.2` o `1.0.2`: el workflow lo normaliza (sin espacios, con la `v`) y valida la forma antes del checkout. Desde la UI es *Actions → el workflow → Run workflow*, escribiendo el tag en el campo. *Re-run* sobre un run anterior reusa el tag con el que se lanzó.
 
 #### Lo que no se puede deshacer
 
@@ -435,7 +435,8 @@ Queda fuera del log, y por lo tanto hay que probarlo a mano: instalar el APK en 
 | Síntoma en el log | Causa | Qué hacer |
 |---|---|---|
 | `Faltan secretos: …` | secreto ausente o con otro nombre | cargarlo y pedir el binario otra vez (`-f tag=…`) o *Re-run failed jobs* |
-| `reference not found` en el checkout | el input no es un tag existente: sin la `v`, con espacios, o un tag de otro repo | pasar `vX.Y.Z` exacto, como sale de `git tag -l` |
+| `El tag «…» no tiene la forma vX.Y.Z` | el input no es una versión: un nombre de rama, `latest`, o algo con otras letras | pasar `v1.0.2` (o `1.0.2`) |
+| `reference not found` en el checkout | el formato era válido pero ese tag no existe | crear el tag, o pasar uno que exista (`git tag -l`) |
 | `✖ huella del certificado: esperado 3D:07…, obtenido …` | el `.jks` cargado no es la clave de subida | corregir `ANDROID_KEYSTORE_BASE64` |
 | `El .p12 no dejó ninguna identidad de firma válida` | certificado caducado o exportado sin clave privada | reexportar el `.p12` |
 | `El perfil es para …, no para com.papelvivo.app` | perfil de otra app | descargar el correcto |
