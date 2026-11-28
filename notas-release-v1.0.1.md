@@ -1,0 +1,39 @@
+PapelVivo 1.0.1: lector de EPUB y cómic pensado para pantallas de tinta electrónica, en un APK que se instala sin pasar por Google Play.
+
+## Requisitos
+
+- Android 7.0 (API 24) o posterior.
+- No hace falta cuenta de Google ni Play Store.
+- Espacio libre para la app (4,7 MiB) y para tus libros.
+
+## Cómo instalarlo
+
+1. Bajá `papelvivo-1.0.1.apk` de este release.
+2. Abrí el archivo desde el navegador o desde el gestor de archivos del teléfono.
+3. Cuando Android lo pida, habilitá **instalar apps desconocidas** para la app con la que lo abriste: Ajustes → Apps → Acceso especial → Instalar apps desconocidas → elegí el navegador o el gestor.
+4. Tocá *Instalar* y después *Abrir*.
+
+Por cable, si tenés `adb`: `adb install papelvivo-1.0.1.apk`.
+
+## Verificar la descarga
+
+El release incluye `papelvivo-1.0.1.apk.sha256`. Poné los dos archivos en la misma carpeta y comprobá el hash:
+
+```bash
+sha256sum -c papelvivo-1.0.1.apk.sha256       # Linux
+shasum -a 256 -c papelvivo-1.0.1.apk.sha256   # macOS
+```
+
+Tiene que responder `papelvivo-1.0.1.apk: OK`. Si no coincide, el archivo llegó incompleto o alguien lo modificó: no lo instales.
+
+## Firma
+
+- APK universal, sin librerías nativas: sirve para cualquier arquitectura.
+- Firma APK Signature Scheme v2, con el certificado de subida de PapelVivo: `3D:07:CB:A0:…:02:13:4A`.
+
+## Antes de instalar
+
+- **No se instala encima de la versión de Play.** Esa la firma Google con Play App Signing y este APK va firmado con la clave de subida, así que Android lo rechaza con `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. Hay que desinstalar primero, y eso borra la biblioteca, porque vive sólo en el dispositivo. Al revés pasa lo mismo: volver a la versión de Play también exige desinstalar.
+- **Guardá el `.apk` o su hash** si vas a reinstalar más adelante: sólo se acepta una actualización firmada con esta misma clave.
+
+Versión `1.0.1` (versionCode `10001`).

@@ -62,7 +62,7 @@ pages-dist/
 dev-dist/
 .freebuff/
 
-# Notas de release que se pegan en GitHub y en Play Console: se escriben a mano y
-# no se versionan.
-notas-release-v*.md
+# Notas de Play Console: se escriben a mano y no se versionan.
+# Las de GitHub (notas-release-v*.md) sí van al repositorio: publish-release.sh
+# las usa como cuerpo del release y el workflow hace checkout del tag, no de main.
 notas-play-v*.txt

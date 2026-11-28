@@ -7,8 +7,10 @@
 #
 # El release se crea como **borrador** y sale de borrador apenas el APK está
 # adjunto, así nadie ve un release sin nada que instalar. Sin IPA —no hay macOS
-# en el flujo— el APK solo alcanza. Necesita `gh` en el PATH y `GH_TOKEN` con
-# permiso de escritura sobre los releases.
+# en el flujo— el APK solo alcanza. El cuerpo del release son las notas del
+# repositorio (`notas-release-<versión>.md`); sin ese archivo el script falla
+# antes de crear nada. Necesita `gh` en el PATH y `GH_TOKEN` con permiso de
+# escritura sobre los releases.
 set -euo pipefail
 
 tag="${1:-}"
@@ -26,7 +28,30 @@ version="${tag#v}"
 apk_name="papelvivo-${version}.apk"
 ipa_name="papelvivo-${version}.ipa"
 
-# 0. Verificar los archivos antes de crear nada: un release en borrador vacío
+# 0a. El cuerpo sale de las notas versionadas, no de `--generate-notes`: ese
+#     modo dejaba sólo «Full Changelog», así que la ficha de instalación
+#     (requisitos, verificación del hash, aviso sobre Play) nunca llegaba a
+#     quien descarga. Sin el archivo de la versión del tag no se crea nada:
+#     un release con el cuerpo vacío es exactamente lo que hay que evitar.
+#     Se buscan dos ubicaciones: la raíz del directorio actual (los workflows
+#     corren desde el checkout) y la carpeta de arriba del script. La relativa
+#     va primero porque una ruta absoluta armada con `$PWD` puede no abrir en
+#     rutas con tildes o guiones en otra normalización Unicode.
+script_dir=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+notes_file=""
+for candidate in "notas-release-${version}.md" "${script_dir}/../notas-release-${version}.md"; do
+  if [ -f "$candidate" ]; then
+    notes_file="$candidate"
+    break
+  fi
+done
+if [ -z "$notes_file" ]; then
+  echo "Falta notas-release-${version}.md: el release $tag lo usa como cuerpo." >&2
+  echo "Escribilo en la raíz del repositorio y commiteálo antes de empujar el tag." >&2
+  exit 1
+fi
+
+# 0b. Verificar los archivos antes de crear nada: un release en borrador vacío
 #    se queda ahí, invisible, y después estorba al reintentar.
 for file in "$@"; do
   if [ ! -f "$file" ]; then
@@ -41,7 +66,7 @@ for attempt in 1 2 3 4 5; do
   if gh release view "$tag" > /dev/null 2>&1; then
     break
   fi
-  gh release create "$tag" --draft --title "PapelVivo $version" --generate-notes > /dev/null 2>&1 || true
+  gh release create "$tag" --draft --title "PapelVivo $version" --notes-file "$notes_file" > /dev/null 2>&1 || true
   # Revisar enseguida: si el create funcionó no hace falta esperar.
   if gh release view "$tag" > /dev/null 2>&1; then
     break
@@ -50,6 +75,14 @@ for attempt in 1 2 3 4 5; do
 done
 if ! gh release view "$tag" > /dev/null; then
   echo "No se pudo crear ni encontrar el release $tag." >&2
+  exit 1
+fi
+
+# 1b. Las notas se reescriben siempre: el release pudo crearlo una corrida
+#     anterior (o un tag viejo) con otro cuerpo, y este script es el único que
+#     lo arma. Un release ya publicado también se corrige acá.
+if ! gh release edit "$tag" --notes-file "$notes_file" > /dev/null; then
+  echo "No se pudieron poner las notas de $notes_file en el release $tag." >&2
   exit 1
 fi
 

@@ -179,7 +179,7 @@ cd android && ./gradlew bundleRelease     # app/build/outputs/bundle/release/app
   herramienta lo pide, pero el build usa 21.
 - **Versión única**: `android/app/build.gradle` lee `package.json` y calcula
   `versionName` (tal cual) y `versionCode` = major×10000 + minor×100 + patch. Hoy
-  `1.0.1` → `versionCode 10001`, `versionName "1.0.1"`. Para subir de versión se
+  `1.0.2` → `versionCode 10002`, `versionName "1.0.2"`. Para subir de versión se
   cambia sólo `package.json`.
 - **Firma**: `android/keystore.properties` + `android/papelvivo-upload.jks`
   (PKCS12, RSA 4096, 10.000 días), ambos en `.gitignore` y con permisos 600. Es la
@@ -292,7 +292,11 @@ git push origin v1.0.1   # dispara el workflow y crea/actualiza el release
 
 El release **nace en borrador**. `scripts/publish-release.sh` lo crea así,
 adjunta lo que le pasan y lo publica apenas está `papelvivo-<versión>.apk`, sin
-esperar al IPA: iOS es opcional, y si algún día se compila, el IPA se suma al
+esperar al IPA. El cuerpo del release son las notas versionadas
+(`notas-release-<versión>.md`, al lado del README): el script las usa en vez de
+`--generate-notes` —que dejaba sólo «Full Changelog»— y falla si el archivo de la
+versión del tag no existe, así que hay que escribirlo y commitearlo antes de
+empujar el tag: iOS es opcional, y si algún día se compila, el IPA se suma al
 mismo release. Los dos workflows corren ese mismo script, que resuelve la
 carrera: el del APK publica, y el del IPA lo toma como éxito tanto si llega
 antes como si llega después. Si el APK no se sube, el release queda en borrador y
@@ -426,8 +430,8 @@ desarrollo y el certificado de desarrollo.
   gastar minutos de macOS.
 
 La versión sale de `package.json` y la inyecta `ios-ipa.yml` al archivar, sin
-tocar el proyecto: `xcodebuild archive` recibe `MARKETING_VERSION=1.0.1` y
-`CURRENT_PROJECT_VERSION=10001`, el mismo número que el `versionCode` de Android.
+tocar el proyecto: `xcodebuild archive` recibe `MARKETING_VERSION=1.0.2` y
+`CURRENT_PROJECT_VERSION=10002`, el mismo número que el `versionCode` de Android.
 El `.pbxproj` conserva `1.0` y `1` como valores de reserva, para compilar a mano
 desde Xcode sin pasar por el workflow. El llavero temporal, el perfil instalado y
 `build/` se borran en un paso `if: always()`.

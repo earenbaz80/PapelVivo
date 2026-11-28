@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
 /**
  * Prueba `scripts/publish-release.sh` contra un `gh` falso: comprueba que el
- * release nace en borrador, que se publica apenas está el APK y que el IPA es
- * opcional —si llega, se suma al mismo release—.
+ * release nace en borrador, que su cuerpo son las notas de `notas-release-<versión>.md`,
+ * que se publica apenas está el APK y que el IPA es opcional —si llega, se suma
+ * al mismo release—.
  *
  *   bun scripts/check-release-draft.mjs
  *
@@ -22,6 +23,7 @@ const VERSION = TAG.slice(1);
 const APK = `papelvivo-${VERSION}.apk`;
 const SHA = `${APK}.sha256`;
 const IPA = `papelvivo-${VERSION}.ipa`;
+const NOTES = `# PapelVivo ${VERSION}\n\n## Requisitos\n\n- Android 7.0 o posterior.\n\n## Cómo instalarlo\n\n1. Bajá el APK de este release.\n`;
 
 // `gh` de mentira: imita release view/create/upload/edit sobre dos archivos.
 // Sin ${...} ni backticks para poder incrustarlo tal cual.
@@ -58,6 +60,14 @@ create)
     die "release already exists (lo creó el otro job)"
   fi
   case " $* " in *" --draft "*) ;; *) die "create sin --draft" ;; esac
+  notes=""; prev=""
+  for arg in "$@"; do
+    if [ "$prev" = "--notes-file" ]; then notes="$arg"; fi
+    prev="$arg"
+  done
+  [ -n "$notes" ] || die "create sin --notes-file"
+  [ -f "$notes" ] || die "notas inexistentes: $notes"
+  cp "$notes" "$dir/body"
   echo draft > "$state"; : > "$assets"
   ;;
 upload)
@@ -71,7 +81,20 @@ upload)
   done
   ;;
 edit)
-  case " $* " in *" --draft=false "*) ;; *) die "edit no soportado" ;; esac
+  notes=""; prev=""; publish=""
+  for arg in "$@"; do
+    if [ "$prev" = "--notes-file" ]; then notes="$arg"; fi
+    case "$arg" in --draft=false) publish=1 ;; esac
+    prev="$arg"
+  done
+  if [ -n "$notes" ]; then
+    [ -f "$notes" ] || die "notas inexistentes: $notes"
+    cp "$notes" "$dir/body"
+  fi
+  if [ -z "$publish" ]; then
+    [ -n "$notes" ] || die "edit no soportado"
+    exit 0
+  fi
   if [ "$FAKE_GH_RACE" = "1" ]; then echo published > "$state"; die "already published by the other job"; fi
   [ "$(cat "$state")" = "draft" ] || die "already published"
   echo published > "$state"
@@ -96,6 +119,10 @@ function setup() {
   fs.mkdirSync(dist);
   fs.writeFileSync(path.join(bin, 'gh'), FAKE_GH, { mode: 0o755 });
   for (const name of [APK, SHA, IPA]) fs.writeFileSync(path.join(dist, name), '');
+  // Las notas de la versión viven junto a los archivos que se publican: el
+  // script las busca en el directorio actual, que es lo que hace el workflow
+  // desde la raíz del checkout.
+  fs.writeFileSync(path.join(dist, `notas-release-${VERSION}.md`), NOTES);
   return {
     dir,
     dist,
@@ -118,9 +145,15 @@ function releaseAssets(ctx) {
   return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).sort();
 }
 
+function releaseBody(ctx) {
+  const file = path.join(ctx.dir, 'state', 'body');
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+}
+
 function run(ctx, files, extraEnv = {}) {
   fs.mkdirSync(path.join(ctx.dir, 'state'), { recursive: true });
   const result = spawnSync('bash', [SCRIPT, ...files], {
+    cwd: ctx.dist,
     env: { ...ctx.env, ...extraEnv },
     encoding: 'utf8',
   });
@@ -145,6 +178,8 @@ const asset = (ctx, name) => path.join(ctx.dist, name);
     JSON.stringify(releaseAssets(ctx))
   );
   check('APK solo: lo dice en el log', result.output.includes('publicado con el APK (sin IPA)'), result.output.trim());
+  check('APK solo: el cuerpo son las notas de la versión', releaseBody(ctx) === NOTES, releaseBody(ctx).slice(0, 80));
+  check('APK solo: no queda el «Full Changelog» genérico', !releaseBody(ctx).includes('Full Changelog'), releaseBody(ctx).slice(0, 80));
   fs.rmSync(ctx.dir, { recursive: true, force: true });
 }
 
@@ -235,6 +270,19 @@ const asset = (ctx, name) => path.join(ctx.dist, name);
   check('archivo inexistente: exit 1', missing.status === 1, `exit ${missing.status}`);
   check('sin tag: exit 1', noTag.status === 1, `exit ${noTag.status}`);
   check('errores: no crea release', releaseState(ctx) === 'sin release', releaseState(ctx));
+  fs.rmSync(ctx.dir, { recursive: true, force: true });
+}
+
+// 9. Sin notas de la versión: falla antes de crear el release.
+{
+  const ctx = setup();
+  const tag = 'v9.9.9';
+  const apk = 'papelvivo-9.9.9.apk';
+  fs.writeFileSync(asset(ctx, apk), '');
+  const result = run(ctx, [tag, asset(ctx, apk)]);
+  check('sin notas: exit 1', result.status === 1, `exit ${result.status}`);
+  check('sin notas: nombra el archivo de la versión', result.output.includes('notas-release-9.9.9.md'), result.output.trim());
+  check('sin notas: no crea el release', releaseState(ctx) === 'sin release', releaseState(ctx));
   fs.rmSync(ctx.dir, { recursive: true, force: true });
 }
 
