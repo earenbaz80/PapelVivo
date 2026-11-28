@@ -1,0 +1,94 @@
+name: Release en borrador
+
+# Lo único que dispara un tag `v*`. Valida que el tag coincida con package.json,
+# que las notas del release existan y que el tag las traiga, y deja el release
+# **en borrador** con ese cuerpo. No firma nada y no necesita secretos: los
+# binarios se piden aparte, con `workflow_dispatch`, porque firmar depende de
+# claves que el repositorio puede no tener (ver RUNBOOK → «Los ocho secretos que
+# faltan»).
+#
+# El borrador no es visible para quien no tiene permiso de escritura, así que un
+# tag sin APK no publica un release vacío: `publish-release.sh` lo publica
+# recién cuando el APK está adjunto.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-draft-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    name: Release en borrador
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          # Fijado a la serie con la que se generó bun.lock: un Bun más nuevo
+          # puede migrar el lockfile y hacer fallar --frozen-lockfile.
+          bun-version: 1.4.x
+
+      - name: Comprobar que el tag coincide con package.json
+        run: |
+          set -euo pipefail
+          version=$(grep -m1 '"version"' package.json | sed 's/.*: *"//; s/".*//')
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$tag" != "$version" ]; then
+            echo "El tag $GITHUB_REF_NAME no coincide con package.json ($version)." >&2
+            exit 1
+          fi
+          echo "Tag y versión: $version"
+
+      # La misma regla que `verify`: el archivo existe, no está vacío y el tag
+      # trae ese mismo texto. Acá importa el doble, porque el cuerpo del
+      # borrador es la nota del árbol del tag y nadie lo revisa antes de
+      # publicar.
+      - name: Comprobar las notas del release
+        run: bun run check:release-notes
+
+      - name: Crear o actualizar el borrador
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          notes="notas-release-${tag}.md"
+          # Idempotente: un tag reempujado con --force reescribe las notas del
+          # mismo release en vez de fallar por «already exists». Si ya estaba
+          # publicado, se le corrigen las notas y sigue publicado.
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release edit "$tag" --notes-file "$notes" > /dev/null
+            echo "Release $tag ya existía: notas actualizadas desde $notes."
+          else
+            gh release create "$tag" --draft --title "PapelVivo $version" --notes-file "$notes" > /dev/null
+            echo "Release $tag creado en borrador con las notas de $notes."
+          fi
+          gh release view "$tag" --json isDraft,assets -q '{borrador: .isDraft, adjuntos: [.assets[].name]}'
+
+      # El resumen del run es donde uno mira cuando el tag ya está empujado y el
+      # release sigue sin binarios: deja el comando exacto, con el tag puesto.
+      - name: Resumen
+        run: |
+          set -euo pipefail
+          {
+            echo "### Release ${GITHUB_REF_NAME} en borrador"
+            echo
+            echo "Los binarios firmados se piden a mano:"
+            echo
+            echo '```bash'
+            echo "gh workflow run android-apk.yml -f tag=${GITHUB_REF_NAME}"
+            echo "gh workflow run ios-ipa.yml -f tag=${GITHUB_REF_NAME}"
+            echo '```'
+            echo
+            echo "El release se publica solo cuando el APK está adjunto."
+          } >> "$GITHUB_STEP_SUMMARY"

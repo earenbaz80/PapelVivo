@@ -4,20 +4,26 @@ name: IPA de iOS
 # `xcodebuild archive` y `-exportArchive`. El certificado y el provisioning
 # profile salen de secretos, nunca del repositorio.
 #
+# Se pide a mano, con el tag como input, y no en cada push de tag: publicar el
+# tag no depende de tener una cuenta de Apple, y este job necesita cuatro
+# secretos que el repositorio puede no tener.
+#
 # Sin Apple Developer Program no hay certificado de distribución ni profile: el
 # trabajo falla a propósito en el paso «Comprobar los secretos de firma» antes
 # de gastar minutos de macOS.
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag a compilar, con la v (por ejemplo v1.0.2)'
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: ipa-${{ github.ref }}
+  group: ipa-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -30,8 +36,12 @@ jobs:
       IOS_EXPORT_METHOD: ${{ vars.IOS_EXPORT_METHOD || 'ad-hoc' }}
       IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
     steps:
-      - name: Checkout
+      - name: Checkout del tag
         uses: actions/checkout@v4
+        with:
+          # El árbol es el del tag que se pidió, no el de la rama desde la que se
+          # lanzó: el IPA tiene que corresponder a ese release.
+          ref: ${{ inputs.tag }}
 
       - name: Comprobar los secretos de firma
         env:
@@ -181,6 +191,8 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Exportar el IPA
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -200,27 +212,28 @@ jobs:
             -archivePath build/PapelVivo.xcarchive \
             -exportOptionsPlist build/ExportOptions.plist \
             -exportPath build/ipa
-          tag="${GITHUB_REF_NAME#v}"
+          tag="${TAG#v}"
           mkdir -p dist
           cp build/ipa/*.ipa "dist/papelvivo-${tag}.ipa"
           ls -l "dist/papelvivo-${tag}.ipa"
 
       - name: Adjuntar el IPA al release
-        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          tag="${GITHUB_REF_NAME#v}"
-          # El APK ya publicó el release; acá sólo se suma el IPA. Si llegara
-          # antes que el APK, queda en borrador y lo publica el workflow del APK.
-          bash scripts/publish-release.sh "$GITHUB_REF_NAME" "dist/papelvivo-${tag}.ipa"
+          tag="${TAG#v}"
+          # El release ya existe —lo dejó el tag en borrador— y lo publica el
+          # APK. Si el IPA llega primero, se adjunta y el release sigue en
+          # borrador hasta que esté el APK.
+          bash scripts/publish-release.sh "$TAG" "dist/papelvivo-${tag}.ipa"
 
       - name: Guardar el IPA como artefacto
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: papelvivo-ipa-${{ github.ref_name }}
+          name: papelvivo-ipa-${{ inputs.tag }}
           path: dist/papelvivo-*.ipa
           if-no-files-found: warn
           retention-days: 14

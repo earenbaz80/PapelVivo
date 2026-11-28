@@ -1,20 +1,27 @@
 name: APK universal
 
-# Compila el APK universal de release en cada tag `v*` y lo adjunta al release.
+# Compila el APK universal de release y lo adjunta al release del tag. Se pide a
+# mano, con el tag como input, y no sale en cada push de tag: firmar necesita
+# cuatro secretos que el repositorio puede no tener, y un tag de documentación no
+# tiene por qué dejar un job en rojo. El tag, solo, ya deja el release en
+# borrador con sus notas (`tag-release.yml`).
+#
 # No toca el camino del AAB que va a Play: usa `scripts/build-apk.mjs`, que hace
 # build:store, la copia a Android y `assembleRelease`, y valida versión, SDK
 # destino, firma, contenido web y frescura antes de publicar nada.
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag a compilar, con la v (por ejemplo v1.0.2)'
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: apk-${{ github.ref }}
+  group: apk-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -22,23 +29,26 @@ jobs:
     name: APK universal
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout del tag
         uses: actions/checkout@v4
+        with:
+          # Lo que se compila es el árbol del tag, no el de la rama desde la que
+          # se lanzó el workflow: así el APK no sale con otro contenido que el
+          # del release que lo va a recibir.
+          ref: ${{ inputs.tag }}
 
       - name: Comprobar que el tag coincide con package.json
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           version=$(grep -m1 '"version"' package.json | sed 's/.*: *"//; s/".*//')
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            tag="${GITHUB_REF_NAME#v}"
-            if [ "$tag" != "$version" ]; then
-              echo "El tag $GITHUB_REF_NAME no coincide con package.json ($version)." >&2
-              exit 1
-            fi
-            echo "Tag y versión: $version"
-          else
-            echo "Ejecución manual: versión de package.json $version"
+          tag="${TAG#v}"
+          if [ "$tag" != "$version" ]; then
+            echo "El tag $TAG no coincide con package.json ($version)." >&2
+            exit 1
           fi
+          echo "Tag y versión: $version"
 
       - name: Comprobar los secretos de firma
         env:
@@ -126,32 +136,34 @@ jobs:
           echo "Keystore listo (alias $ANDROID_KEY_ALIAS)."
 
       - name: Compilar y validar el APK universal
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          tag="${GITHUB_REF_NAME#v}"
+          tag="${TAG#v}"
           bun scripts/build-apk.mjs --copy="dist/papelvivo-${tag}.apk"
           # Nombre relativo para que `sha256sum -c` funcione junto al .apk.
           (cd dist && sha256sum "papelvivo-${tag}.apk" > "papelvivo-${tag}.apk.sha256")
           cat "dist/papelvivo-${tag}.apk.sha256"
 
       - name: Adjuntar el APK y publicar el release
-        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          tag="${GITHUB_REF_NAME#v}"
+          tag="${TAG#v}"
           # El release nace en borrador y lo publica el script apenas está el
           # APK: el IPA es opcional y, si llega, se suma a un release ya
           # publicado.
-          bash scripts/publish-release.sh "$GITHUB_REF_NAME" \
+          bash scripts/publish-release.sh "$TAG" \
             "dist/papelvivo-${tag}.apk" "dist/papelvivo-${tag}.apk.sha256"
 
       - name: Guardar el APK como artefacto
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: papelvivo-apk-${{ github.ref_name }}
+          name: papelvivo-apk-${{ inputs.tag }}
           path: |
             dist/papelvivo-*.apk
             dist/papelvivo-*.apk.sha256

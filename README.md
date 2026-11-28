@@ -247,15 +247,26 @@ versión de Play antes de instalarlo.
 
 ### APK universal desde GitHub Actions
 
-`.github/workflows/android-apk.yml` compila el APK en cada tag `v*` (y también
-a mano con *Run workflow*) y lo adjunta al release de ese tag. No toca el camino
-del AAB que va a Play: usa `scripts/build-apk.mjs`, el mismo flujo local, y el
-release de Play sigue armándose con `bundleRelease`, `build-apks.mjs` y
-`release-android.mjs` como siempre.
+El tag y los binarios son dos pasos distintos. El tag no firma nada: valida la
+versión y las notas y deja el release **en borrador**, sin secretos. Los
+binarios firmados se piden a mano, porque firmarlos depende de claves que el
+repositorio puede no tener (y un tag de documentación no tiene por qué dejar un
+job en rojo).
+
+| Acción | Workflow | Qué deja |
+|---|---|---|
+| `git push origin v1.0.2` | `tag-release.yml` | el release en borrador, con las notas y sin adjuntos |
+| `gh workflow run android-apk.yml -f tag=v1.0.2` | `android-apk.yml` | el APK adjunto y el release publicado |
+| `gh workflow run ios-ipa.yml -f tag=v1.0.2` | `ios-ipa.yml` | el IPA adjunto, si hay certificado y perfil |
+
+`android-apk.yml` no toca el camino del AAB que va a Play: usa
+`scripts/build-apk.mjs`, el mismo flujo local, y el release de Play sigue
+armándose con `bundleRelease`, `build-apks.mjs` y `release-android.mjs` como
+siempre.
 
 El keystore no está en el repo: se carga desde cuatro secretos del repositorio
 (*Settings → Secrets and variables → Actions*), que con los cuatro de iOS suman
-los ocho que necesitan los dos workflows del tag. La lista de los ocho, qué rompe
+los ocho que necesitan los dos workflows de firma. La lista de los ocho, qué rompe
 cada uno y el estado de los runs de `v1.0.1`, en
 [Los ocho secretos que faltan](RUNBOOK.md#los-ocho-secretos-que-faltan).
 
@@ -281,29 +292,32 @@ en el runner, comprueba con `keytool` que el alias exista y los borra en un paso
 secreto trae otra clave el trabajo falla en vez de publicar un APK firmado
 distinto.
 
-Antes de compilar verifica que el tag coincida con `package.json` (`v1.0.1` ↔
-`1.0.1`) y aborta si no; después deja el APK como artefacto de la corrida
-durante 14 días, además de adjuntarlo al release.
+Antes de compilar verifica que el tag del input coincida con `package.json`
+(`v1.0.1` ↔ `1.0.1`) y aborta si no; después deja el APK como artefacto de la
+corrida durante 14 días, además de adjuntarlo al release.
 
 ```bash
-git tag v1.0.1
-git push origin v1.0.1   # dispara el workflow y crea/actualiza el release
+gh workflow run android-apk.yml -f tag=v1.0.1   # compila, adjunta y publica
 ```
 
-El release **nace en borrador**. `scripts/publish-release.sh` lo crea así,
-adjunta lo que le pasan y lo publica apenas está `papelvivo-<versión>.apk`, sin
-esperar al IPA. El cuerpo del release son las notas versionadas
-(`notas-release-v<versión>.md`, al lado del README, con la misma `v` que el tag).
-El script las usa en vez de `--generate-notes` —que dejaba sólo «Full
-Changelog»—, así que hay que escribirlas y commitearlas en el commit del tag:
-iOS es opcional, y si algún día se compila, el IPA se suma al mismo release. Los dos workflows corren ese mismo script, que resuelve la
-carrera: el del APK publica, y el del IPA lo toma como éxito tanto si llega
-antes como si llega después. Si el APK no se sube, el release queda en borrador y
-sólo lo ven los que tienen permiso de escritura.
+El release **nace en borrador**, y quien lo crea es el tag
+(`.github/workflows/tag-release.yml`): valida la versión y las notas, y lo deja
+con el cuerpo puesto y sin adjuntos. No firma nada ni necesita secretos.
+`scripts/publish-release.sh` lo completa y lo publica apenas está
+`papelvivo-<versión>.apk`, sin esperar al IPA. El cuerpo del release son las
+notas versionadas (`notas-release-v<versión>.md`, al lado del README, con la
+misma `v` que el tag). El script las usa en vez de `--generate-notes` —que
+dejava sólo «Full Changelog»—, así que hay que escribirlas y commitearlas en el
+commit del tag: ese mismo texto es el que exige `tag-release.yml` al empujarlo.
+El IPA es opcional; si lo compilás, se suma al mismo release. Los dos workflows
+de firma corren ese mismo script, que resuelve cualquier orden de llegada: el del
+APK publica, y el del IPA lo toma como éxito tanto si llega antes como si llega
+después. Mientras el APK no se suba, el release queda en borrador y sólo lo ven
+los que tienen permiso de escritura.
 
-`check:release-notes` —dentro de `verify` y como paso propio en los dos
-workflows, siempre antes de compilar— controla las tres cosas que hacen que el
-cuerpo salga bien:
+`check:release-notes` —dentro de `verify` y como paso propio en los tres
+workflows, siempre antes de publicar nada— controla las tres cosas que hacen que
+el cuerpo salga bien:
 
 - que exista `notas-release-v<versión>.md`, con la `v` del tag, en la raíz del
   repositorio;
@@ -379,6 +393,9 @@ edita y se publica; los adjuntos que falten se agregan ahí mismo.
 —que ya publicó el workflow del APK si llegó primero— y lo deja como artefacto
 de la corrida durante 14 días.
 
+Como el del APK, no se dispara con el tag: se pide a mano con `gh workflow run
+ios-ipa.yml -f tag=<tag>` o *Run workflow* escribiendo el tag en el campo.
+
 El proyecto usa SwiftPM (`CapApp-SPM`), así que no hay `pod install`. Para que
 `xcodebuild` pueda archivar sin Xcode abierto, el esquema `App` queda compartido
 en `ios/App/App.xcodeproj/xcshareddata/xcschemes/App.xcscheme`.
@@ -396,6 +413,9 @@ en `ios/App/App.xcodeproj/xcshareddata/xcschemes/App.xcscheme`.
 
 Variable opcional del repositorio: `IOS_EXPORT_METHOD` con `ad-hoc` (por
 defecto), `development` o `app-store-connect`.
+
+Cómo generarlos, cargarlos por `gh` sin que los valores pasen por la pantalla y
+comprobar que quedaron: [Los ocho secretos que faltan](RUNBOOK.md#los-ocho-secretos-que-faltan).
 
 #### Qué certificado y qué perfil, según el método
 
@@ -435,6 +455,11 @@ rm cert.b64 perfil.b64
 
 El perfil se descarga de *developer.apple.com → Certificates, Identifiers &
 Profiles → Profiles* (no desde Xcode, que lo genera con otro nombre).
+
+Ese circuito asume un Mac con el certificado en el Llavero. Sin Mac se hace todo
+igual desde Linux con `openssl` —clave privada y CSR, `.cer` → `.p12`, y el
+perfil se inspecciona con `openssl smime`—; el paso a paso, con las mismas
+comprobaciones que hace el runner, está en [Los ocho secretos que faltan](RUNBOOK.md#los-ocho-secretos-que-faltan).
 
 #### Cómo se instala el IPA
 
