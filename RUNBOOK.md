@@ -472,7 +472,10 @@ de archivo, 20 000 entradas, `backup.json` de hasta 32 MiB, cada imagen de hasta
 El tope de archivo bajó de 400 a 150 MiB por la medición de «Cuánto pesa»: al
 importar se copia el contenedor entero a memoria y el pico ronda 3,7× su tamaño,
 así que 400 MiB pedían ~1,5 GB y reventaban un móvil de gama media; 150 MiB
-piden ~550 MB, que sí entra. Un respaldo más grande que el tope se rechaza al
+piden ~550 MB, que sí entra. **El mismo tope rige para exportar**: si con libros
+el contenedor pasaría de 150 MiB, la exportación se corta antes de armar el ZIP
+y el mensaje propone exportar sin libros, en vez de generar un archivo que la
+propia app rechazaría al abrirlo. Un respaldo más grande que el tope se rechaza al
 importar con el mensaje `el archivo pasa de 150 MiB`.
 
 Nada se borra. El progreso gana por `lastReadAt` más reciente —un respaldo viejo

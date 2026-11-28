@@ -25,6 +25,7 @@ import {
   applyBackup,
   estimateBackupBytes,
   exportBackup,
+  MAX_BACKUP_BYTES,
   parseBackup,
   previewBackup,
 } from '../src/utils/libraryBackup.ts';
@@ -263,6 +264,29 @@ check(
   'y la página del cómic también',
   guardado?.blobs['comic-0']?.size === PAGINA_REAL.length,
   String(guardado?.blobs['comic-0']?.size)
+);
+
+console.log('Tope del contenedor: el export no genera lo que el import rechaza');
+
+check('el tope es de 150 MiB', MAX_BACKUP_BYTES === 150 * 1024 * 1024, String(MAX_BACKUP_BYTES));
+
+let rechazadoPorTope = null;
+try {
+  await exportBackup({ ...emptyState() }, { includeBooks: true, maxBytes: 1024 });
+} catch (error) {
+  rechazadoPorTope = error;
+}
+check('con libros, un respaldo que pasa el tope se rechaza', rechazadoPorTope instanceof Error, String(rechazadoPorTope));
+check(
+  'y el mensaje propone exportar sin libros',
+  rechazadoPorTope?.message?.includes('sin libros') === true,
+  rechazadoPorTope?.message
+);
+const sinLibrosConTope = await exportBackup({ ...emptyState() }, { maxBytes: 2048 });
+check(
+  'sin libros se exporta igual con un tope chico',
+  sinLibrosConTope.books === 0 && sinLibrosConTope.bytes <= 2048,
+  String(sinLibrosConTope.bytes)
 );
 
 console.log('Importación: las imágenes son archivos, no base64');

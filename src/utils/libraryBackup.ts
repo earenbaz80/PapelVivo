@@ -107,6 +107,11 @@ export interface BackupOptions {
    * importados y sus imágenes, como archivos binarios dentro del contenedor.
    */
   includeBooks?: boolean;
+  /**
+   * Tope del contenedor que se genera; por defecto `MAX_BACKUP_BYTES`. Existe
+   * para poder probar el rechazo sin armar cientos de megabytes.
+   */
+  maxBytes?: number;
 }
 
 export interface ApplyOptions {
@@ -242,12 +247,26 @@ export async function exportBackup(
   state: BackupState,
   options: BackupOptions = {}
 ): Promise<{ fileName: string; blob: Blob; bytes: number; books: number }> {
+  const limit = options.maxBytes ?? MAX_BACKUP_BYTES;
+  const tooBig = () =>
+    new Error(`el respaldo pasa de ${Math.round(limit / 1024 / 1024)} MiB; exportalo sin libros`);
+
   const JSZip = await loadJSZip();
   const zip = new JSZip();
   const books: BackupBook[] = [];
 
   if (options.includeBooks === true) {
     const records = await readStoredBookRecords();
+    // El mismo techo que el import: un contenedor que después no se puede abrir
+    // no sirve, y armarlo pide memoria de más. Se revisa antes de generar el
+    // ZIP, cuando sólo hay que sumar tamaños.
+    const imageBytes = records.reduce(
+      (total, record) =>
+        total +
+        Object.values(record.blobs ?? {}).reduce((sum, image) => sum + image.size, 0),
+      0
+    );
+    if (estimateBackupBytes(state) + imageBytes > limit) throw tooBig();
     for (const record of records) {
       const { entry, files } = await recordToBackupBook(record);
       books.push(entry);
@@ -261,6 +280,9 @@ export async function exportBackup(
 
   zip.file(MANIFEST, `${JSON.stringify(payload, null, 2)}\n`, { compression: 'STORE' });
   const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+  // Segundo control, ya sobre el tamaño real: las cabeceras del ZIP no se
+  // sumaron en el cálculo previo.
+  if (blob.size > limit) throw tooBig();
   return { fileName: backupFileName(), blob, bytes: blob.size, books: books.length };
 }
 
