@@ -13,10 +13,14 @@ Lo que **no** está acá, porque ya está en el README:
 
 ```bash
 bun run --bun verify                       # tiene que terminar en "Artefactos al día…"
-git describe --tags --exact-match main     # el tag que vas a empujar
 git status --porcelain                     # vacío
+git describe --tags --exact-match main     # el tag que vas a empujar
+git rev-parse v1.0.1^{commit} main         # dos líneas con el mismo SHA
 git merge-base --is-ancestor origin/main main && echo "fast-forward ok"
+ssh -T git@github.com && git ls-remote origin   # ver «Verificar antes de empujar»
 ```
+
+Las dos últimas son las que cambian de significado si alguna vez se reescribió la historia: mientras `origin/main` siga siendo ancestro de `main`, el push es normal y la historia reescrita no obliga a forzar nada. Si esa línea falla, pará y revisá el remoto antes de pensar en `--force`.
 
 El keystore que se sube como secreto tiene que firmar con la huella que valida el workflow. Si no coincide, el job del APK falla en la validación aunque la firma sea técnicamente correcta:
 
@@ -114,11 +118,13 @@ Para volver a HTTPS —por ejemplo para leer sin credenciales, ya que el repo es
 ## 2. Orden de empuje
 
 ```bash
-git push origin main       # 1
+git push -u origin main    # 1: el -u, sólo la primera vez, deja el upstream configurado
 git push origin v1.0.1     # 2
 ```
 
 Primero la rama, después el tag. Si empujás sólo el tag, GitHub lo acepta y crea el release, pero el commit queda fuera de `main` hasta que empujes la rama, y el repo se ve incoherente: un release apuntando a un commit que la rama no tiene.
+
+El `-u` sólo hace falta la primera vez: deja `main` siguiendo a `origin/main`, y a partir de ahí `git status` muestra cuántos commits hay adelante o atrás. Con el upstream ya configurado, el primer comando se reduce a `git push origin main`.
 
 Qué dispara cada uno:
 
@@ -202,9 +208,13 @@ Rehacer un tag mal puesto:
 ```bash
 git tag -d v1.0.1
 git tag -a v1.0.1 -m "PapelVivo 1.0.1 (versionCode 10001)" main
-git push --force origin v1.0.1
+git push --force origin v1.0.1     # sólo si el tag ya estaba en GitHub
 ```
+
+Si el tag todavía no está en GitHub, terminá en el segundo comando: no hay nada que forzar. Ya publicado, el `--force` es obligatorio —un tag no avanza solo— y vuelve a disparar los dos workflows; el release se reutiliza por nombre, así que el borrador se actualiza en vez de duplicarse.
 
 ## 7. Tags siguientes
 
 Se repite desde el paso 1 con el número nuevo. Antes hay que subir `version` en `package.json` y volver a compilar: el workflow del APK aborta si el tag no coincide con `package.json`, y el `versionCode` sale de esa misma versión.
+
+El tag se crea cuando el commit ya es el definitivo. Si después entra un commit de mantenimiento, hay que recrearlo antes de empujar —`git tag -d v1.0.1` y `git tag -a v1.0.1 -m "PapelVivo 1.0.1 (versionCode 10001)" main`—; si ya estaba publicado, además con `--force`, según la sección 6.
