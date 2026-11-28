@@ -218,3 +218,55 @@ Si el tag todavía no está en GitHub, terminá en el segundo comando: no hay na
 Se repite desde el paso 1 con el número nuevo. Antes hay que subir `version` en `package.json` y volver a compilar: el workflow del APK aborta si el tag no coincide con `package.json`, y el `versionCode` sale de esa misma versión.
 
 El tag se crea cuando el commit ya es el definitivo. Si después entra un commit de mantenimiento, hay que recrearlo antes de empujar —`git tag -d v1.0.1` y `git tag -a v1.0.1 -m "PapelVivo 1.0.1 (versionCode 10001)" main`—; si ya estaba publicado, además con `--force`, según la sección 6.
+
+## 8. Compilar el APK firmado en esta máquina
+
+Camino sin Actions ni secretos de firma: usa el keystore local
+(`android/papelvivo-upload.jks`, permisos 600, ignorado por git). Sirve cuando
+los workflows no pueden correr o cuando se quiere publicar fuera de Play.
+
+En esta máquina faltan dos piezas que no vienen con el repo:
+
+- **JDK 21 portátil** en `~/.local/jdk-21` (Temurin). No hay Java instalado en el
+  sistema; `java -version` tiene que decir `21`. Se baja de Adoptium y conviene
+  verificar el checksum antes de extraerlo.
+- **SDK de Android** en `~/Android/Sdk`, con `build-tools` y el `platform` que
+  pida `compileSdk` (hoy 36). `build-apk.mjs --print-tools` imprime cuál usa.
+
+```bash
+export JAVA_HOME="$HOME/.local/jdk-21"
+export ANDROID_HOME="$HOME/Android/Sdk"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export PATH="$JAVA_HOME/bin:$PATH"
+
+# 1. La huella del keystore tiene que ser 3D:07:CB:…:02:13:4A
+keytool -list -v -keystore android/papelvivo-upload.jks -alias papelvivo \
+  -storepass "$(sed -n 's/^storePassword=//p' android/keystore.properties)" \
+  | grep SHA256
+
+# 2. Compilar, validar y dejar la copia con el nombre que se publica
+bun scripts/build-apk.mjs --copy=dist/papelvivo-1.0.1.apk
+```
+
+El script arma la build de tienda, sincroniza Capacitor, corre `assembleRelease`
+y **valida**: paquete, `versionCode`, `versionName`, `minSdk`, `targetSdk`, firma
+v2, huella del certificado, web empaquetada y frescura contra `dist/index.html`.
+Si algo no coincide sale con código 1, así un APK viejo o firmado con otra clave
+no se publica.
+
+Comprobación posterior, con las herramientas del SDK:
+
+```bash
+APK=android/app/build/outputs/apk/release/app-release.apk
+BT="$HOME/Android/Sdk/build-tools/36.0.0"
+
+"$BT/apksigner" verify --print-certs "$APK"   # firmante y esquema v2
+"$BT/aapt2" dump badging "$APK" | head -1     # versionCode y versionName
+sha256sum "$APK" dist/papelvivo-1.0.1.apk     # mismo hash en las dos copias
+```
+
+El SHA-256 cambia en cada compilación —los ZIP internos llevan fecha—, así que el
+`.sha256` que se publica tiene que generarse desde el archivo que se sube y no
+reusarse de una corrida anterior. El keystore no se sube a Actions para esto: se
+queda en `android/`, y los dos APK (`android/app/build/...` y `dist/`) están
+ignorados por git.
