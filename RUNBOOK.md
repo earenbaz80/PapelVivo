@@ -306,7 +306,7 @@ bash scripts/publish-release.sh v1.0.1 \
 
 El script crea el release en borrador, sube los dos archivos y **lo publica en el mismo paso**: no hace falta `gh release edit --draft=false`. El IPA es opcional; si existiera, se sumaría al mismo release.
 
-El cuerpo del release sale de `notas-release-<versión>.md`, no de `--generate-notes`. Ese archivo tiene que existir **en el commit del tag** —el workflow hace checkout del tag, no de `main`— o el script falla antes de crear nada, con el nombre exacto del archivo que falta.
+El cuerpo del release sale de `notas-release-v<versión>.md` —con la `v` del tag, el mismo nombre que el archivo—, no de `--generate-notes`; `check:release-notes` lo exige al correr `verify`, antes de crear el tag. Ese archivo tiene que existir **en el commit del tag** —el workflow hace checkout del tag, no de `main`— o el script falla antes de crear nada, con el nombre exacto del archivo que falta.
 
 Regenerar `dist/` —un build de tienda o `bun run --bun sites:app`— borra el
 `.sha256`, así que se crea justo antes de publicar. El keystore no se sube a

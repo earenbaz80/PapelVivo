@@ -293,7 +293,9 @@ git push origin v1.0.1   # dispara el workflow y crea/actualiza el release
 El release **nace en borrador**. `scripts/publish-release.sh` lo crea así,
 adjunta lo que le pasan y lo publica apenas está `papelvivo-<versión>.apk`, sin
 esperar al IPA. El cuerpo del release son las notas versionadas
-(`notas-release-<versión>.md`, al lado del README): el script las usa en vez de
+(`notas-release-v<versión>.md`, al lado del README, con la misma `v` que el tag):
+`check:release-notes` falla en `verify` si el archivo de la versión no está. El
+script las usa en vez de
 `--generate-notes` —que dejaba sólo «Full Changelog»— y falla si el archivo de la
 versión del tag no existe, así que hay que escribirlo y commitearlo antes de
 empujar el tag: iOS es opcional, y si algún día se compila, el IPA se suma al

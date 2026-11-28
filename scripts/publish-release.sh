@@ -8,7 +8,8 @@
 # El release se crea como **borrador** y sale de borrador apenas el APK está
 # adjunto, así nadie ve un release sin nada que instalar. Sin IPA —no hay macOS
 # en el flujo— el APK solo alcanza. El cuerpo del release son las notas del
-# repositorio (`notas-release-<versión>.md`); sin ese archivo el script falla
+# repositorio (`notas-release-v<versión>.md`, con la `v` del tag); sin ese archivo
+# el script falla
 # antes de crear nada. Necesita `gh` en el PATH y `GH_TOKEN` con permiso de
 # escritura sobre los releases.
 set -euo pipefail
@@ -37,16 +38,20 @@ ipa_name="papelvivo-${version}.ipa"
 #     corren desde el checkout) y la carpeta de arriba del script. La relativa
 #     va primero porque una ruta absoluta armada con `$PWD` puede no abrir en
 #     rutas con tildes o guiones en otra normalización Unicode.
+#     El nombre lleva la `v` del tag: es el mismo que usa el repositorio
+#     (`notas-release-v1.0.2.md` para `v1.0.2`), no el de package.json a secas,
+#     para que el archivo y el tag se puedan buscar juntos.
 script_dir=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+notes_name="notas-release-${tag}.md"
 notes_file=""
-for candidate in "notas-release-${version}.md" "${script_dir}/../notas-release-${version}.md"; do
+for candidate in "$notes_name" "${script_dir}/../${notes_name}"; do
   if [ -f "$candidate" ]; then
     notes_file="$candidate"
     break
   fi
 done
 if [ -z "$notes_file" ]; then
-  echo "Falta notas-release-${version}.md: el release $tag lo usa como cuerpo." >&2
+  echo "Falta $notes_name: el release $tag lo usa como cuerpo." >&2
   echo "Escribilo en la raíz del repositorio y commiteálo antes de empujar el tag." >&2
   exit 1
 fi

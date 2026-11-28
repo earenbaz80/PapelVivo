@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Prueba `scripts/publish-release.sh` contra un `gh` falso: comprueba que el
- * release nace en borrador, que su cuerpo son las notas de `notas-release-<versión>.md`,
+ * release nace en borrador, que su cuerpo son las notas de `notas-release-v<versión>.md`,
  * que se publica apenas está el APK y que el IPA es opcional —si llega, se suma
  * al mismo release—.
  *
@@ -122,7 +122,7 @@ function setup() {
   // Las notas de la versión viven junto a los archivos que se publican: el
   // script las busca en el directorio actual, que es lo que hace el workflow
   // desde la raíz del checkout.
-  fs.writeFileSync(path.join(dist, `notas-release-${VERSION}.md`), NOTES);
+  fs.writeFileSync(path.join(dist, `notas-release-${TAG}.md`), NOTES);
   return {
     dir,
     dist,
@@ -281,7 +281,7 @@ const asset = (ctx, name) => path.join(ctx.dist, name);
   fs.writeFileSync(asset(ctx, apk), '');
   const result = run(ctx, [tag, asset(ctx, apk)]);
   check('sin notas: exit 1', result.status === 1, `exit ${result.status}`);
-  check('sin notas: nombra el archivo de la versión', result.output.includes('notas-release-9.9.9.md'), result.output.trim());
+  check('sin notas: nombra el archivo de la versión', result.output.includes('notas-release-v9.9.9.md'), result.output.trim());
   check('sin notas: no crea el release', releaseState(ctx) === 'sin release', releaseState(ctx));
   fs.rmSync(ctx.dir, { recursive: true, force: true });
 }
