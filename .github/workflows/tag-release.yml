@@ -73,7 +73,6 @@ jobs:
             gh release create "$tag" --draft --title "PapelVivo $version" --notes-file "$notes" > /dev/null
             echo "Release $tag creado en borrador con las notas de $notes."
           fi
-          gh release view "$tag" --json isDraft,assets -q '{borrador: .isDraft, adjuntos: [.assets[].name]}'
 
       # El resumen del run es donde uno mira cuando el tag ya está empujado y el
       # release sigue sin binarios: deja el comando exacto, con el tag puesto.
@@ -81,14 +80,9 @@ jobs:
         run: |
           set -euo pipefail
           {
-            echo "### Release ${GITHUB_REF_NAME} en borrador"
-            echo
-            echo "Los binarios firmados se piden a mano:"
-            echo
+            echo "### ${GITHUB_REF_NAME} en borrador — los binarios se piden a mano"
             echo '```bash'
             echo "gh workflow run android-apk.yml -f tag=${GITHUB_REF_NAME}"
             echo "gh workflow run ios-ipa.yml -f tag=${GITHUB_REF_NAME}"
             echo '```'
-            echo
-            echo "El release se publica solo cuando el APK está adjunto."
           } >> "$GITHUB_STEP_SUMMARY"
