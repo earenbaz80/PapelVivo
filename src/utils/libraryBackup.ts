@@ -97,8 +97,12 @@ export interface BackupState {
 }
 
 export interface BackupOptions {
-  /** `false` deja sólo los datos: progreso, notas, colecciones, estadísticas y ajustes. */
-  includeBooks: boolean;
+  /**
+   * Por defecto `false`: sólo datos (progreso, notas, colecciones, estadísticas
+   * y ajustes), unos pocos kilobytes. Con `true` viajan además los libros
+   * importados y sus imágenes, como archivos binarios dentro del contenedor.
+   */
+  includeBooks?: boolean;
 }
 
 /** Lo que se aplicó al importar, para contarlo en la interfaz. */
@@ -188,30 +192,11 @@ export function backupFileName(date = new Date()): string {
   return `papelvivo-respaldo-${stamp}.${BACKUP_EXTENSION}`;
 }
 
-/**
- * Arma el respaldo con el estado de la app. Con `includeBooks: false` el
- * contenedor sólo lleva el manifiesto: kilobytes, sin imágenes ni base64.
- */
-export async function exportBackup(
-  state: BackupState,
-  options: BackupOptions
-): Promise<{ fileName: string; blob: Blob; bytes: number; books: number }> {
-  const JSZip = await loadJSZip();
-  const zip = new JSZip();
-  const books: BackupBook[] = [];
+/** Cabeceras por archivo y directorio del ZIP: lo que suma el contenedor. */
+const ZIP_OVERHEAD_BYTES = 320;
 
-  if (options.includeBooks) {
-    const records = await readStoredBookRecords();
-    for (const record of records) {
-      const { entry, files } = await recordToBackupBook(record);
-      books.push(entry);
-      // STORE y no DEFLATE: las imágenes ya vienen comprimidas y recomprimir
-      // sólo cuesta tiempo.
-      for (const file of files) zip.file(file.path, file.blob, { compression: 'STORE' });
-    }
-  }
-
-  const payload: BackupPayload = {
+function buildPayload(state: BackupState, books: BackupBook[]): BackupPayload {
+  return {
     format: BACKUP_FORMAT,
     formatVersion: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
@@ -224,6 +209,43 @@ export async function exportBackup(
     stats: state.stats,
     settings: state.settings,
   };
+}
+
+/**
+ * Peso del contenedor antes de exportar, sin tocar IndexedDB: se serializa el
+ * mismo manifiesto que se va a escribir y se le suman las cabeceras del ZIP.
+ * Con libros hay que agregarles lo que ocupan las imágenes, que no se puede
+ * medir sin leerlas.
+ */
+export function estimateBackupBytes(state: BackupState): number {
+  const manifest = `${JSON.stringify(buildPayload(state, []), null, 2)}\n`;
+  return new TextEncoder().encode(manifest).length + ZIP_OVERHEAD_BYTES;
+}
+
+/**
+ * Arma el respaldo con el estado de la app. Con `includeBooks: false` el
+ * contenedor sólo lleva el manifiesto: kilobytes, sin imágenes ni base64.
+ */
+export async function exportBackup(
+  state: BackupState,
+  options: BackupOptions = {}
+): Promise<{ fileName: string; blob: Blob; bytes: number; books: number }> {
+  const JSZip = await loadJSZip();
+  const zip = new JSZip();
+  const books: BackupBook[] = [];
+
+  if (options.includeBooks === true) {
+    const records = await readStoredBookRecords();
+    for (const record of records) {
+      const { entry, files } = await recordToBackupBook(record);
+      books.push(entry);
+      // STORE y no DEFLATE: las imágenes ya vienen comprimidas y recomprimir
+      // sólo cuesta tiempo.
+      for (const file of files) zip.file(file.path, file.blob, { compression: 'STORE' });
+    }
+  }
+
+  const payload = buildPayload(state, books);
 
   zip.file(MANIFEST, `${JSON.stringify(payload, null, 2)}\n`, { compression: 'STORE' });
   const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
@@ -605,7 +627,12 @@ export async function parseBackup(data: ArrayBuffer): Promise<BackupValidation> 
     const JSZip = await loadJSZip();
     zip = await JSZip.loadAsync(data);
   } catch {
-    return { ok: false, errors: ['no es un ZIP válido'] };
+    return {
+      ok: false,
+      errors: [
+        'no es un ZIP válido; si es un respaldo JSON de la versión 1, esta app lee la 2',
+      ],
+    };
   }
 
   const manifest = zip.file(MANIFEST);

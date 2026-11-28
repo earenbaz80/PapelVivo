@@ -45,6 +45,7 @@ import { APP_INFO } from './config/appInfo';
 import { requestPersistentStorage } from './hooks/useStorageStatus';
 import {
   applyBackup,
+  estimateBackupBytes,
   exportBackup,
   MAX_BACKUP_BYTES,
   parseBackup,
@@ -363,6 +364,8 @@ export default function App() {
 
   // El respaldo se arma con el estado de la app y no releyendo localStorage:
   // así no se cuela una escritura a medias ni queda fuera lo recién importado.
+  // Sin `includeBooks` el respaldo son sólo datos; con él viajan los libros
+  // importados y sus imágenes como binarios dentro del contenedor.
   const handleExportBackup = useCallback(
     async (includeBooks: boolean) => {
       const { fileName, blob, bytes } = await exportBackup(
@@ -385,6 +388,23 @@ export default function App() {
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       return { fileName, bytes };
     },
+    [progressMap, bookmarks, highlights, collectionsState, stats, settings]
+  );
+
+  // Peso estimado del respaldo de datos, para mostrarlo antes de exportar.
+  // Mide el manifiesto real; las imágenes no entran acá porque no hay forma de
+  // pesarlas sin leerlas, y la vista suma el espacio que informa el navegador.
+  const handleEstimateBackup = useCallback(
+    () =>
+      estimateBackupBytes({
+        progress: progressMap,
+        bookmarks,
+        highlights,
+        collections: collectionsState,
+        stats,
+        settings,
+        appVersion: APP_INFO.version,
+      }),
     [progressMap, bookmarks, highlights, collectionsState, stats, settings]
   );
 
@@ -963,6 +983,7 @@ export default function App() {
         onReplayTutorial={() => setTutorialReplay(true)}
         onExportBackup={handleExportBackup}
         onImportBackup={handleImportBackup}
+        onEstimateBackup={handleEstimateBackup}
           activeSection={activeSection}
           onSelectSection={setActiveSection}
         />

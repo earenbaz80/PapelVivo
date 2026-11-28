@@ -27,6 +27,9 @@ export interface UIStrings {
   backupDescription: string;
   backupBody: string;
   backupIncludeBooks: string;
+  backupEstimateData: string;
+  backupEstimateBooks: string;
+  backupEstimateBooksUnknown: string;
   backupExport: string;
   backupImport: string;
   backupWorking: string;
@@ -602,8 +605,12 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupTitle: 'Respaldo y espacio',
     backupDescription: 'Exportá o recuperá libros, progreso, notas y ajustes',
     backupBody:
-      'El respaldo es un archivo ZIP (.pvbackup) con el progreso, los marcadores, los subrayados, las colecciones, las estadísticas y los ajustes. Por defecto no lleva libros y pesa unos pocos kilobytes; si marcás «Incluir los libros», además viajan los importados con sus imágenes, cada una como archivo dentro del ZIP y no en base64. Los libros del catálogo no se incluyen nunca: vienen con la app. Al importar no se borra nada: lo que ya tenés queda, y lo del archivo se suma o reemplaza lo que tenga el mismo id.',
-    backupIncludeBooks: 'Incluir los libros y sus imágenes (pesa más)',
+      'Por defecto el respaldo es un archivo .pvbackup de unos pocos kilobytes con el progreso, los marcadores, los subrayados, las colecciones, las estadísticas y los ajustes. Si marcás «Incluir libros e imágenes» viajan también los libros importados, con cada imagen como archivo dentro del contenedor y no en base64, así que el archivo crece como tu biblioteca ilustrada. Los libros del catálogo no se incluyen nunca: vienen con la app. Al importar no se borra nada: lo que ya tenés queda, y lo del archivo se suma o reemplaza lo que tenga el mismo id.',
+    backupIncludeBooks: 'Incluir libros e imágenes (pesa como la biblioteca)',
+    backupEstimateData: 'Peso estimado: {size}.',
+    backupEstimateBooks: 'Peso estimado con los libros: alrededor de {size}.',
+    backupEstimateBooksUnknown:
+      'Con libros, el peso depende de la biblioteca; el navegador no informa cuánto ocupa.',
     backupExport: 'Exportar respaldo',
     backupImport: 'Importar respaldo',
     backupWorking: 'Procesando…',
@@ -1189,8 +1196,12 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupTitle: 'Backup and storage',
     backupDescription: 'Export or restore books, progress, notes and settings',
     backupBody:
-      'The backup is a ZIP file (.pvbackup) with progress, bookmarks, highlights, collections, stats and settings. By default it carries no books and weighs a few kilobytes; if you tick “Include books”, imported books travel too, with their images as files inside the ZIP instead of base64. Catalogue books are never included: they ship with the app. Importing removes nothing: what you have stays, and the file adds to it or replaces entries with the same id.',
-    backupIncludeBooks: 'Include books and their images (heavier)',
+      'By default the backup is a .pvbackup file of a few kilobytes with progress, bookmarks, highlights, collections, stats and settings. If you tick “Include books and images”, imported books travel too, each image as a file inside the container rather than base64, so the file grows with your illustrated library. Catalogue books are never included: they ship with the app. Importing removes nothing: what you have stays, and the file adds to it or replaces entries with the same id.',
+    backupIncludeBooks: 'Include books and images (weighs as much as the library)',
+    backupEstimateData: 'Estimated size: {size}.',
+    backupEstimateBooks: 'Estimated size with books: about {size}.',
+    backupEstimateBooksUnknown:
+      'With books the size depends on your library, and the browser does not report how much it takes up.',
     backupExport: 'Export backup',
     backupImport: 'Import backup',
     backupWorking: 'Working…',
@@ -1774,8 +1785,12 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupTitle: 'Sicherung und Speicher',
     backupDescription: 'Bücher, Fortschritt, Notizen und Einstellungen sichern oder wiederherstellen',
     backupBody:
-      'Die Sicherung ist eine ZIP-Datei (.pvbackup) mit Fortschritt, Lesezeichen, Markierungen, Sammlungen, Statistiken und Einstellungen. Standardmäßig enthält sie keine Bücher und wiegt wenige Kilobyte; wenn du „Bücher einschließen“ anhakst, reisen die importierten Bücher mit ihren Bildern mit, jedes als eigene Datei im ZIP statt als base64. Katalogbücher sind nie enthalten: sie kommen mit der App. Beim Importieren wird nichts gelöscht: was da ist, bleibt, und die Datei ergänzt es oder ersetzt Einträge mit derselben id.',
-    backupIncludeBooks: 'Bücher und ihre Bilder einschließen (größer)',
+      'Standardmäßig ist die Sicherung eine .pvbackup-Datei von wenigen Kilobyte mit Fortschritt, Lesezeichen, Markierungen, Sammlungen, Statistiken und Einstellungen. Wenn du „Bücher und Bilder einschließen“ anhakst, reisen die importierten Bücher mit, jedes Bild als eigene Datei im Container statt als base64, sodass die Datei mit deiner illustrierten Bibliothek wächst. Katalogbücher sind nie enthalten: sie kommen mit der App. Beim Importieren wird nichts gelöscht: was da ist, bleibt, und die Datei ergänzt es oder ersetzt Einträge mit derselben id.',
+    backupIncludeBooks: 'Bücher und Bilder einschließen (so schwer wie die Bibliothek)',
+    backupEstimateData: 'Geschätzte Größe: {size}.',
+    backupEstimateBooks: 'Geschätzte Größe mit Büchern: rund {size}.',
+    backupEstimateBooksUnknown:
+      'Mit Büchern hängt die Größe von der Bibliothek ab; der Browser meldet nicht, wie viel sie belegt.',
     backupExport: 'Sicherung exportieren',
     backupImport: 'Sicherung importieren',
     backupWorking: 'Wird verarbeitet…',
@@ -2363,8 +2378,12 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupTitle: 'Sauvegarde et espace',
     backupDescription: 'Exporter ou restaurer livres, progression, notes et réglages',
     backupBody:
-      'La sauvegarde est un fichier ZIP (.pvbackup) avec la progression, les signets, les surlignages, les collections, les statistiques et les réglages. Par défaut elle ne contient pas de livres et pèse quelques kilo-octets ; si tu coches « Inclure les livres », les livres importés voyagent aussi avec leurs images, chacune comme fichier dans le ZIP et non en base64. Les livres du catalogue ne sont jamais inclus : ils viennent avec l’app. À l’import, rien n’est supprimé : ce que tu as reste, et le fichier s’y ajoute ou remplace les entrées de même id.',
-    backupIncludeBooks: 'Inclure les livres et leurs images (plus lourd)',
+      'Par défaut la sauvegarde est un fichier .pvbackup de quelques kilo-octets avec la progression, les signets, les surlignages, les collections, les statistiques et les réglages. Si tu coches « Inclure les livres et les images », les livres importés voyagent aussi, chaque image comme fichier dans le conteneur et non en base64, donc le fichier grossit avec ta bibliothèque illustrée. Les livres du catalogue ne sont jamais inclus : ils viennent avec l’app. À l’import, rien n’est supprimé : ce que tu as reste, et le fichier s’y ajoute ou remplace les entrées de même id.',
+    backupIncludeBooks: 'Inclure les livres et les images (aussi lourd que la bibliothèque)',
+    backupEstimateData: 'Taille estimée : {size}.',
+    backupEstimateBooks: 'Taille estimée avec les livres : environ {size}.',
+    backupEstimateBooksUnknown:
+      'Avec les livres, la taille dépend de la bibliothèque ; le navigateur n’indique pas ce qu’elle occupe.',
     backupExport: 'Exporter la sauvegarde',
     backupImport: 'Importer une sauvegarde',
     backupWorking: 'Traitement…',
@@ -2951,8 +2970,12 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupTitle: 'Backup e spazio',
     backupDescription: 'Esporta o ripristina libri, avanzamento, note e impostazioni',
     backupBody:
-      'Il backup è un file ZIP (.pvbackup) con l’avanzamento, i segnalibri, le sottolineature, le raccolte, le statistiche e le impostazioni. Per impostazione predefinita non contiene libri e pesa pochi kilobyte; se spunti «Includi i libri», viaggiano anche i libri importati con le loro immagini, ognuna come file dentro lo ZIP e non in base64. I libri del catalogo non sono mai inclusi: arrivano con l’app. Importando non si cancella nulla: quello che hai resta, e il file si aggiunge o sostituisce le voci con lo stesso id.',
-    backupIncludeBooks: 'Includi i libri e le loro immagini (pesa di più)',
+      'Per impostazione predefinita il backup è un file .pvbackup di pochi kilobyte con l’avanzamento, i segnalibri, le sottolineature, le raccolte, le statistiche e le impostazioni. Se spunti «Includi libri e immagini», viaggiano anche i libri importati, ogni immagine come file dentro il contenitore e non in base64, quindi il file cresce con la tua biblioteca illustrata. I libri del catalogo non sono mai inclusi: arrivano con l’app. Importando non si cancella nulla: quello che hai resta, e il file si aggiunge o sostituisce le voci con lo stesso id.',
+    backupIncludeBooks: 'Includi libri e immagini (pesa quanto la biblioteca)',
+    backupEstimateData: 'Dimensione stimata: {size}.',
+    backupEstimateBooks: 'Dimensione stimata con i libri: circa {size}.',
+    backupEstimateBooksUnknown:
+      'Con i libri la dimensione dipende dalla biblioteca; il browser non indica quanto occupa.',
     backupExport: 'Esporta backup',
     backupImport: 'Importa backup',
     backupWorking: 'Elaborazione…',
@@ -3539,8 +3562,12 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupTitle: 'Cópia e espaço',
     backupDescription: 'Exporte ou recupere livros, progresso, notas e ajustes',
     backupBody:
-      'A cópia é um arquivo ZIP (.pvbackup) com o progresso, os marcadores, os destaques, as coleções, as estatísticas e os ajustes. Por padrão não leva livros e pesa alguns kilobytes; se marcar «Incluir os livros», os livros importados também viajam com suas imagens, cada uma como arquivo dentro do ZIP e não em base64. Os livros do catálogo nunca entram: vêm com o app. Ao importar nada é apagado: o que você tem fica, e o arquivo soma ou substitui as entradas com o mesmo id.',
-    backupIncludeBooks: 'Incluir os livros e suas imagens (pesa mais)',
+      'Por padrão a cópia é um arquivo .pvbackup de alguns kilobytes com o progresso, os marcadores, os destaques, as coleções, as estatísticas e os ajustes. Se marcar «Incluir livros e imagens», os livros importados também viajam, cada imagem como arquivo dentro do contêiner e não em base64, então o arquivo cresce com sua biblioteca ilustrada. Os livros do catálogo nunca entram: vêm com o app. Ao importar nada é apagado: o que você tem fica, e o arquivo soma ou substitui as entradas com o mesmo id.',
+    backupIncludeBooks: 'Incluir livros e imagens (pesa como a biblioteca)',
+    backupEstimateData: 'Tamanho estimado: {size}.',
+    backupEstimateBooks: 'Tamanho estimado com os livros: cerca de {size}.',
+    backupEstimateBooksUnknown:
+      'Com livros, o tamanho depende da biblioteca e o navegador não informa quanto ela ocupa.',
     backupExport: 'Exportar cópia',
     backupImport: 'Importar cópia',
     backupWorking: 'Processando…',

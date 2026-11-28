@@ -143,6 +143,8 @@ interface LibraryViewProps {
   onOpenPrivacy: () => void;
   onReplayTutorial: () => void;
   onExportBackup: (includeBooks: boolean) => Promise<{ fileName: string; bytes: number }>;
+  /** Peso del respaldo de sólo datos, medido sobre el estado actual. */
+  onEstimateBackup: () => number;
   onImportBackup: (file: File) => Promise<ImportSummary>;
   activeSection: LibrarySection;
   onSelectSection: (section: LibrarySection) => void;
@@ -773,6 +775,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onReplayTutorial,
   onExportBackup,
   onImportBackup,
+  onEstimateBackup,
   activeSection,
   onSelectSection,
 }) => {
@@ -858,6 +861,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       if (backupFileRef.current) backupFileRef.current.value = '';
     }
   };
+
+  // Peso estimado antes de exportar: el manifiesto se mide de verdad y, con
+  // libros marcados, se le suma lo que el navegador dice que ocupa la
+  // biblioteca (no se leen las imágenes sólo para pesarlas).
+  const backupEstimate = React.useMemo(() => {
+    const manifestBytes = onEstimateBackup();
+    if (!backupIncludeBooks) return { kind: 'data' as const, bytes: manifestBytes };
+    if (storage.usage === null) return { kind: 'unknown' as const, bytes: manifestBytes };
+    return { kind: 'books' as const, bytes: manifestBytes + storage.usage };
+  }, [onEstimateBackup, backupIncludeBooks, storage.usage]);
   const [pendingDeletion, setPendingDeletion] = useState<PendingDeletion | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [shelfTypeFilter, setShelfTypeFilter] = useState<'all' | 'illustrated'>('all');
@@ -2389,6 +2402,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     {ui.backupIncludeBooks}
                   </span>
                 </label>
+                {/* Peso estimado antes de exportar: la cifra cambia al marcar
+                    o desmarcar los libros. */}
+                <p role="status" className={`text-xs leading-relaxed tabular-nums ${t.mutedClass}`}>
+                  {backupEstimate.kind === 'data'
+                    ? fill(ui.backupEstimateData, {
+                        size: formatBytes(backupEstimate.bytes, settings.uiLanguage) ?? '—',
+                      })
+                    : backupEstimate.kind === 'books'
+                    ? fill(ui.backupEstimateBooks, {
+                        size: formatBytes(backupEstimate.bytes, settings.uiLanguage) ?? '—',
+                      })
+                    : ui.backupEstimateBooksUnknown}
+                </p>
+
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
