@@ -17,7 +17,7 @@ Respecto de 1.0.1: el tutorial se ajusta al alto real (entra completo hasta en 5
 
 Por cable, si tenés `adb`: `adb install papelvivo-1.0.2.apk`.
 
-Si venís del APK de 1.0.1, este APK está firmado con la misma clave de subida y declara un `versionCode` mayor (`10002` frente a `10001`), que son las dos condiciones que Android compara para aceptar una actualización encima. Esa comprobación es sobre los archivos, no una instalación probada en un dispositivo.
+Si venís del APK de 1.0.1, que se pueda instalar encima está respaldado por dos datos de los archivos: la misma clave de subida y un `versionCode` mayor (`10002` frente a `10001`), que es lo que Android compara para aceptar la actualización. No está respaldado por una instalación real: acá no hubo teléfono ni emulador donde probarla.
 
 ## Verificar la descarga
 
