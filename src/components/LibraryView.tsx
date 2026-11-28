@@ -61,6 +61,7 @@ import {
   clearLibraryDirectoryHandle,
   collectLibraryBookFiles,
   ensureLibraryDirectoryPermission,
+  folderBookId,
   loadLibraryDirectoryHandle,
   pickLibraryDirectory,
   saveLibraryDirectoryHandle,
@@ -89,8 +90,22 @@ import {
   readNativeBooks,
   saveNativeLibraryFolder,
   supportsNativeLibraryFolder,
+  type ImportFailure,
+  type ImportFailureReason,
+  type NativeBookRef,
   type NativeFolderRef,
 } from '../utils/libraryFolderNative';
+import {
+  fingerprintOf,
+  forgetBooks,
+  indexKey,
+  isUnchanged,
+  loadFolderIndex,
+  pendingBooks,
+  rememberBooks,
+  saveFolderIndex,
+  type BookFingerprint,
+} from '../utils/libraryIndex';
 import { APP_INFO } from '../config/appInfo';
 import { AboutModal } from './AboutModal';
 import { ModalPortal } from './ModalPortal';
@@ -173,14 +188,45 @@ const COLLECTION_LABEL_KEYS: Record<(typeof BUILTIN_COLLECTIONS)[number], keyof 
   favorites: 'collectionFavorites',
 };
 
-/** ID estable por archivo para que reimportar una carpeta actualice, no duplique. */
-function folderBookId(relativePath: string): string {
-  let hash = 2166136261;
-  for (let i = 0; i < relativePath.length; i += 1) {
-    hash ^= relativePath.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return `folder-${(hash >>> 0).toString(36)}`;
+/**
+ * Libros que no entraron, con su motivo, y un atajo para volver a elegirlos
+ * sueltos con el selector del sistema.
+ */
+function FolderFailures({
+  failures,
+  labels,
+  onPick,
+  mutedClass,
+  borderClass,
+}: {
+  failures: ImportFailure[];
+  labels: {title: string; pick: string} & Record<ImportFailureReason, string>;
+  onPick?: () => void;
+  mutedClass: string;
+  borderClass: string;
+}) {
+  if (failures.length === 0) return null;
+  return (
+    <div className={`mt-2 rounded-xl border ${borderClass} px-3 py-2`}>
+      <p className="text-xs font-semibold">{labels.title}</p>
+      <ul className="mt-1 space-y-0.5">
+        {failures.map((failure) => (
+          <li key={`${failure.path}:${failure.reason}`} className={`text-xs ${mutedClass}`}>
+            {failure.name} — {labels[failure.reason]}
+          </li>
+        ))}
+      </ul>
+      {onPick && (
+        <button
+          type="button"
+          onClick={onPick}
+          className={`mt-2 min-h-[36px] px-3 rounded-lg border ${borderClass} text-xs font-medium cursor-pointer`}
+        >
+          {labels.pick}
+        </button>
+      )}
+    </div>
+  );
 }
 
 const RESERVED_COLLECTION_NAMES = new Set([
@@ -740,6 +786,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [libraryDirectory, setLibraryDirectory] =
     useState<FileSystemDirectoryHandle | null>(null);
   const [folderMessage, setFolderMessage] = useState<string | null>(null);
+  const [folderFailures, setFolderFailures] = useState<ImportFailure[]>([]);
   const [addBooksOpen, setAddBooksOpen] = useState(false);
   const [dictManagerOpen, setDictManagerOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -875,6 +922,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     triggerHaptic('boundary', hapticsEnabled);
     if (pendingDeletion.kind === 'book') {
       onDeleteImportedBook(pendingDeletion.bookId);
+      // Quitarlo de la biblioteca también lo olvida: la relectura lo trae de nuevo.
+      saveFolderIndex(forgetBooks(loadFolderIndex(), [pendingDeletion.bookId]));
     } else {
       if (activeCollection === pendingDeletion.name) setActiveCollection('all');
       onDeleteCollection(pendingDeletion.name);
@@ -1020,47 +1069,111 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     }
   };
 
+  /** Tamaño y fecha salen del listado de SAF: el File copiado trae la hora de hoy. */
+  const nativeFingerprint =
+    (books: NativeBookRef[]) =>
+    (path: string, file: File): BookFingerprint => {
+      const meta =
+        books.find((book) => book.path === path) ??
+        books.find((book) => book.name === file.name);
+      return {path, name: file.name, size: meta?.size, modified: meta?.modified};
+    };
+
+  /**
+   * Importa una carpeta de libros. En la relectura saltea los que ya están con
+   * el mismo tamaño y la misma fecha: no se copian ni se parsean otra vez.
+   */
   const importFolderFiles = async (
     files: File[],
     folderName: string,
     rememberFolder = true,
-    skipped = 0
+    skipped = 0,
+    options: {
+      /** `false` para elecciones explícitas, que siempre se importan. */
+      incremental?: boolean;
+      /** Ya salteados antes de copiarlos (el listado nativo los descartó). */
+      unchanged?: number;
+      fingerprint?: (path: string, file: File) => BookFingerprint;
+      /** Libros que el listado nativo ya descartó, con su motivo. */
+      failures?: ImportFailure[];
+    } = {}
   ) => {
     const supported = files.filter((file) =>
       /\.(epub|cbz|fb2|pdf|txt|md)$/i.test(file.name)
     );
     const skippedNote =
       skipped > 0 ? ` ${fill(ui.libraryFolderSkipped, {count: skipped})}` : '';
+    const failures: ImportFailure[] = [...(options.failures ?? [])];
+    const fingerprint =
+      options.fingerprint ??
+      ((path: string, file: File): BookFingerprint => ({
+        path,
+        name: file.name,
+        size: file.size,
+        modified: file.lastModified,
+      }));
+    const pathOf = (file: File) => file.webkitRelativePath || file.name;
+    const index = loadFolderIndex();
+    const pending =
+      options.incremental === false
+        ? supported
+        : supported.filter(
+            (file) =>
+              !isUnchanged(
+                index[indexKey(folderName, pathOf(file))],
+                fingerprint(pathOf(file), file)
+              )
+          );
+    const unchanged =
+      (options.unchanged ?? 0) + (supported.length - pending.length);
+    const unchangedNote =
+      unchanged > 0
+        ? ` ${fill(ui.libraryFolderUnchanged, {count: unchanged})}`
+        : '';
 
     if (rememberFolder) onUpdateSettings({ libraryFolderName: folderName });
     setFolderMessage(null);
-    if (supported.length === 0) {
-      setFolderMessage(`${ui.libraryFolderEmpty}${skippedNote}`);
+    if (pending.length === 0) {
+      setFolderMessage(
+        supported.length === 0 && unchanged === 0
+          ? `${ui.libraryFolderEmpty}${skippedNote}`
+          : `${fill(ui.libraryFolderUnchanged, {count: unchanged})}${skippedNote}`
+      );
+      setFolderFailures(failures);
       return;
     }
 
     setIsImportingFolder(true);
     setFolderMessage(ui.importing);
     let importedCount = 0;
-    for (const file of supported) {
+    let nextIndex = index;
+    for (const file of pending) {
+      const path = pathOf(file);
       try {
         const imported = await importFilesToLibrary(
           [file],
           settings.uiLanguage ?? 'en'
         );
-        imported.id = folderBookId(file.webkitRelativePath || file.name);
+        imported.id = folderBookId(path);
         onImportBook(imported);
         importedCount += 1;
+        // Sólo se recuerda lo que se importó: un archivo dañado se reintenta.
+        nextIndex = rememberBooks(nextIndex, [
+          fingerprintOf(folderName, fingerprint(path, file)),
+        ]);
       } catch {
         // Un archivo dañado no debe impedir los demás de la carpeta.
+        failures.push({name: file.name, path, reason: 'damaged'});
       }
     }
+    saveFolderIndex(nextIndex);
+    setFolderFailures(failures);
     setIsImportingFolder(false);
     const result =
       importedCount > 0
         ? fill(ui.libraryFolderResult, { count: importedCount })
         : ui.importErrorGeneric;
-    setFolderMessage(`${result}${skippedNote}`);
+    setFolderMessage(`${result}${unchangedNote}${skippedNote}`);
   };
 
   const handleFolderChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1079,6 +1192,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   const openFolderPicker = async () => {
     setFolderMessage(null);
+    setFolderFailures([]);
 
     // Android: selector de carpetas del sistema (SAF) a través del plugin.
     if (canPickNativeFolder) {
@@ -1089,8 +1203,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         setNativeFolder(folder);
         saveNativeLibraryFolder(folder);
         const books = await listNativeLibraryBooks(folder.uri);
-        const {files, skipped} = await readNativeBooks(books);
-        await importFolderFiles(files, folder.name, true, skipped);
+        // Se descarta antes de copiar: un libro sin cambios no toca la caché.
+        const index = loadFolderIndex();
+        const pending = pendingBooks(folder.name, books, index);
+        const {files, skipped, failures} = await readNativeBooks(pending);
+        await importFolderFiles(files, folder.name, true, skipped, {
+          unchanged: books.length - pending.length,
+          fingerprint: nativeFingerprint(books),
+          failures,
+        });
       } catch {
         setFolderMessage(ui.libraryFolderCopyFailed);
       } finally {
@@ -1125,6 +1246,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const refreshLibraryFolder = async () => {
     if (isImportingFolder) return;
     setFolderMessage(null);
+    setFolderFailures([]);
 
     if (canPickNativeFolder) {
       if (!nativeFolder) {
@@ -1135,8 +1257,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       setFolderMessage(ui.importing);
       try {
         const books = await listNativeLibraryBooks(nativeFolder.uri);
-        const {files, skipped} = await readNativeBooks(books);
-        await importFolderFiles(files, nativeFolder.name, false, skipped);
+        const index = loadFolderIndex();
+        const pending = pendingBooks(nativeFolder.name, books, index);
+        const {files, skipped, failures} = await readNativeBooks(pending);
+        await importFolderFiles(files, nativeFolder.name, false, skipped, {
+          unchanged: books.length - pending.length,
+          fingerprint: nativeFingerprint(books),
+          failures,
+        });
       } catch {
         setFolderMessage(ui.libraryFolderCopyFailed);
       } finally {
@@ -1228,6 +1356,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   /** Varios libros sueltos desde cualquier parte del almacenamiento. */
   const scanWholeDevice = async () => {
     if (!canPickNativeFolder || isImportingFolder || isImportingLibraryBook) return;
+    setFolderFailures([]);
     setIsImportingFolder(true);
     setFolderMessage(ui.importing);
     try {
@@ -1236,8 +1365,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         setFolderMessage(null);
         return;
       }
-      const {files, skipped} = await readNativeBooks(picked);
-      await importFolderFiles(files, settings.libraryFolderName ?? '', false, skipped);
+      const {files, skipped, failures} = await readNativeBooks(picked);
+      await importFolderFiles(files, settings.libraryFolderName ?? '', false, skipped, {
+        // Elegidos a mano: se importan aunque el índice los tenga iguales.
+        incremental: false,
+        failures,
+      });
     } catch {
       setFolderMessage(ui.importErrorGeneric);
     } finally {
@@ -1908,6 +2041,22 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 </p>
               )}
 
+              <FolderFailures
+                failures={folderFailures}
+                labels={{
+                  title: ui.libraryFolderFailedTitle,
+                  pick: ui.libraryFolderPickFailed,
+                  'too-large': ui.libraryFolderFailTooLarge,
+                  unreadable: ui.libraryFolderFailUnreadable,
+                  'no-permission': ui.libraryFolderFailNoPermission,
+                  damaged: ui.libraryFolderFailDamaged,
+                  unknown: ui.libraryFolderFailUnknown,
+                }}
+                onPick={canPickNativeFolder ? scanWholeDevice : undefined}
+                mutedClass={t.mutedClass}
+                borderClass={t.borderClass}
+              />
+
               {filteredBooks.length === 0 ? (
                 <div
                   className={`py-14 px-6 rounded-2xl border ${t.borderClass} ${t.surfaceClass} text-center space-y-3`}
@@ -2244,6 +2393,22 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   {folderMessage}
                 </p>
               )}
+
+              <FolderFailures
+                failures={folderFailures}
+                labels={{
+                  title: ui.libraryFolderFailedTitle,
+                  pick: ui.libraryFolderPickFailed,
+                  'too-large': ui.libraryFolderFailTooLarge,
+                  unreadable: ui.libraryFolderFailUnreadable,
+                  'no-permission': ui.libraryFolderFailNoPermission,
+                  damaged: ui.libraryFolderFailDamaged,
+                  unknown: ui.libraryFolderFailUnknown,
+                }}
+                onPick={canPickNativeFolder ? scanWholeDevice : undefined}
+                mutedClass={t.mutedClass}
+                borderClass={t.borderClass}
+              />
 
               <p className={`mt-3 text-[11px] leading-relaxed ${t.mutedClass}`}>
                 {canPersistLibraryFolder

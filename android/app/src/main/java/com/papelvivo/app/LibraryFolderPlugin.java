@@ -99,7 +99,7 @@ public class LibraryFolderPlugin extends Plugin {
         Uri tree = Uri.parse(uri);
         JSArray books = new JSArray();
         try {
-            walk(tree, DocumentsContract.getTreeDocumentId(tree), 0, books);
+            walk(tree, DocumentsContract.getTreeDocumentId(tree), "", 0, books);
         } catch (Exception error) {
             call.reject("No se pudo leer la carpeta", "LIST_FAILED", error);
             return;
@@ -164,6 +164,8 @@ public class LibraryFolderPlugin extends Plugin {
         Uri uri = Uri.parse(uriString);
         ContentResolver resolver = getContext().getContentResolver();
         String name = displayName(uri);
+        String relativePath = call.getString("relativePath");
+        if (relativePath == null || relativePath.isEmpty()) relativePath = name;
         File directory = new File(getContext().getCacheDir(), CACHE_DIR);
         // Cada importación empieza limpia: no se acumulan copias de intentos previos.
         deleteTree(directory);
@@ -171,7 +173,8 @@ public class LibraryFolderPlugin extends Plugin {
             call.reject("No se pudo preparar la caché", "CACHE_FAILED");
             return;
         }
-        File target = new File(directory, safeFileName(name));
+        // La ruta relativa también separa las copias de dos libros homónimos.
+        File target = new File(directory, safeFileName(relativePath.replace('/', '_')));
 
         long copied = 0;
         try (
@@ -195,6 +198,12 @@ public class LibraryFolderPlugin extends Plugin {
                 }
                 output.write(buffer, 0, read);
             }
+        } catch (SecurityException error) {
+            // El permiso se revocó o el proveedor lo niega: motivo distinto de
+            // un archivo ilegible, y la persona puede volver a concederlo.
+            target.delete();
+            call.reject("Sin permiso para leer el archivo", "NO_PERMISSION", error);
+            return;
         } catch (Exception error) {
             target.delete();
             call.reject("No se pudo copiar el archivo", "COPY_FAILED", error);
@@ -203,6 +212,7 @@ public class LibraryFolderPlugin extends Plugin {
 
         JSObject ret = new JSObject();
         ret.put("path", target.getAbsolutePath());
+        ret.put("relativePath", relativePath);
         call.resolve(ret);
     }
 
@@ -276,13 +286,21 @@ public class LibraryFolderPlugin extends Plugin {
         }
     }
 
-    private void walk(Uri tree, String parentId, int depth, JSArray out) throws Exception {
+    /**
+     * Recorre el árbol acumulando la ruta relativa a la carpeta elegida: dos
+     * `01.cbz` en subcarpetas distintas no pueden compartir identidad.
+     */
+    private void walk(Uri tree, String parentId, String parentPath, int depth, JSArray out) throws Exception {
         if (depth > MAX_DEPTH || out.length() >= MAX_FILES) return;
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId);
         String[] projection = {
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
             DocumentsContract.Document.COLUMN_MIME_TYPE,
+            // Tamaño y fecha viajan en el mismo listado: la web puede saltear los
+            // libros sin cambios sin copiarlos ni parsearlos.
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
         };
         try (Cursor cursor = getContext().getContentResolver().query(children, projection, null, null, null)) {
             if (cursor == null) return;
@@ -290,11 +308,17 @@ public class LibraryFolderPlugin extends Plugin {
                 String id = cursor.getString(0);
                 String name = cursor.getString(1);
                 String mime = cursor.getString(2);
+                String path = parentPath.isEmpty() ? name : parentPath + "/" + name;
+                long size = cursor.isNull(3) ? -1 : cursor.getLong(3);
+                long modified = cursor.isNull(4) ? 0 : cursor.getLong(4);
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                    walk(tree, id, depth + 1, out);
+                    walk(tree, id, path, depth + 1, out);
                 } else if (isBook(name)) {
                     JSObject book = new JSObject();
                     book.put("name", name);
+                    book.put("path", path);
+                    book.put("size", size);
+                    book.put("modified", modified);
                     book.put("uri", DocumentsContract.buildDocumentUriUsingTree(tree, id).toString());
                     out.put(book);
                 }
@@ -308,8 +332,40 @@ public class LibraryFolderPlugin extends Plugin {
         if (!isBook(name)) return;
         JSObject book = new JSObject();
         book.put("name", name);
+        // Archivo suelto: no hay carpeta de la que colgar una ruta.
+        book.put("path", name);
+        book.put("size", fileSize(uri));
+        book.put("modified", fileModified(uri));
         book.put("uri", uri.toString());
         books.put(book);
+    }
+
+    /** Tamaño declarado por el proveedor; -1 si no lo informa. */
+    private long fileSize(Uri uri) {
+        Long size = openableColumn(uri, OpenableColumns.SIZE);
+        return size == null ? -1 : size;
+    }
+
+    /** Fecha de modificación en milisegundos; 0 si no la informa. */
+    private long fileModified(Uri uri) {
+        Long modified = openableColumn(
+            uri,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED
+        );
+        return modified == null ? 0 : modified;
+    }
+
+    private Long openableColumn(Uri uri, String column) {
+        try (Cursor cursor = getContext()
+            .getContentResolver()
+            .query(uri, new String[] {column}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) {
+                return cursor.getLong(0);
+            }
+        } catch (Exception ignored) {
+            // Sin dato: el libro se importa igual y la relectura lo revisa.
+        }
+        return null;
     }
 
     private String displayName(Uri uri) {

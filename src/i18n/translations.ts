@@ -37,6 +37,14 @@ export interface UIStrings {
   libraryFolderRefresh: string;
   libraryFolderScanDevice: string;
   libraryFolderSkipped: string;
+  libraryFolderUnchanged: string;
+  libraryFolderFailedTitle: string;
+  libraryFolderFailTooLarge: string;
+  libraryFolderFailUnreadable: string;
+  libraryFolderFailNoPermission: string;
+  libraryFolderFailDamaged: string;
+  libraryFolderFailUnknown: string;
+  libraryFolderPickFailed: string;
   libraryFolderNoCopyHint: string;
   libraryFolderAppOnly: string;
   interfaceLanguage: string;
@@ -593,6 +601,14 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderRefresh: 'Releer carpeta',
     libraryFolderScanDevice: 'Buscar en todo el dispositivo',
     libraryFolderSkipped: 'No se pudieron importar: {count}.',
+    libraryFolderUnchanged: 'Ya estaban al día: {count}.',
+    libraryFolderFailedTitle: 'No se pudieron importar:',
+    libraryFolderFailTooLarge: 'supera el tope de 64 MB',
+    libraryFolderFailUnreadable: 'no se pudo leer',
+    libraryFolderFailNoPermission: 'sin permiso de lectura',
+    libraryFolderFailDamaged: 'el archivo está dañado',
+    libraryFolderFailUnknown: 'error desconocido',
+    libraryFolderPickFailed: 'Elegir estos archivos',
     libraryFolderNoCopyHint:
       'Este navegador no permite escribir en la carpeta elegida. La carpeta se usa para incorporar libros; los libros nuevos se guardan solo en PapelVivo.',
     libraryFolderAppOnly:
@@ -1157,6 +1173,14 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderRefresh: 'Rescan folder',
     libraryFolderScanDevice: 'Search the whole device',
     libraryFolderSkipped: 'Could not be imported: {count}.',
+    libraryFolderUnchanged: 'Already up to date: {count}.',
+    libraryFolderFailedTitle: 'Could not be imported:',
+    libraryFolderFailTooLarge: 'over the 64 MB limit',
+    libraryFolderFailUnreadable: 'could not be read',
+    libraryFolderFailNoPermission: 'no read permission',
+    libraryFolderFailDamaged: 'the file is damaged',
+    libraryFolderFailUnknown: 'unknown error',
+    libraryFolderPickFailed: 'Pick these files',
     libraryFolderNoCopyHint:
       'This browser cannot write to the chosen folder. The folder is used to bring books in; new books are saved only in PapelVivo.',
     libraryFolderAppOnly:
@@ -1719,6 +1743,14 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderRefresh: 'Ordner neu einlesen',
     libraryFolderScanDevice: 'Gesamtes Gerät durchsuchen',
     libraryFolderSkipped: 'Nicht importiert: {count}.',
+    libraryFolderUnchanged: 'Bereits aktuell: {count}.',
+    libraryFolderFailedTitle: 'Nicht importiert:',
+    libraryFolderFailTooLarge: 'über dem Limit von 64 MB',
+    libraryFolderFailUnreadable: 'konnte nicht gelesen werden',
+    libraryFolderFailNoPermission: 'keine Leseberechtigung',
+    libraryFolderFailDamaged: 'die Datei ist beschädigt',
+    libraryFolderFailUnknown: 'unbekannter Fehler',
+    libraryFolderPickFailed: 'Diese Dateien auswählen',
     libraryFolderNoCopyHint:
       'Dieser Browser kann nicht in den gewählten Ordner schreiben. Der Ordner dient zum Einlesen von Büchern; neue Bücher werden nur in PapelVivo gespeichert.',
     libraryFolderAppOnly:
@@ -2285,6 +2317,14 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderRefresh: 'Relire le dossier',
     libraryFolderScanDevice: 'Chercher sur tout l’appareil',
     libraryFolderSkipped: 'Non importés : {count}.',
+    libraryFolderUnchanged: 'Déjà à jour : {count}.',
+    libraryFolderFailedTitle: 'Non importés :',
+    libraryFolderFailTooLarge: 'dépasse la limite de 64 Mo',
+    libraryFolderFailUnreadable: 'n’a pas pu être lu',
+    libraryFolderFailNoPermission: 'pas d’autorisation de lecture',
+    libraryFolderFailDamaged: 'le fichier est endommagé',
+    libraryFolderFailUnknown: 'erreur inconnue',
+    libraryFolderPickFailed: 'Choisir ces fichiers',
     libraryFolderNoCopyHint:
       'Ce navigateur ne peut pas écrire dans le dossier choisi. Le dossier sert à importer des livres ; les nouveaux livres sont enregistrés uniquement dans PapelVivo.',
     libraryFolderAppOnly:
@@ -2850,6 +2890,14 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderRefresh: 'Rileggi cartella',
     libraryFolderScanDevice: 'Cerca in tutto il dispositivo',
     libraryFolderSkipped: 'Non importati: {count}.',
+    libraryFolderUnchanged: 'Già aggiornati: {count}.',
+    libraryFolderFailedTitle: 'Non importati:',
+    libraryFolderFailTooLarge: 'supera il limite di 64 MB',
+    libraryFolderFailUnreadable: 'non è stato possibile leggerlo',
+    libraryFolderFailNoPermission: 'nessun permesso di lettura',
+    libraryFolderFailDamaged: 'il file è danneggiato',
+    libraryFolderFailUnknown: 'errore sconosciuto',
+    libraryFolderPickFailed: 'Scegli questi file',
     libraryFolderNoCopyHint:
       'Questo browser non può scrivere nella cartella scelta. La cartella serve a importare libri; i nuovi libri vengono salvati solo in PapelVivo.',
     libraryFolderAppOnly:
@@ -3415,6 +3463,14 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderRefresh: 'Releia a pasta',
     libraryFolderScanDevice: 'Procurar em todo o dispositivo',
     libraryFolderSkipped: 'Não importados: {count}.',
+    libraryFolderUnchanged: 'Já estavam atualizados: {count}.',
+    libraryFolderFailedTitle: 'Não importados:',
+    libraryFolderFailTooLarge: 'excede o limite de 64 MB',
+    libraryFolderFailUnreadable: 'não foi possível ler',
+    libraryFolderFailNoPermission: 'sem permissão de leitura',
+    libraryFolderFailDamaged: 'o ficheiro está danificado',
+    libraryFolderFailUnknown: 'erro desconhecido',
+    libraryFolderPickFailed: 'Escolher estes ficheiros',
     libraryFolderNoCopyHint:
       'Este navegador não permite escrever na pasta escolhida. A pasta serve para importar livros; os livros novos ficam guardados apenas no PapelVivo.',
     libraryFolderAppOnly:

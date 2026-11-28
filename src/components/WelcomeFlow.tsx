@@ -51,6 +51,8 @@ const LINE = '#DAD3C4';
 interface WelcomeFlowProps {
   initialLanguage: AppLanguage;
   onFinish: (language: AppLanguage) => void;
+  /** Se llama al tocar un idioma, para guardarlo sin esperar al tutorial. */
+  onLanguageChange?: (language: AppLanguage) => void;
   /** Reabre el tutorial desde el primer paso: sin elegir idioma ni cambiarlo. */
   startAtTutorial?: boolean;
 }
@@ -62,6 +64,7 @@ interface WelcomeFlowProps {
 export const WelcomeFlow = ({
   initialLanguage,
   onFinish,
+  onLanguageChange,
   startAtTutorial = false,
 }: WelcomeFlowProps) => {
   const [language, setLanguage] = useState<AppLanguage>(initialLanguage);
@@ -158,7 +161,7 @@ export const WelcomeFlow = ({
       {/* El contenido se centra cuando cabe y se desplaza desde arriba cuando
           no: nunca queda cortado por el borde superior. */}
       <div className="relative z-10 flex min-h-full w-full items-center justify-center">
-        <div className="w-full max-w-xl px-6 py-[clamp(1rem,4dvh,2rem)]">
+        <div className="onb-shell w-full max-w-xl px-6 py-[clamp(1rem,4dvh,2rem)]">
           <div className="flex items-center justify-between gap-3">
             <span
               className="text-xl font-semibold tracking-tight"
@@ -180,7 +183,10 @@ export const WelcomeFlow = ({
           </div>
 
           {isLanguageStep ? (
-            <section aria-labelledby="welcome-title" className="mt-[clamp(1rem,3dvh,2.5rem)]">
+            <section
+              aria-labelledby="welcome-title"
+              className="onb-langs-section mt-[clamp(1rem,3dvh,2.5rem)]"
+            >
               <h1
                 id="welcome-title"
                 className="text-[clamp(1.5rem,5.5dvh,2.25rem)] font-semibold leading-tight tracking-tight"
@@ -192,7 +198,11 @@ export const WelcomeFlow = ({
                 {ui.onbChooseBody}
               </p>
 
-              <div role="group" aria-label={ui.onbLanguageLabel} className="mt-5 grid grid-cols-2 gap-2">
+              <div
+                role="group"
+                aria-label={ui.onbLanguageLabel}
+                className="onb-langs mt-5 grid grid-cols-2 gap-2"
+              >
                 {LANGUAGES.map((code) => {
                   const active = code === language;
                   return (
@@ -201,7 +211,10 @@ export const WelcomeFlow = ({
                       type="button"
                       aria-pressed={active}
                       lang={code}
-                      onClick={() => setLanguage(code)}
+                      onClick={() => {
+                        setLanguage(code);
+                        onLanguageChange?.(code);
+                      }}
                       className="min-h-[48px] px-3.5 rounded-xl border text-sm font-medium inline-flex items-center justify-between gap-2 cursor-pointer transition-colors"
                       style={{
                         borderColor: active ? ACCENT : LINE,
@@ -227,16 +240,16 @@ export const WelcomeFlow = ({
               </button>
             </section>
           ) : (
-            <section aria-labelledby="welcome-title" className="mt-[clamp(0.5rem,2dvh,1.5rem)]">
+            <section
+              aria-labelledby="welcome-title"
+              className="onb-step mt-[clamp(0.5rem,2dvh,1.5rem)]"
+            >
               {/* La altura manda: en pantallas bajas la ilustración encoge en vez
-                  de empujar los botones fuera de la vista. */}
+                  de empujar los botones fuera de la vista. En landscape ancho y
+                  bajo pasa a la izquierda y el texto a la derecha. */}
               <div
-                className="mx-auto overflow-hidden rounded-2xl border"
-                style={{
-                  borderColor: LINE,
-                  height: 'clamp(108px, 22dvh, 232px)',
-                  aspectRatio: '2 / 3',
-                }}
+                className="onb-media mx-auto overflow-hidden rounded-2xl border"
+                style={{borderColor: LINE}}
               >
                 <img
                   src={slide.image}
@@ -244,52 +257,59 @@ export const WelcomeFlow = ({
                   className="block h-full w-full object-cover object-center"
                 />
               </div>
-              <h1
-                id="welcome-title"
-                className="mt-5 text-[clamp(1.25rem,4dvh,2rem)] font-semibold leading-tight tracking-tight"
-                style={{fontFamily: 'var(--font-serif-editorial)'}}
-              >
-                {ui[slide.titleKey]}
-              </h1>
-              <p className="mt-2 text-sm sm:text-base leading-relaxed" style={{color: MUTED}}>
-                {ui[slide.bodyKey]}
-              </p>
+              <div className="onb-copy">
+                <h1
+                  id="welcome-title"
+                  className="mt-5 text-[clamp(1.25rem,4dvh,2rem)] font-semibold leading-tight tracking-tight"
+                  style={{fontFamily: 'var(--font-serif-editorial)'}}
+                >
+                  {ui[slide.titleKey]}
+                </h1>
+                <p className="mt-2 text-sm sm:text-base leading-relaxed" style={{color: MUTED}}>
+                  {ui[slide.bodyKey]}
+                </p>
 
-              <div className="mt-[clamp(1rem,3dvh,2rem)] flex items-center gap-2" aria-hidden="true">
-                {SLIDES.map((_, index) => (
-                  <span
-                    key={index}
-                    className="h-1.5 rounded-full transition-all"
-                    style={{
-                      width: index + 1 === step ? 24 : 8,
-                      backgroundColor: index + 1 === step ? ACCENT : LINE,
-                    }}
-                  />
-                ))}
-              </div>
+                <div
+                  className="mt-[clamp(1rem,3dvh,2rem)] flex items-center gap-2"
+                  aria-hidden="true"
+                >
+                  {SLIDES.map((_, index) => (
+                    <span
+                      key={index}
+                      className="h-1.5 rounded-full transition-all"
+                      style={{
+                        width: index + 1 === step ? 24 : 8,
+                        backgroundColor: index + 1 === step ? ACCENT : LINE,
+                      }}
+                    />
+                  ))}
+                </div>
 
-              <div className="mt-[clamp(1rem,3dvh,1.75rem)] flex flex-col sm:flex-row gap-2.5">
-                {/* Al repetir el tutorial no se vuelve al selector de idioma. */}
-                {!(startAtTutorial && step === 1) && (
+                <div className="mt-[clamp(1rem,3dvh,1.75rem)] flex flex-col sm:flex-row gap-2.5">
+                  {/* Al repetir el tutorial no se vuelve al selector de idioma. */}
+                  {!(startAtTutorial && step === 1) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStep((prev) => Math.max(startAtTutorial ? 1 : 0, prev - 1))
+                      }
+                      className={`${primary} sm:w-auto w-full border`}
+                      style={secondaryStyle}
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                      <span>{ui.onbBack}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setStep((prev) => Math.max(startAtTutorial ? 1 : 0, prev - 1))}
-                    className={`${primary} sm:w-auto w-full border`}
-                    style={secondaryStyle}
+                    onClick={() => (isLastStep ? finish() : setStep((prev) => prev + 1))}
+                    className={`${primary} flex-1`}
+                    style={primaryStyle}
                   >
-                    <ArrowLeft className="w-4 h-4" />
-                    <span>{ui.onbBack}</span>
+                    <span>{isLastStep ? ui.onbStart : ui.onbNext}</span>
+                    <ArrowRight className="w-4 h-4" />
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => (isLastStep ? finish() : setStep((prev) => prev + 1))}
-                  className={`${primary} flex-1`}
-                  style={primaryStyle}
-                >
-                  <span>{isLastStep ? ui.onbStart : ui.onbNext}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                </div>
               </div>
             </section>
           )}

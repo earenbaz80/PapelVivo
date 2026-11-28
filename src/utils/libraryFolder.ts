@@ -13,6 +13,21 @@ const HANDLE_KEY = 'library';
 
 export const LIBRARY_BOOK_PATTERN = /\.(epub|cbz|fb2|pdf|txt|md)$/i;
 
+/**
+ * ID estable por archivo para que reimportar una carpeta actualice, no duplique.
+ *
+ * Se calcula sobre la ruta dentro de la carpeta, no sobre el nombre: dos
+ * `01.cbz` en subcarpetas distintas son dos libros distintos.
+ */
+export function folderBookId(relativePath: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < relativePath.length; i += 1) {
+    hash ^= relativePath.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `folder-${(hash >>> 0).toString(36)}`;
+}
+
 interface DirectoryPickerWindow extends Window {
   showDirectoryPicker?: (options?: {
     id?: string;

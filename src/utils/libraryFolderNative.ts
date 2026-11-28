@@ -15,13 +15,20 @@ export interface NativeFolderRef {
   uri: string;
 }
 
-interface NativeBookRef {
+export interface NativeBookRef {
   name: string;
+  /** Ruta dentro de la carpeta elegida: `comics/01.cbz`, no sólo `01.cbz`. */
+  path: string;
+  /** Tamaño en bytes; -1 si el proveedor no lo informa. */
+  size?: number;
+  /** Fecha de modificación en ms; 0 si el proveedor no la informa. */
+  modified?: number;
   uri: string;
 }
 
 interface CachedBook {
   path: string;
+  relativePath: string;
 }
 
 interface CachedChunk {
@@ -30,11 +37,11 @@ interface CachedChunk {
   done: boolean;
 }
 
-interface LibraryFolderPlugin {
+export interface LibraryFolderPlugin {
   pickDirectory(): Promise<NativeFolderRef | {canceled: true}>;
   pickBooks(): Promise<{books: NativeBookRef[]} | {canceled: true}>;
   listBooks(options: {uri: string}): Promise<{books: NativeBookRef[]}>;
-  copyToCache(options: {uri: string}): Promise<CachedBook>;
+  copyToCache(options: {uri: string; relativePath: string}): Promise<CachedBook>;
   readCachedChunk(options: {path: string; offset: number}): Promise<CachedChunk>;
   deleteCachedBook(options: {path: string}): Promise<void>;
 }
@@ -111,11 +118,14 @@ async function readCachedByUrl(path: string): Promise<Blob | null> {
  * Respaldo si la ruta local no responde: el plugin entrega la copia por bloques
  * de 1 MB y aquí se arma el archivo. El tope de 64 MB lo aplica el plugin.
  */
-async function readCachedByChunks(path: string): Promise<Blob | null> {
+async function readCachedByChunks(
+  path: string,
+  client: LibraryFolderPlugin
+): Promise<Blob | null> {
   const parts: BlobPart[] = [];
   let offset = 0;
   for (;;) {
-    const chunk = await LibraryFolder.readCachedChunk({path, offset});
+    const chunk = await client.readCachedChunk({path, offset});
     if (chunk.data) parts.push(base64ToBytes(chunk.data) as unknown as BlobPart);
     if (chunk.done) break;
     // Un avance nulo cortaría el bucle para siempre.
@@ -130,23 +140,59 @@ async function readCachedByChunks(path: string): Promise<Blob | null> {
  * Copia el libro a la caché y lo lee desde ahí: primero por la ruta local y, si
  * esa vía falla, por bloques a través del puente.
  */
-async function readNativeBook(book: NativeBookRef): Promise<File | null> {
-  const cached = await LibraryFolder.copyToCache({uri: book.uri});
+async function readNativeBook(
+  book: NativeBookRef,
+  client: LibraryFolderPlugin
+): Promise<File | null> {
+  const cached = await client.copyToCache({uri: book.uri, relativePath: book.path});
   try {
     const blob =
-      (await readCachedByUrl(cached.path)) ?? (await readCachedByChunks(cached.path));
+      (await readCachedByUrl(cached.path)) ??
+      (await readCachedByChunks(cached.path, client));
     if (!blob) return null;
     const file = new File([blob], book.name);
-    // La ruta relativa da un id estable por libro dentro de la carpeta.
+    // El id de la biblioteca sale de aquí: `comics/01.cbz` y `novelas/01.cbz`
+    // son dos libros distintos.
     Object.defineProperty(file, 'webkitRelativePath', {
-      value: book.name,
+      value: cached.relativePath || book.path || book.name,
       configurable: true,
     });
     return file;
   } finally {
-    void LibraryFolder.deleteCachedBook({path: cached.path}).catch(() => {
+    void client.deleteCachedBook({path: cached.path}).catch(() => {
       // La próxima importación limpia la carpeta de caché de todos modos.
     });
+  }
+}
+
+export type ImportFailureReason =
+  | 'too-large'
+  | 'unreadable'
+  | 'no-permission'
+  | 'damaged'
+  | 'unknown';
+
+/** Un libro que no entró, con el motivo que se le puede mostrar a la persona. */
+export interface ImportFailure {
+  name: string;
+  path: string;
+  reason: ImportFailureReason;
+}
+
+/** Código con el que rechaza el plugin → motivo mostrable. */
+export function failureReason(error: unknown): ImportFailureReason {
+  const code = (error as {code?: string} | null)?.code;
+  switch (code) {
+    case 'TOO_LARGE':
+      return 'too-large';
+    case 'NO_PERMISSION':
+      return 'no-permission';
+    case 'READ_FAILED':
+    case 'OPEN_FAILED':
+    case 'COPY_FAILED':
+      return 'unreadable';
+    default:
+      return 'unknown';
   }
 }
 
@@ -154,23 +200,37 @@ interface NativeReadResult {
   files: File[];
   /** Libros que no se pudieron leer (tope de tamaño, error del proveedor…). */
   skipped: number;
+  failures: ImportFailure[];
 }
 
 /**
  * Lee los libros uno por uno. Un archivo ilegible o demasiado grande no frena
  * al resto, pero se cuenta para poder avisarlo en el mensaje de la carpeta.
  */
-export async function readNativeBooks(books: NativeBookRef[]): Promise<NativeReadResult> {
+export async function readNativeBooks(
+  books: NativeBookRef[],
+  client: LibraryFolderPlugin = LibraryFolder
+): Promise<NativeReadResult> {
   const files: File[] = [];
+  const failures: ImportFailure[] = [];
   let skipped = 0;
   for (const book of books) {
     try {
-      const file = await readNativeBook(book);
-      if (file) files.push(file);
-      else skipped += 1;
-    } catch {
+      const file = await readNativeBook(book, client);
+      if (file) {
+        files.push(file);
+      } else {
+        skipped += 1;
+        failures.push({name: book.name, path: book.path, reason: 'unreadable'});
+      }
+    } catch (error) {
       skipped += 1;
+      failures.push({
+        name: book.name,
+        path: book.path,
+        reason: failureReason(error),
+      });
     }
   }
-  return {files, skipped};
+  return {files, skipped, failures};
 }

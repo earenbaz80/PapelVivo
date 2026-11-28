@@ -244,3 +244,71 @@
 .settings-disclosure[open] .settings-disclosure-chevron {
   transform: rotate(180deg);
 }
+
+/*
+ * Onboarding en pantallas anchas y bajas (landscape de menos de 480 px de
+ * alto): la ilustración va a la izquierda y el texto a la derecha. En vertical
+ * la ilustración manda con su alto relativo; aquí pasa a ocupar la columna.
+ */
+.onb-media {
+  height: clamp(108px, 22dvh, 232px);
+  aspect-ratio: 2 / 3;
+}
+
+@media (min-width: 480px) and (max-height: 480px) {
+  /* Un poco más de ancho: el texto tiene media pantalla, no la mitad de 576. */
+  .onb-shell {
+    max-width: 48rem;
+  }
+
+  .onb-step {
+    display: grid;
+    grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
+    column-gap: 1.5rem;
+    align-items: center;
+  }
+
+  .onb-step .onb-media {
+    /* Alto explícito: no depende del alto de la fila ni del texto. */
+    height: min(240px, calc(100dvh - 9rem));
+    aspect-ratio: auto;
+    width: 100%;
+    margin: 0;
+  }
+
+  .onb-step .onb-copy > :first-child {
+    margin-top: 0;
+  }
+
+  /* Poca altura: los botones van en fila aunque el ancho sea de móvil. */
+  .onb-step .onb-copy > div:last-child {
+    flex-direction: row;
+    gap: 0.625rem;
+    margin-top: 0.875rem;
+  }
+
+  .onb-step .onb-copy > div:last-child > button {
+    width: auto;
+    flex: 1 1 0;
+  }
+
+  .onb-step .onb-copy > div[aria-hidden='true'] {
+    margin-top: 0.75rem;
+  }
+}
+
+@media (min-width: 480px) and (max-height: 480px) {
+  /* El paso de idioma no tiene ilustración: tres columnas en vez de dos filas. */
+  .onb-langs-section {
+    margin-top: 0.75rem;
+  }
+
+  .onb-langs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 0.75rem;
+  }
+
+  .onb-langs-section > button {
+    margin-top: 1rem;
+  }
+}

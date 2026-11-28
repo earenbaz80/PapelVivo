@@ -411,6 +411,14 @@ export default function App() {
     setSettings((prev) => ({ ...prev, ...patch }));
   }, []);
 
+  // El idioma se guarda al tocarlo, no al terminar: si se cierra la app en el
+  // paso 2, al volver arranca en el que eligió y no en el del sistema.
+  const handleWelcomeLanguage = useCallback(
+    (language: AppLanguage) =>
+      updateSettings({ uiLanguage: language, uiLanguageExplicit: true }),
+    [updateSettings]
+  );
+
   const handleFinishOnboarding = useCallback(
     (language: AppLanguage) => {
       updateSettings({ uiLanguage: language, uiLanguageExplicit: true });
@@ -879,10 +887,13 @@ export default function App() {
           onSelectSection={setActiveSection}
         />
       </div>
+      {/* El idioma guardado manda: si se cerró a mitad del tutorial, al volver
+          sigue en el que eligió y no en el del sistema. */}
       {!onboardingDone && (
         <WelcomeFlow
-          initialLanguage={detectInitialLanguage()}
+          initialLanguage={settings.uiLanguage}
           onFinish={handleFinishOnboarding}
+          onLanguageChange={handleWelcomeLanguage}
         />
       )}
       {/* Repetir el tutorial desde Ajustes: mismo componente, idioma intacto. */}
