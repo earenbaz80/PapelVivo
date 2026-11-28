@@ -271,6 +271,26 @@ sha256sum "$APK" dist/papelvivo-1.0.1.apk     # mismo hash en las dos copias
 
 El SHA-256 cambia en cada compilación —los ZIP internos llevan fecha—, así que el
 `.sha256` que se publica tiene que generarse desde el archivo que se sube y no
-reusarse de una corrida anterior. El keystore no se sube a Actions para esto: se
-queda en `android/`, y `.tools/`, `android/app/build/` y `dist/` están ignorados
-por git.
+reusarse de una corrida anterior. Se genera dentro de `dist/` para que quede el
+nombre relativo, que es lo que espera `sha256sum -c` cuando los dos archivos están
+en la misma carpeta:
+
+```bash
+cd dist
+sha256sum papelvivo-1.0.1.apk > papelvivo-1.0.1.apk.sha256
+sha256sum -c papelvivo-1.0.1.apk.sha256      # papelvivo-1.0.1.apk: OK
+cd ..
+```
+
+Con eso el par queda listo para el release, que recibe los dos archivos como
+argumentos:
+
+```bash
+bash scripts/publish-release.sh v1.0.1 \
+  dist/papelvivo-1.0.1.apk dist/papelvivo-1.0.1.apk.sha256
+```
+
+Regenerar `dist/` —un build de tienda o `bun run --bun sites:app`— borra el
+`.sha256`, así que se crea justo antes de publicar. El keystore no se sube a
+Actions para esto: se queda en `android/`, y `.tools/`, `android/app/build/` y
+`dist/` están ignorados por git.
