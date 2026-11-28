@@ -330,9 +330,9 @@ git push -u origin main --follow-tags             # 3: el -u, sólo la primera v
 
 `--follow-tags` empuja `main` y los tags anotados alcanzables desde ella, así que
 rama y tag viajan en el mismo push. Primero la rama, después el tag: si se empuja
-el tag solo, GitHub lo acepta y crea el release, pero el commit queda fuera de
-`main` hasta que empujes la rama, y el repo se ve incoherente —un release
-apuntando a un commit que la rama no tiene—.
+el tag solo, GitHub lo acepta y crea el borrador del release, pero el commit
+queda fuera de `main` hasta que empujes la rama, y el repo se ve incoherente —un
+release apuntando a un commit que la rama no tiene—.
 
 El `-u` sólo hace falta la primera vez: deja `main` siguiendo a `origin/main`, y a
 partir de ahí `git status` muestra cuántos commits hay adelante o atrás. Con el
@@ -360,12 +360,12 @@ git rev-parse 'v1.0.2^{}'       # sha local: si coinciden, no hay nada que forza
 git push --force origin v1.0.2  # sólo si difieren
 ```
 
-**El síntoma de invertirlo** —tag empujado antes del commit, o tag movido después de empujarlo— es que no hay error: la corrida sale en verde y el release se publica igual, pero con el árbol anterior. Se nota en dos lugares:
+**El síntoma de invertirlo** —tag empujado antes del commit, o tag movido después de empujarlo— es que no hay error: `tag-release.yml` sale en verde y deja el borrador, pero con el árbol anterior. Se nota en dos lugares:
 
 - `git ls-remote --tags origin` devuelve el sha viejo, distinto del commit local que uno cree publicado;
-- el cuerpo del release repite el texto anterior aunque en `main` ya esté corregido, porque `publish-release.sh` lee `notas-release-<tag>.md` del checkout del tag.
+- el cuerpo del borrador repite el texto anterior aunque en `main` ya esté corregido, porque el workflow hace checkout del tag y lee `notas-release-<tag>.md` de ese árbol.
 
-`verify` local tampoco lo delata: compara contra el tag **local**, que sí quedó bien. Se arregla moviendo el tag al commit correcto y forzando el push del tag; la corrida siguiente reescribe las notas y vuelve a subir los adjuntos con `--clobber`.
+`verify` local tampoco lo delata: compara contra el tag **local**, que sí quedó bien. Se arregla moviendo el tag al commit correcto y forzando el push del tag: la corrida siguiente reescribe las notas del mismo release. Los binarios no se recompilan solos: si ya se habían pedido con el tag viejo, hay que volver a pedirlos con `-f tag=…` para que compilen el árbol nuevo (ahí `publish-release.sh` vuelve a subir sus adjuntos con `--clobber`).
 
 ## 3. Qué mirar mientras corre
 
@@ -399,7 +399,7 @@ En orden, en el log:
 
 Es lo esperado: el APK tarda unos 10 minutos y el IPA el doble o el triple. **No hay nada que arreglar y no hay que publicar nada a mano.**
 
-El APK crea el release en borrador, sube `papelvivo-1.0.1.apk` y su `.sha256`, y lo publica en el mismo paso: el IPA es opcional. En el log se lee `Release v1.0.1 publicado con el APK (sin IPA).`
+El APK completa el borrador —lo crea si no existe, por ejemplo si el release nunca se armó—, sube `papelvivo-1.0.1.apk` y su `.sha256`, y lo publica en el mismo paso: el IPA es opcional. En el log se lee `Release v1.0.1 publicado con el APK (sin IPA).`
 
 Para confirmarlo:
 
@@ -434,14 +434,15 @@ Queda fuera del log, y por lo tanto hay que probarlo a mano: instalar el APK en 
 
 | Síntoma en el log | Causa | Qué hacer |
 |---|---|---|
-| `Faltan secretos: …` | secreto ausente o con otro nombre | cargarlo y re-lanzar |
+| `Faltan secretos: …` | secreto ausente o con otro nombre | cargarlo y pedir el binario otra vez (`-f tag=…`) o *Re-run failed jobs* |
+| `reference not found` en el checkout | el input no es un tag existente: sin la `v`, con espacios, o un tag de otro repo | pasar `vX.Y.Z` exacto, como sale de `git tag -l` |
 | `✖ huella del certificado: esperado 3D:07…, obtenido …` | el `.jks` cargado no es la clave de subida | corregir `ANDROID_KEYSTORE_BASE64` |
 | `El .p12 no dejó ninguna identidad de firma válida` | certificado caducado o exportado sin clave privada | reexportar el `.p12` |
 | `El perfil es para …, no para com.papelvivo.app` | perfil de otra app | descargar el correcto |
 | `El perfil caducó el …` | perfil vencido | renovarlo en el portal |
 | `El método es ad-hoc y el perfil no tiene ProvisionedDevices` | perfil de App Store con método ad-hoc | usar un perfil Ad Hoc con UDIDs o cambiar `IOS_EXPORT_METHOD` |
 | El release sigue en borrador | el APK no se subió | pedirlo con `gh workflow run android-apk.yml -f tag=…` y revisar ese paso |
-| `Tag y versión` no coincide | tag y `package.json` distintos | rehacer el tag |
+| `Tag y versión` no coincide | el tag pasado al workflow no es el de `package.json` | pasar el tag correcto con `-f tag=…`, o rehacer el tag si está mal puesto |
 
 Rehacer un tag mal puesto:
 
@@ -451,11 +452,14 @@ git tag -a v1.0.1 -m "PapelVivo 1.0.1 (versionCode 10001)" main
 git push --force origin v1.0.1     # sólo si el tag ya estaba en GitHub
 ```
 
-Si el tag todavía no está en GitHub, terminá en el segundo comando: no hay nada que forzar. Ya publicado, el `--force` es obligatorio —un tag no avanza solo— y vuelve a disparar los dos workflows; el release se reutiliza por nombre, así que el borrador se actualiza en vez de duplicarse.
+Si el tag todavía no está en GitHub, terminá en el segundo comando: no hay nada que forzar. Ya publicado, el `--force` es obligatorio —un tag no avanza solo— y vuelve a correr `tag-release.yml`, que actualiza las notas del mismo release en vez de duplicarlo. Los workflows de firma no se disparan solos: si ya se habían pedido los binarios, hay que pedirlos de nuevo con `-f tag=…` para que compilen el árbol nuevo.
 
 ## 7. Tags siguientes
 
-Se repite desde el paso 1 con el número nuevo. Antes hay que subir `version` en `package.json` y volver a compilar: el workflow del APK aborta si el tag no coincide con `package.json`, y el `versionCode` sale de esa misma versión. Después del push, el APK se pide con `gh workflow run android-apk.yml -f tag=v1.0.3`; sin eso el release queda en borrador, que es lo que se ve como «no hay release».
+Se repite desde el paso 1 con el número nuevo. Antes hay que subir `version` en
+`package.json`: el APK se compila en el runner, y ese workflow aborta si el tag
+que se le pasa con `-f tag=…` no coincide con esa versión; el `versionCode` sale
+de ella. Después del push, el APK se pide con `gh workflow run android-apk.yml -f tag=v1.0.3`; sin eso el release queda en borrador, que es lo que se ve como «no hay release».
 
 El tag se crea cuando el commit ya es el definitivo. Si después entra un commit de mantenimiento, hay que recrearlo antes de empujar —`git tag -d v1.0.1` y `git tag -a v1.0.1 -m "PapelVivo 1.0.1 (versionCode 10001)" main`—; si ya estaba publicado, además con `--force`, según la sección 6.
 
@@ -532,9 +536,9 @@ bash scripts/publish-release.sh v1.0.1 \
 
 El script crea el release en borrador, sube los dos archivos y **lo publica en el mismo paso**: no hace falta `gh release edit --draft=false`. El IPA es opcional; si existiera, se sumaría al mismo release.
 
-El cuerpo del release sale de `notas-release-v<versión>.md` —con la `v` del tag, el mismo nombre que el archivo—, no de `--generate-notes`. `check:release-notes` lo controla en `verify` y como paso propio en los dos workflows, siempre antes de compilar, y verifica tres cosas: que el archivo exista con ese nombre; que el tag local `v<versión>`, si existe, traiga el archivo con el mismo texto que el árbol; y que el cuerpo salga del commit del tag —el workflow hace checkout del tag, no de `main`—.
+El cuerpo del release sale de `notas-release-v<versión>.md` —con la `v` del tag, el mismo nombre que el archivo—, no de `--generate-notes`. `check:release-notes` lo controla en `verify` y como paso propio en los tres workflows, siempre antes de compilar o de crear el borrador, y verifica tres cosas: que el archivo exista con ese nombre; que el tag local `v<versión>`, si existe, traiga el archivo con el mismo texto que el árbol; y que el cuerpo salga del commit del tag —el workflow hace checkout del tag, no de `main`—.
 
-Un tag atrasado con la nota igual **no** rompe `verify`: avisa con `⚠ El tag … no apunta a HEAD`, porque el texto que se publicaría es el mismo. Lo que sí falla es el cuerpo viejo:
+Un tag atrasado con la nota igual **no** rompe `verify`: avisa con `⚠ El tag … no apunta a HEAD`, porque el texto del borrador sería el mismo. Lo que sí falla es el cuerpo viejo:
 
 | Mensaje | Qué pasó | Cómo se arregla |
 | --- | --- | --- |

@@ -323,10 +323,11 @@ el cuerpo salga bien:
   repositorio;
 - que el tag local `v<versión>`, si existe, traiga ese archivo con el mismo
   texto que el árbol: el workflow hace checkout del tag, así que una nota
-  editada sin commitear o un tag desactualizado publicarían el texto viejo;
+  editada sin commitear o un tag desactualizado dejarían el texto viejo en el
+  release;
 - si el tag no apunta a HEAD pero el texto coincide, **no** falla: avisa
-  (`⚠ El tag … no apunta a HEAD`) porque el cuerpo que se publicaría es el
-  correcto. Así `verify` no se pone rojo tras cada commit posterior al release.
+  (`⚠ El tag … no apunta a HEAD`) porque el cuerpo del release que se armaría es
+  el correcto. Así `verify` no se pone rojo tras cada commit posterior al release.
 
 Cuando falla, el mensaje dice cuál de los tres casos es: si falta el archivo,
 se escribe y se commitea; si el texto difiere o el tag no lo incluye, se
@@ -382,8 +383,9 @@ el repo y nada más.
 5. *Publish release*.
 
 No hace falta `gh`, ni token, ni que los workflows corran. Si el release ya
-existía en borrador —lo dejó un workflow a medias—, desde esa misma pantalla se
-edita y se publica; los adjuntos que falten se agregan ahí mismo.
+existe en borrador —lo deja `tag-release.yml` a propósito, con las notas
+puestas—, desde esa misma pantalla se edita y se publica; los adjuntos que
+falten se agregan ahí mismo.
 
 ### IPA de iOS desde GitHub Actions
 
