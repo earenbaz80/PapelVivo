@@ -411,7 +411,7 @@ export default function App() {
   // Importar no borra: valida el archivo entero y recién entonces escribe, con
   // lo importado ganando cuando comparte id con lo que ya estaba.
   const handleImportBackup = useCallback(
-    async (file: File) => {
+    async (file: File, applySettings: boolean, applyCollections: boolean) => {
       if (file.size > MAX_BACKUP_BYTES) {
         throw new Error(
           `el archivo pasa de ${Math.round(MAX_BACKUP_BYTES / 1024 / 1024)} MiB`
@@ -419,14 +419,18 @@ export default function App() {
       }
       const validation = await parseBackup(await file.arrayBuffer());
       if (!validation.ok) throw new Error(validation.errors.join('; '));
-      const applied = await applyBackup(validation.archive, {
-        progress: progressMap,
-        bookmarks,
-        highlights,
-        collections: collectionsState,
-        stats,
-        settings,
-      });
+      const applied = await applyBackup(
+        validation.archive,
+        {
+          progress: progressMap,
+          bookmarks,
+          highlights,
+          collections: collectionsState,
+          stats,
+          settings,
+        },
+        { applySettings, applyCollections }
+      );
       setProgressMap(applied.progress);
       setBookmarks(applied.bookmarks);
       setHighlights(applied.highlights);

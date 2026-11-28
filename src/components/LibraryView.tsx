@@ -145,7 +145,11 @@ interface LibraryViewProps {
   onExportBackup: (includeBooks: boolean) => Promise<{ fileName: string; bytes: number }>;
   /** Peso del respaldo de sólo datos, medido sobre el estado actual. */
   onEstimateBackup: () => number;
-  onImportBackup: (file: File) => Promise<ImportSummary>;
+  onImportBackup: (
+    file: File,
+    applySettings: boolean,
+    applyCollections: boolean
+  ) => Promise<ImportSummary>;
   activeSection: LibrarySection;
   onSelectSection: (section: LibrarySection) => void;
 }
@@ -803,9 +807,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   // Respaldo: exportar el archivo y recuperarlo después.
   const [backupBusy, setBackupBusy] = useState<'export' | 'import' | null>(null);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
-  // Sin libros por defecto: el respaldo normal son unos pocos kilobytes y las
-  // imágenes sólo viajan si se piden a propósito.
+  // Las dos cosas van desmarcadas: el respaldo normal son sólo datos, y no
+  // cambia el tema, la letra, el idioma ni las colecciones salvo que se pida.
   const [backupIncludeBooks, setBackupIncludeBooks] = useState(false);
+  const [backupApplyExtras, setBackupApplyExtras] = useState(false);
   const backupFileRef = useRef<HTMLInputElement | null>(null);
   const storage = useStorageStatus();
   const storageLine =
@@ -843,7 +848,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     setBackupBusy('import');
     setBackupMessage(null);
     try {
-      const summary = await onImportBackup(file);
+      const summary = await onImportBackup(file, backupApplyExtras, backupApplyExtras);
       setBackupMessage(
         fill(ui.backupImportDone, {
           books: summary.books,
@@ -2402,6 +2407,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     {ui.backupIncludeBooks}
                   </span>
                 </label>
+                <label className="flex items-start gap-2.5 min-h-[44px] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={backupApplyExtras}
+                    onChange={(event) => setBackupApplyExtras(event.target.checked)}
+                    disabled={backupBusy !== null}
+                    className="mt-1 h-4 w-4 shrink-0 accent-current"
+                  />
+                  <span className={`text-xs leading-relaxed ${t.mutedClass}`}>
+                    {ui.backupApplyExtras}
+                  </span>
+                </label>
+
                 {/* Peso estimado antes de exportar: la cifra cambia al marcar
                     o desmarcar los libros. */}
                 <p role="status" className={`text-xs leading-relaxed tabular-nums ${t.mutedClass}`}>

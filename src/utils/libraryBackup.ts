@@ -105,6 +105,14 @@ export interface BackupOptions {
   includeBooks?: boolean;
 }
 
+export interface ApplyOptions {
+  /** Los ajustes no se aplican salvo que se pidan: importar no cambia el tema,
+   * el tamaño de letra ni el idioma por sorpresa. */
+  applySettings?: boolean;
+  /** Las colecciones tampoco: reordenan la biblioteca que uno ya tiene armada. */
+  applyCollections?: boolean;
+}
+
 /** Lo que se aplicó al importar, para contarlo en la interfaz. */
 export interface ImportSummary {
   books: number;
@@ -769,7 +777,8 @@ export interface ApplyBackupResult {
  */
 export async function applyBackup(
   archive: BackupArchive,
-  current: BackupState
+  current: BackupState,
+  options: ApplyOptions = {}
 ): Promise<ApplyBackupResult> {
   const { backup, images } = archive;
   const records: StoredBookRecord[] = backup.library.books.map((entry) =>
@@ -788,18 +797,22 @@ export async function applyBackup(
     importedBooks = [];
   }
 
-  const collections: LibraryCollectionsState = {
-    customNames: [
-      ...current.collections.customNames,
-      ...backup.collections.customNames.filter(
-        (name) => !current.collections.customNames.includes(name)
-      ),
-    ],
-    assignments: { ...current.collections.assignments },
-  };
-  for (const [bookId, names] of Object.entries(backup.collections.assignments)) {
-    const existing = collections.assignments[bookId] ?? [];
-    collections.assignments[bookId] = [...new Set([...existing, ...names])];
+  const collections: LibraryCollectionsState = options.applyCollections
+    ? {
+        customNames: [
+          ...current.collections.customNames,
+          ...backup.collections.customNames.filter(
+            (name) => !current.collections.customNames.includes(name)
+          ),
+        ],
+        assignments: { ...current.collections.assignments },
+      }
+    : current.collections;
+  if (options.applyCollections) {
+    for (const [bookId, names] of Object.entries(backup.collections.assignments)) {
+      const existing = collections.assignments[bookId] ?? [];
+      collections.assignments[bookId] = [...new Set([...existing, ...names])];
+    }
   }
 
   return {
@@ -813,7 +826,9 @@ export async function applyBackup(
     highlights: mergeById(current.highlights, backup.highlights),
     collections,
     stats: mergeStats(current.stats, backup.stats),
-    settings: { ...current.settings, ...backup.settings },
+    settings: options.applySettings
+      ? { ...current.settings, ...backup.settings }
+      : current.settings,
     books: importedBooks,
   };
 }
