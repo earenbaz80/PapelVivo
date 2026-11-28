@@ -112,6 +112,11 @@ export interface BackupOptions {
    * para poder probar el rechazo sin armar cientos de megabytes.
    */
   maxBytes?: number;
+  /**
+   * Carga del ZIP. Sólo lo usan las pruebas, para comprobar que el tope corta
+   * antes de pedir el módulo y no después.
+   */
+  loadZip?: () => Promise<JSZipConstructor>;
 }
 
 export interface ApplyOptions {
@@ -268,7 +273,7 @@ export async function exportBackup(
   );
   if (manifestBytes(state) + imageBytes > limit) throw tooBig();
 
-  const JSZip = await loadJSZip();
+  const JSZip = await (options.loadZip ?? loadJSZip)();
   const zip = new JSZip();
   const books: BackupBook[] = [];
 

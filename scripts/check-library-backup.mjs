@@ -303,6 +303,35 @@ check(
   String(rechazadoSinLibros)
 );
 
+// El corte llega antes de armar nada: si se pidiera el ZIP, este cargador lo
+// delataría con otro error. Vale para los dos caminos, con libros y sin ellos.
+for (const includeBooks of [false, true]) {
+  let zipPedido = false;
+  let rechazoPrevio = null;
+  try {
+    await exportBackup(
+      { ...emptyState() },
+      {
+        includeBooks,
+        maxBytes: 1,
+        loadZip: async () => {
+          zipPedido = true;
+          throw new Error('se pidió el ZIP');
+        },
+      }
+    );
+  } catch (error) {
+    rechazoPrevio = error;
+  }
+  check(
+    includeBooks
+      ? 'con libros, el corte llega antes de cargar el ZIP'
+      : 'sin libros, el corte llega antes de cargar el ZIP',
+    rechazoPrevio?.message?.includes('sin libros') === true && zipPedido === false,
+    `zipPedido=${zipPedido} error=${rechazoPrevio?.message}`
+  );
+}
+
 console.log('Importación: las imágenes son archivos, no base64');
 
 const JPEG = new Uint8Array(4096).fill(7);
