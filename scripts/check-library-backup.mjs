@@ -289,6 +289,20 @@ check(
   String(sinLibrosConTope.bytes)
 );
 
+// El corte previo no depende de llevar libros: sin ellos el manifiesto solo
+// también se compara contra el tope antes de cargar JSZip y armar el ZIP.
+let rechazadoSinLibros = null;
+try {
+  await exportBackup({ ...emptyState() }, { maxBytes: 1 });
+} catch (error) {
+  rechazadoSinLibros = error;
+}
+check(
+  'sin libros, el tope se aplica también al manifiesto solo',
+  rechazadoSinLibros instanceof Error && rechazadoSinLibros.message.includes('sin libros'),
+  String(rechazadoSinLibros)
+);
+
 console.log('Importación: las imágenes son archivos, no base64');
 
 const JPEG = new Uint8Array(4096).fill(7);

@@ -234,9 +234,13 @@ function buildPayload(state: BackupState, books: BackupBook[]): BackupPayload {
  * Con libros hay que agregarles lo que ocupan las imágenes, que no se puede
  * medir sin leerlas.
  */
-export function estimateBackupBytes(state: BackupState): number {
+function manifestBytes(state: BackupState): number {
   const manifest = `${JSON.stringify(buildPayload(state, []), null, 2)}\n`;
-  return new TextEncoder().encode(manifest).length + ZIP_OVERHEAD_BYTES;
+  return new TextEncoder().encode(manifest).length;
+}
+
+export function estimateBackupBytes(state: BackupState): number {
+  return manifestBytes(state) + ZIP_OVERHEAD_BYTES;
 }
 
 /**
@@ -251,29 +255,29 @@ export async function exportBackup(
   const tooBig = () =>
     new Error(`el respaldo pasa de ${Math.round(limit / 1024 / 1024)} MiB; exportalo sin libros`);
 
+  // El mismo techo que el import, y antes de armar nada: un contenedor que
+  // después no se puede abrir no sirve, y generarlo pide memoria de más. Con
+  // STORE el ZIP final es el manifiesto más los bytes de las imágenes más las
+  // cabeceras, así que esa suma es una cota inferior: si ya la pasa, no hay
+  // archivo que valga la pena empezar.
+  const records = options.includeBooks === true ? await readStoredBookRecords() : [];
+  const imageBytes = records.reduce(
+    (total, record) =>
+      total + Object.values(record.blobs ?? {}).reduce((sum, image) => sum + image.size, 0),
+    0
+  );
+  if (manifestBytes(state) + imageBytes > limit) throw tooBig();
+
   const JSZip = await loadJSZip();
   const zip = new JSZip();
   const books: BackupBook[] = [];
 
-  if (options.includeBooks === true) {
-    const records = await readStoredBookRecords();
-    // El mismo techo que el import: un contenedor que después no se puede abrir
-    // no sirve, y armarlo pide memoria de más. Se revisa antes de generar el
-    // ZIP, cuando sólo hay que sumar tamaños.
-    const imageBytes = records.reduce(
-      (total, record) =>
-        total +
-        Object.values(record.blobs ?? {}).reduce((sum, image) => sum + image.size, 0),
-      0
-    );
-    if (estimateBackupBytes(state) + imageBytes > limit) throw tooBig();
-    for (const record of records) {
-      const { entry, files } = await recordToBackupBook(record);
-      books.push(entry);
-      // STORE y no DEFLATE: las imágenes ya vienen comprimidas y recomprimir
-      // sólo cuesta tiempo.
-      for (const file of files) zip.file(file.path, file.blob, { compression: 'STORE' });
-    }
+  for (const record of records) {
+    const { entry, files } = await recordToBackupBook(record);
+    books.push(entry);
+    // STORE y no DEFLATE: las imágenes ya vienen comprimidas y recomprimir
+    // sólo cuesta tiempo.
+    for (const file of files) zip.file(file.path, file.blob, { compression: 'STORE' });
   }
 
   const payload = buildPayload(state, books);
