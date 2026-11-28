@@ -10,10 +10,12 @@
  * chequeo lo adelanta a `verify`: la versión sale de `package.json`, así que
  * falta el archivo o no cuadra con el tag que se va a empujar.
  *
- * Además, el workflow hace checkout del tag, no de `main`: si la nota se
- * corrige en el árbol después de crear el tag, el release publica el texto
- * viejo sin que nada lo note. Con el tag local presente se comparan los dos
- * textos y se falla cuando difieren.
+ * Además, el workflow hace checkout del tag, no de `main`, y el cuerpo del
+ * release es la nota *de ese árbol*. Por eso lo que se exige es el texto, no
+ * la posición del tag: si el tag quedó atrás de HEAD pero la nota es la misma,
+ * el release sale con el cuerpo correcto y sólo se avisa; se falla cuando el
+ * tag no trae el archivo o cuando su nota difiere de la copia de trabajo,
+ * porque ahí sí el release publicaría un texto viejo.
  *
  * Sin red y sin `gh`: sólo mira el repositorio.
  */
@@ -44,10 +46,13 @@ function git(args) {
 function readTagNotes(tag, name) {
   const commit = git(['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`]);
   if (commit === null) return { state: 'absent' };
+  const sha = commit.trim();
   const blob = git(['cat-file', 'blob', `${tag}:${name}`]);
-  if (blob === null) return { state: 'missing' };
-  return { state: 'present', body: blob };
+  if (blob === null) return { state: 'missing', sha };
+  return { state: 'present', body: blob, sha };
 }
+
+const short = (sha) => sha.slice(0, 7);
 
 function fail(message, detail) {
   console.error(`✖ ${message}${detail ? `: ${detail}` : ''}`);
@@ -70,7 +75,7 @@ const notesName = `notas-release-v${version}.md`;
 const notesPath = findInRepo(notesName);
 if (!notesPath) {
   fail(`Falta ${notesName}`, `es el cuerpo del release v${version}`);
-  console.error('  Escribilo en la raíz del repositorio y commiteálo antes de crear el tag:');
+  console.error('  Escribilo en la raíz del repositorio y commiteálo en el commit del tag:');
   console.error('  publish-release.sh lo usa con --notes-file y se detiene si no está.');
   process.exit();
 }
@@ -83,6 +88,16 @@ if (body.trim() === '') {
 
 const tag = `v${version}`;
 const tagNotes = readTagNotes(tag, notesName);
+const head = git(['rev-parse', 'HEAD']);
+// Commit atrás no es cuerpo viejo: el cuerpo es la nota del tag. Si el texto
+// coincide, el release publica lo correcto y esto es sólo un aviso.
+if (tagNotes.sha && head && tagNotes.sha !== head.trim()) {
+  console.warn(
+    `⚠ El tag ${tag} no apunta a HEAD (${short(tagNotes.sha)} · HEAD ${short(head.trim())}): ` +
+      'el release sale del árbol del tag; las notas coinciden.'
+  );
+}
+
 if (tagNotes.state === 'missing') {
   fail(`El tag ${tag} no incluye ${notesName}`, 'el release del tag saldría sin cuerpo');
   console.error(`  El workflow hace checkout de ${tag}: commiteá la nota y mové el tag ahí.`);
