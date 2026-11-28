@@ -15,16 +15,13 @@ export interface NativeFolderRef {
   uri: string;
 }
 
-export interface NativeBookRef {
+interface NativeBookRef {
   name: string;
   uri: string;
-  size: number;
 }
 
 interface CachedBook {
   path: string;
-  name: string;
-  size: number;
 }
 
 interface CachedChunk {
@@ -45,15 +42,6 @@ interface LibraryFolderPlugin {
 const LibraryFolder = registerPlugin<LibraryFolderPlugin>('LibraryFolder');
 
 const STORAGE_KEY = 'papelvivo_library_folder_native_v1';
-
-const MIME_BY_EXTENSION: Record<string, string> = {
-  epub: 'application/epub+zip',
-  cbz: 'application/vnd.comicbook+zip',
-  fb2: 'application/x-fictionbook+xml',
-  pdf: 'application/pdf',
-  txt: 'text/plain',
-  md: 'text/markdown',
-};
 
 /** Android: hay selector de carpetas del sistema; el navegador usa FSA. */
 export function supportsNativeLibraryFolder(): boolean {
@@ -96,11 +84,6 @@ export async function pickNativeDeviceBooks(): Promise<NativeBookRef[] | null> {
 export async function listNativeLibraryBooks(uri: string): Promise<NativeBookRef[]> {
   const {books} = await LibraryFolder.listBooks({uri});
   return books;
-}
-
-function mimeFor(name: string): string {
-  const extension = name.split('.').pop()?.toLowerCase() ?? '';
-  return MIME_BY_EXTENSION[extension] ?? 'application/octet-stream';
 }
 
 function base64ToBytes(data: string): Uint8Array {
@@ -153,7 +136,7 @@ async function readNativeBook(book: NativeBookRef): Promise<File | null> {
     const blob =
       (await readCachedByUrl(cached.path)) ?? (await readCachedByChunks(cached.path));
     if (!blob) return null;
-    const file = new File([blob], book.name, {type: mimeFor(book.name)});
+    const file = new File([blob], book.name);
     // La ruta relativa da un id estable por libro dentro de la carpeta.
     Object.defineProperty(file, 'webkitRelativePath', {
       value: book.name,
@@ -167,7 +150,7 @@ async function readNativeBook(book: NativeBookRef): Promise<File | null> {
   }
 }
 
-export interface NativeReadResult {
+interface NativeReadResult {
   files: File[];
   /** Libros que no se pudieron leer (tope de tamaño, error del proveedor…). */
   skipped: number;

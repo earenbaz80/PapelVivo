@@ -7,6 +7,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import android.util.Base64;
 
 import androidx.activity.result.ActivityResult;
 
@@ -17,8 +18,6 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
-
-import android.util.Base64;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -69,7 +68,8 @@ public class LibraryFolderPlugin extends Plugin {
     @ActivityCallback
     private void directoryPicked(PluginCall call, ActivityResult result) {
         if (call == null) return;
-        Uri tree = treeFrom(result);
+        Intent data = result.getData();
+        Uri tree = result.getResultCode() == Activity.RESULT_OK && data != null ? data.getData() : null;
         if (tree == null) {
             call.resolve(canceled());
             return;
@@ -163,13 +163,6 @@ public class LibraryFolderPlugin extends Plugin {
         }
         Uri uri = Uri.parse(uriString);
         ContentResolver resolver = getContext().getContentResolver();
-
-        long knownSize = sizeOf(uri);
-        if (knownSize > MAX_BOOK_BYTES) {
-            call.reject("El archivo supera el límite de 64 MB", "TOO_LARGE");
-            return;
-        }
-
         String name = displayName(uri);
         File directory = new File(getContext().getCacheDir(), CACHE_DIR);
         // Cada importación empieza limpia: no se acumulan copias de intentos previos.
@@ -210,8 +203,6 @@ public class LibraryFolderPlugin extends Plugin {
 
         JSObject ret = new JSObject();
         ret.put("path", target.getAbsolutePath());
-        ret.put("name", name);
-        ret.put("size", copied);
         call.resolve(ret);
     }
 
@@ -246,12 +237,7 @@ public class LibraryFolderPlugin extends Plugin {
         try (RandomAccessFile reader = new RandomAccessFile(file, "r")) {
             reader.seek(offset);
             byte[] buffer = new byte[CHUNK_BYTES];
-            int read = 0;
-            while (read < buffer.length) {
-                int step = reader.read(buffer, read, buffer.length - read);
-                if (step <= 0) break;
-                read += step;
-            }
+            int read = reader.read(buffer);
             if (read <= 0) {
                 call.reject("No se pudo leer la copia del libro", "READ_FAILED");
                 return;
@@ -297,7 +283,6 @@ public class LibraryFolderPlugin extends Plugin {
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
             DocumentsContract.Document.COLUMN_MIME_TYPE,
-            DocumentsContract.Document.COLUMN_SIZE,
         };
         try (Cursor cursor = getContext().getContentResolver().query(children, projection, null, null, null)) {
             if (cursor == null) return;
@@ -305,14 +290,12 @@ public class LibraryFolderPlugin extends Plugin {
                 String id = cursor.getString(0);
                 String name = cursor.getString(1);
                 String mime = cursor.getString(2);
-                long size = cursor.isNull(3) ? 0 : cursor.getLong(3);
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
                     walk(tree, id, depth + 1, out);
                 } else if (isBook(name)) {
                     JSObject book = new JSObject();
                     book.put("name", name);
                     book.put("uri", DocumentsContract.buildDocumentUriUsingTree(tree, id).toString());
-                    book.put("size", size);
                     out.put(book);
                 }
             }
@@ -326,21 +309,7 @@ public class LibraryFolderPlugin extends Plugin {
         JSObject book = new JSObject();
         book.put("name", name);
         book.put("uri", uri.toString());
-        book.put("size", 0);
         books.put(book);
-    }
-
-    private long sizeOf(Uri uri) {
-        try (Cursor cursor = getContext()
-            .getContentResolver()
-            .query(uri, new String[] {OpenableColumns.SIZE}, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) {
-                return cursor.getLong(0);
-            }
-        } catch (Exception ignored) {
-            // Sin tamaño anunciado: el límite se comprueba mientras se copia.
-        }
-        return 0;
     }
 
     private String displayName(Uri uri) {
@@ -389,12 +358,6 @@ public class LibraryFolderPlugin extends Plugin {
             if (lower.endsWith(extension)) return true;
         }
         return false;
-    }
-
-    private static Uri treeFrom(ActivityResult result) {
-        Intent data = result.getData();
-        if (result.getResultCode() != Activity.RESULT_OK || data == null) return null;
-        return data.getData();
     }
 
     private static JSObject canceled() {

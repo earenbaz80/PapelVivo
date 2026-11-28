@@ -1,9 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#F3F2EC"/>
-  <rect x="24" y="24" width="464" height="464" rx="92" stroke="#181816" stroke-width="12"/>
-  <path d="M136 132C136 120.954 144.954 112 156 112H244C250.627 112 256 117.373 256 124V388C256 381.373 250.627 376 244 376H156C144.954 376 136 367.046 136 356V132Z" fill="#FFFFFF" stroke="#181816" stroke-width="14" stroke-linejoin="round"/>
-  <path d="M376 132C376 120.954 367.046 112 356 112H268C261.373 112 256 117.373 256 124V388C256 381.373 256 376 268 376H356C367.046 376 376 367.046 376 356V132Z" fill="#EAE8E0" stroke="#181816" stroke-width="14" stroke-linejoin="round"/>
-  <path d="M168 172H224M168 212H224M168 252H210" stroke="#181816" stroke-width="12" stroke-linecap="round"/>
-  <circle cx="316" cy="212" r="28" fill="#B45309"/>
-  <path d="M288 282H344M288 318H332" stroke="#181816" stroke-width="12" stroke-linecap="round"/>
+  <!-- PapelVivo: libro abierto, sin recuadro ni fondo. El borde inferior cae en
+       V hacia el lomo y los dos tonos de página son los del lector (papel claro
+       y papel noche); el punto ámbar es el acento de la marca. -->
+  <path d="M256 112H116a28 28 0 0 0-28 28v216c0 14 10 26 24 28l144 20z" fill="#FFFFFF" stroke="#181816" stroke-width="18" stroke-linejoin="round"/>
+  <path d="M256 112h140a28 28 0 0 1 28 28v216c0 14-10 26-24 28l-144 20z" fill="#EAE8E0" stroke="#181816" stroke-width="18" stroke-linejoin="round"/>
+  <circle cx="340" cy="188" r="26" fill="#B45309"/>
+  <path d="M120 200h96M120 242h96M120 284h64" stroke="#181816" stroke-width="18" stroke-linecap="round"/>
+  <path d="M296 270h92M296 312h60" stroke="#181816" stroke-width="18" stroke-linecap="round"/>
 </svg>

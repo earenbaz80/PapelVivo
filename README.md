@@ -121,9 +121,11 @@ bun run ios:open          # abre Xcode (requiere macOS)
 - AAB para Play: Android Studio → *Build → Generate Signed Bundle*, o
   `cd android && ./gradlew bundleRelease` con el keystore configurado. El
   keystore y `keystore.properties` están en `.gitignore`.
-- Iconos y splash: se generan desde `assets/icon.png` (1024×1024) y
-  `assets/splash.png` (2732×2732) con
-  `bun run --bun capacitor-assets generate --android --ios`.
+- Icono de la app: `public/icon.svg` es la fuente y contiene sólo el glifo, sin
+  fondo ni recuadro. `bun scripts/build-icons.mjs` lo rasteriza a Android
+  (icono adaptativo con fondo transparente), iOS, PWA, `apple-touch-icon` y
+  `assets/icon.png`; iOS no admite transparencia, así que ahí va sobre el papel
+  del lector.
 - iOS necesita macOS con Xcode para compilar y firmar; en Linux el proyecto se
   genera igual, pero no se puede construir.
 
