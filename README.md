@@ -48,17 +48,16 @@ buscan con y sin `%20`.
 
 ## Carpeta de la biblioteca: relectura incremental
 
-Además del archivo suelto, la biblioteca puede leer una carpeta entera: en el
-navegador con File System Access (`src/utils/libraryFolder.ts`) y en Android con
-el selector de carpetas del sistema, vía el plugin `LibraryFolder`
-(`src/utils/libraryFolderNative.ts`). Cada libro recibe un id calculado sobre su
-ruta dentro de la carpeta, así que dos `01.cbz` en subcarpetas distintas son dos
+Además del archivo suelto, la biblioteca puede leer una carpeta entera: File
+System Access en el navegador y el selector de carpetas del sistema en Android
+(`src/utils/libraryFolder.ts`, `libraryFolderNative.ts`). Cada libro recibe un id
+calculado sobre su ruta, así que dos `01.cbz` en subcarpetas distintas son dos
 libros y reimportar actualiza en vez de duplicar.
 
 «Releer carpeta» no vuelve a copiar ni a parsear todo: `src/utils/libraryIndex.ts`
-guarda por libro una huella con nombre, tamaño y fecha de modificación en
-`localStorage` (clave `papelvivo_library_index_v1`), indexada por `carpeta::ruta`,
-y en cada relectura sólo se lee lo que cambió.
+guarda por libro nombre, tamaño y fecha en `localStorage`
+(`papelvivo_library_index_v1`), indexado por `carpeta::ruta`, y en cada relectura
+sólo se lee lo que cambió.
 
 | Huella guardada | Lo que informa el proveedor | Resultado |
 |---|---|---|
@@ -68,25 +67,15 @@ y en cada relectura sólo se lee lo que cambió.
 | mismo tamaño, sin fecha | tamaño, fecha `0` | se saltea |
 | cualquier huella | **sin tamaño** (`-1`) | **nunca se saltea**: se reimporta y se parsea entero |
 
-La última fila es deliberada. El tamaño es la única señal que siempre está, así
-que cuando el proveedor no lo informa —o la entrada la escribió una versión
-anterior— ese libro se vuelve a leer en cada relectura. Cuesta tiempo, no
-corrección: nunca se muestra una copia vieja del archivo.
+El índice es una comodidad: si no se puede escribir en `localStorage` o se vacía,
+todo se reimporta y la biblioteca queda igual, porque los ids por ruta son
+estables. Se recorta a **2000 entradas** (`MAX_ENTRIES`) descartando las que se
+registraron primero, que se vuelven a leer en la próxima relectura; al quitar un
+libro se borra su entrada (`forgetBooks`) para que la relectura lo traiga de
+vuelta.
 
-El índice es una comodidad, no un registro. Si el navegador no deja escribir en
-`localStorage` o alguien lo vacía, todo se reimporta como la primera vez y la
-biblioteca queda igual, porque los ids por ruta son estables. Se recorta a
-**2000 entradas** (`MAX_ENTRIES`): al pasarse se descartan las que se registraron
-primero, que son las que hace más tiempo no se tocan, y esas se vuelven a leer en
-la próxima relectura. Al quitar un libro de la biblioteca se borra también su
-entrada (`forgetBooks`), para que la relectura lo traiga de vuelta.
-
-Un archivo que no se puede importar no corta la carpeta: se importan los demás y
-la pantalla detalla cada fallo con su motivo —demasiado grande, sin permiso,
-ilegible— en los seis idiomas. El tope de la importación nativa es de 64 MB por
-archivo y lo aplica el plugin en Java antes de copiar. Todo esto está cubierto
-por `check:folder-ids`, `check:folder-reread`, `check:folder-failures` y
-`check:native-import`, que corren dentro de `bun run --bun verify`.
+Un archivo que no se puede importar no corta la carpeta: entran los demás y la
+pantalla dice el motivo de cada fallo.
 
 ## Requisitos
 
