@@ -484,6 +484,12 @@ export default function App() {
     [progressMap, bookmarks, highlights, collectionsState, stats, settings]
   );
 
+  // El respaldo parseado puede pesar hasta el tope del archivo: si se cancela
+  // o se sale del bloque, no hay razón para seguir reteniéndolo.
+  const handleDiscardBackup = useCallback(() => {
+    pendingBackupRef.current = null;
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_BOOKMARKS_KEY, JSON.stringify(bookmarks));
@@ -1024,6 +1030,7 @@ export default function App() {
         onInspectBackup={handleInspectBackup}
         onApplyBackup={handleApplyBackup}
         onEstimateBackup={handleEstimateBackup}
+        onDiscardBackup={handleDiscardBackup}
           activeSection={activeSection}
           onSelectSection={setActiveSection}
         />

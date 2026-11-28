@@ -153,6 +153,8 @@ interface LibraryViewProps {
   ) => Promise<ImportPreview>;
   /** Aplica el respaldo que quedó esperando confirmación. */
   onApplyBackup: () => Promise<ImportSummary>;
+  /** Suelta el respaldo parseado que espera confirmación. */
+  onDiscardBackup: () => void;
   activeSection: LibrarySection;
   onSelectSection: (section: LibrarySection) => void;
 }
@@ -264,6 +266,8 @@ interface SettingsDisclosureProps {
   icon: React.ReactNode;
   t: ThemeStyleTokens;
   children: React.ReactNode;
+  /** Avisa al plegar para soltar lo que el bloque tuviera cargado. */
+  onOpenChange?: (open: boolean) => void;
 }
 
 /** Fila de ajustes plegable: usa <details> nativo, sin estado adicional. */
@@ -273,8 +277,10 @@ const SettingsDisclosure: React.FC<SettingsDisclosureProps> = ({
   icon,
   t,
   children,
+  onOpenChange,
 }) => (
   <details
+    onToggle={(event) => onOpenChange?.(event.currentTarget.open)}
     className={`settings-disclosure rounded-2xl border ${t.borderClass} ${t.surfaceClass} overflow-hidden`}
   >
     <summary className="min-h-[56px] px-4 py-3 flex items-center gap-3 cursor-pointer select-none list-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/30">
@@ -784,6 +790,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onInspectBackup,
   onApplyBackup,
   onEstimateBackup,
+  onDiscardBackup,
   activeSection,
   onSelectSection,
 }) => {
@@ -868,6 +875,29 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       if (backupFileRef.current) backupFileRef.current.value = '';
     }
   };
+
+  // Cancelar suelta el respaldo parseado: sin confirmación no hay nada que
+  // aplicar y puede ocupar lo mismo que el archivo hasta el tope.
+  const handleCancelBackup = () => {
+    if (backupBusy) return;
+    triggerHaptic('tap', hapticsEnabled);
+    setBackupPreview(null);
+    onDiscardBackup();
+  };
+
+  // El bloque de respaldo plegado, o el cambio de sección, dejan la vista
+  // previa sin respaldo detrás: se suelta todo para no retener megabytes.
+  const handleBackupBlockOpenChange = (open: boolean) => {
+    if (open || backupBusy) return;
+    setBackupPreview(null);
+    onDiscardBackup();
+  };
+
+  React.useEffect(() => {
+    if (activeSection === 'settings' || backupBusy) return;
+    setBackupPreview(null);
+    onDiscardBackup();
+  }, [activeSection, backupBusy, onDiscardBackup]);
 
   const handleConfirmBackup = async () => {
     if (backupBusy || !backupPreview) return;
@@ -2400,6 +2430,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               description={storageLine ?? ui.backupDescription}
               icon={<Download className="w-4 h-4" />}
               t={t}
+              onOpenChange={handleBackupBlockOpenChange}
             >
               <div className="space-y-3 pt-3">
                 <p className={`text-sm leading-relaxed ${t.mutedClass}`}>{ui.backupBody}</p>
@@ -2503,7 +2534,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setBackupPreview(null)}
+                        onClick={handleCancelBackup}
                         disabled={backupBusy !== null}
                         className={`min-h-[44px] px-4 py-2 rounded-xl border ${t.borderClass} text-xs font-semibold inline-flex items-center gap-2 cursor-pointer hover:bg-current/5 disabled:opacity-60`}
                       >
