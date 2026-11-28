@@ -371,10 +371,12 @@ desarrollo y el certificado de desarrollo.
   perfiles: el trabajo se detiene en «Comprobar los secretos de firma» antes de
   gastar minutos de macOS.
 
-La versión sale de `package.json` y se pasa por línea de comandos, sin tocar el
-proyecto: `MARKETING_VERSION=1.0.1` y `CURRENT_PROJECT_VERSION=10001`, el mismo
-número que el `versionCode` de Android. El llavero temporal, el perfil instalado
-y `build/` se borran en un paso `if: always()`.
+La versión sale de `package.json` y la inyecta `ios-ipa.yml` al archivar, sin
+tocar el proyecto: `xcodebuild archive` recibe `MARKETING_VERSION=1.0.1` y
+`CURRENT_PROJECT_VERSION=10001`, el mismo número que el `versionCode` de Android.
+El `.pbxproj` conserva `1.0` y `1` como valores de reserva, para compilar a mano
+desde Xcode sin pasar por el workflow. El llavero temporal, el perfil instalado y
+`build/` se borran en un paso `if: always()`.
 
 ### Clave de subida: respaldo y rotación
 
