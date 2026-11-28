@@ -870,9 +870,14 @@ Qué hay en `docs/`:
 - `docs/index.html` — portada con el enlace a la política;
 - `docs/privacidad/index.html` (español) y `docs/privacidad/<código>/` para
   en, de, fr, it y pt;
-- `docs/.nojekyll` — para que Pages no procese nada con Jekyll;
-- `docs/capturas-*/` y `docs/tipografias/` — capturas de la documentación, que
-  ya estaban ahí y Pages también publica (ya eran públicas en el repo).
+- `docs/.nojekyll` — para que Pages no procese nada con Jekyll.
+
+Las capturas y las comparativas de tipografía que vivían en `docs/capturas-*/` y
+`docs/tipografias/` salieron del repositorio: eran 50 archivos (12 MB) que ningún
+HTML referenciaba —tres `.jpg` eran la misma comparativa que su `.png`, a menor
+resolución, y `verificacion-recorte-es.png` era byte a byte igual a
+`capturas-idiomas/biblioteca-es.png`— y viajaban al sitio público sin que nada las
+enlazara. Las copias siguen en local, en `capturas-revision/`, que git ignora.
 
 Para cambiar el texto:
 
@@ -881,8 +886,8 @@ bun scripts/build-privacy-page.mjs --out docs   # regenera los seis idiomas
 git add docs && git commit -m "docs: actualizar la politica publicada"
 ```
 
-El script sólo borra `docs/privacidad/` antes de escribir, así que las capturas
-no se tocan.
+El script sólo borra `docs/privacidad/` antes de escribir, así que `index.html` y
+`.nojekyll` no se tocan.
 
 `bun run verify` incluye `check:privacy-docs`: regenera la página en un
 directorio temporal y falla si `docs/` difiere —falta un archivo, sobra una

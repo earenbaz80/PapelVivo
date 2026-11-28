@@ -27,9 +27,17 @@ sites/app/
 play-store/ficha/
 
 # Capturas sueltas de revisiones (ancho de línea, tutorial, privacidad): se
-# regeneran mirando la app y no documentan nada del repo. Las que sí se
-# publican viven en docs/ y play-store/.
+# regeneran mirando la app y no documentan nada del repo. Las que sí se publican
+# viven en play-store/. Acá quedaron también las capturas y las comparativas de
+# tipografía que salieron de docs/.
 capturas-revision/
+
+# Bajo docs/ no van capturas: Pages publica los documentos que se enlazan desde
+# fuera (la portada y la política). Las comparativas de tipografía vivían acá y
+# nadie las referenciaba; si alguna vez hace falta una imagen ahí, sacala de esta
+# regla a propósito.
+docs/capturas-*/
+docs/tipografias/
 
 # Herramientas locales de build (JDK, SDK de Android): no se versionan
 .tools/
