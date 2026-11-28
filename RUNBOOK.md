@@ -356,21 +356,22 @@ Actions para esto: se queda en `android/`, y `.tools/`, `android/app/build/` y
 ## 9. Formato del respaldo (versión 2)
 
 Lo que exporta Ajustes → «Respaldo y espacio» es un ZIP, descargado como
-`papelvivo-respaldo-AAAAMMDD.pvbackup`, con esta forma:
+`papelvivo-respaldo-AAAAMMDD.pvbackup`:
 
 ```
-backup.json                  manifiesto con todos los datos
+backup.json                  manifiesto con los datos
 images/<libro>/cover.jpg     portada del libro
 images/<libro>/page-01.jpg   páginas de cómic, en orden
 ```
 
+**Por defecto el contenedor sólo lleva `backup.json`**: progreso, marcadores,
+subrayados, colecciones, estadísticas y ajustes, unos pocos kilobytes. La casilla
+«Incluir libros e imágenes» agrega `library.books` y los archivos de `images/`,
+con cada imagen como binario dentro del ZIP y no en base64. Los libros del
+catálogo no viajan nunca: vienen con la app y se referencian por `id`.
+
 Los archivos van con compresión `STORE`: las imágenes ya vienen comprimidas y
 recomprimirlas sólo cuesta tiempo.
-
-Por defecto el respaldo **no lleva libros**: sólo progreso, marcadores,
-subrayados, colecciones, estadísticas y ajustes, y pesa medio kilobyte. La
-casilla «Incluir los libros y sus imágenes» agrega `library.books` y los archivos
-de `images/`.
 
 ### Manifiesto
 
@@ -393,11 +394,11 @@ de `images/`.
 | Campo | Tipo | Obligatorio | Regla |
 | --- | --- | --- | --- |
 | `format` | string | sí | exactamente `papelvivo-backup` |
-| `formatVersion` | entero | sí | exactamente 2; la 1 se rechaza porque cambió el contenedor |
+| `formatVersion` | entero | sí | exactamente 2; una mayor se rechaza y la 1 también, porque cambió el contenedor |
 | `exportedAt` | string ISO | no | informativo |
 | `appVersion` | string | no | informativo |
 
-Sólo con el encabezado el archivo ya es válido: todas las secciones son
+Sólo con el encabezado el manifiesto ya es válido: todas las secciones son
 opcionales y lo que falta se toma vacío. Los campos desconocidos se ignoran, así
 que un archivo con datos extra sigue importándose.
 
@@ -415,13 +416,16 @@ que un archivo con datos extra sigue importándose.
 - **`progress`** — objeto indexado por id de libro:
   `{bookId, pageIndex ≥ 0, totalPages ≥ 0, percentage 0–100, lastReadAt, completed?, completedAt?}`.
   Una entrada inválida invalida el archivo entero (no se saltea en silencio).
+  Si falta `lastReadAt` se toma 0 —la más vieja posible—, nunca la hora de la
+  importación: un archivo sin fechas no puede pisar una lectura más reciente.
 - **`bookmarks[]`** — `{id, bookId, pageIndex, label, createdAt}`. Si falta `id`
   se arma con `bookId-pageIndex`; si faltan `label` o `createdAt` van vacíos.
 - **`highlights[]`** — `{id, bookId, chapterTitle, pageIndex, selectedText, note?, color, createdAt}`,
   con `color` en `amber`, `sage`, `sky` o `rose` (otro valor se guarda como
   `amber`). Techo de 50 000 marcadores y 50 000 subrayados.
 - **`collections`** — `{customNames: string[], assignments: {[bookId]: string[]}}`.
-  Los nombres vacíos y las listas vacías se descartan.
+  Los nombres vacíos y las listas vacías se descartan. Se valida al importar,
+  pero no se aplica salvo que se pida: ver «Cómo se importa».
 - **`stats`** — `{dailyGoalMinutes > 0, logs: {"YYYY-MM-DD": {date, minutes ≥ 0, pagesRead ≥ 0}}, monthlyHistory: [{monthKey, label, completedCount ≥ 0}]}`.
   Los registros diarios sueltos con números inválidos se descartan; que `stats`
   tenga el tipo equivocado (`logs` no objeto, `monthlyHistory` no lista) sí
@@ -433,7 +437,8 @@ que un archivo con datos extra sigue importándose.
   `uiLanguageExplicit`. Strings: `uiLanguage`, `theme`, `fontFamily`,
   `lineHeight`, `margins`, `verticalMargins`, `contentWidth`, `lineMeasure`,
   `paragraphSpacing`, `alignment`, `layoutPreference`, `scrollDirection`,
-  `orientationLock`, `dictionaryLang`, `libraryFolderName`.
+  `orientationLock`, `dictionaryLang`, `libraryFolderName`. Se **validan** al
+  importar, pero no se aplican salvo que se pida: ver «Cómo se importa».
 
 ### Qué no viaja
 
@@ -450,29 +455,57 @@ que un archivo con datos extra sigue importándose.
 ### Cómo se importa
 
 Se valida el contenedor entero antes de tocar nada; si algo falla, la interfaz
-muestra `No se pudo importar: <motivo>` y no se escribe nada. Un archivo JSON de
-la versión 1 no se lee: el contenedor cambió. Límites: 400 MiB de archivo,
-20 000 entradas, `backup.json` de hasta 32 MiB, cada imagen de hasta 16 MiB y
-`formatVersion` exactamente 2.
+muestra `No se pudo importar: <motivo>` y no se escribe nada. Un JSON de la
+versión 1 no se lee: el contenedor cambió y el mensaje lo dice. Límites: 150 MiB
+de archivo, 20 000 entradas, `backup.json` de hasta 32 MiB, cada imagen de hasta
+16 MiB y `formatVersion` exactamente 2.
+
+El tope de archivo bajó de 400 a 150 MiB por la medición de «Cuánto pesa»: al
+importar se copia el contenedor entero a memoria y el pico ronda 3,7× su tamaño,
+así que 400 MiB pedían ~1,5 GB y reventaban un móvil de gama media; 150 MiB
+piden ~550 MB, que sí entra. Un respaldo más grande que el tope se rechaza al
+importar con el mensaje `el archivo pasa de 150 MiB`.
 
 Nada se borra. El progreso gana por `lastReadAt` más reciente —un respaldo viejo
-no devuelve la página atrás ni desmarca un libro—, notas y libros por `id`, las
-colecciones se unen, de las estadísticas se guarda el mayor de cada día y de los
-ajustes sólo se aceptan claves conocidas.
+no devuelve la página atrás ni desmarca un libro, y en empate se queda lo que ya
+había, así que importar dos veces el mismo archivo no cambia nada—, notas y
+libros por `id`, y de las estadísticas se guarda el mayor de cada día. Todo eso
+lo comprueba `bun run check:library-backup`, que corre dentro de `verify`.
+
+**Ajustes y colecciones no se aplican solos.** Importar recupera datos, no cambia
+cómo se ve la app: el tema, el tamaño de letra, el idioma y el resto de
+preferencias del dispositivo se quedan como están, y las colecciones que ya tiene
+armadas tampoco se tocan. Para copiarlos hace falta marcar «Aplicar también los
+ajustes y las colecciones del respaldo» antes de importar, y recién entonces se
+superponen las claves de `settings` que pasaron la validación y se unen las
+colecciones.
+
+La razón es que un cambio de tema, de idioma o de estanterías por sorpresa es
+mucho más visible que el progreso recuperado, y nadie espera que importar un
+archivo le cambie el idioma a la app ni le reordene la biblioteca. Quien migra de
+teléfono y quiere llevarse también esas preferencias tiene la casilla a mano; el
+caso normal no la toca.
 
 ### Cuánto pesa
+
+Antes de exportar, Ajustes muestra el **peso estimado**. La cifra sale del mismo
+manifiesto ya serializado más 320 B de cabeceras del ZIP, así que la de «sólo
+datos» coincide con el archivo que se descarga (±400 B, lo comprueba
+`check:library-backup`). Con libros marcados se le suma el espacio que el
+navegador informa como usado por la biblioteca: sin leer las imágenes no hay
+forma de pesarlas, y por eso ese número va como «alrededor de».
 
 Medición con tres cómics de 24 páginas: 75 imágenes JPEG de 1200×1800, 7,04 MiB
 en crudo.
 
-| Formato | Tamaño | Respecto del original |
+| Contenido | Tamaño | Respecto del original |
 | --- | --- | --- |
-| ZIP con imágenes (v2) | 7,06 MiB | 100,3 % |
-| JSON con `data:` (v1) | 9,39 MiB | 133,4 % |
-| ZIP sin imágenes | 0,5 KB | — |
+| Sólo datos (por defecto) | 0,5 KB | — |
+| Con libros e imágenes (ZIP) | 7,06 MiB | 100,3 % |
+| Los mismos libros en base64 (formato anterior) | 9,39 MiB | 133,4 % |
 
 El ZIP ahorra un 24,8 % frente al base64 y evita las copias gigantes en memoria
-del formato anterior, porque arma el contenedor con los blobs tal cual. Lo que
-sigue pesando es la biblioteca ilustrada, no el formato: para ese caso está la
-exportación sin libros. Para comparar, la medición anterior —JSON con base64—
-daba 41,1 MiB con 30,8 MiB de imágenes.
+del formato anterior, porque arma el contenedor con los blobs tal cual. Con un
+CBZ de 100 páginas la diferencia es la misma proporción, sobre cientos de
+megabytes: por eso las imágenes son opcionales y el caso normal queda en
+kilobytes.
