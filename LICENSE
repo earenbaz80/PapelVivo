@@ -19,3 +19,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+-------------------------------------------------------------------------------
+
+Excepción: las tipografías empaquetadas en `public/fonts/` y en
+`play-store/fonts/` —Atkinson Hyperlegible, Fraunces, Lora y Plus Jakarta Sans—
+no están cubiertas por esta licencia. Se distribuyen bajo la SIL Open Font
+License 1.1, cada una con su propio aviso de copyright (Lora, además, con el
+nombre reservado «Lora»). Los avisos y el texto completo de la licencia están en
+`public/fonts/OFL.txt`, con una copia en `play-store/fonts/OFL.txt`.

@@ -104,7 +104,8 @@ integrado, búsqueda online del diccionario, sitios externos que abras).
   `fonts.gstatic.com`, tampoco en la web. Las cuatro son **SIL Open Font License
   1.1 y no están cubiertas por el MIT del repositorio**: los avisos de copyright
   y el texto completo de la licencia están en `public/fonts/OFL.txt`, con una
-  copia junto a los TTF de la ficha en `play-store/fonts/OFL.txt`.
+  copia junto a los TTF de la ficha en `play-store/fonts/OFL.txt`. La excepción
+  está anotada también al final de `LICENSE`.
 
 ```bash
 bun run cap:sync           # build de tienda + copia a android/ e ios/ (la que va al AAB)
@@ -1041,9 +1042,21 @@ src/assets/images/        portadas y láminas de ejemplo
 - Los PDF escaneados se rasterizan (máximo 60 páginas) para poder leerlos como
   láminas, lo que consume bastante almacenamiento.
 - La lectura en voz alta depende de las voces que exponga el sistema operativo.
-- Las cuatro tipografías se cargan de Google Fonts desde `index.html`: sin
-  conexión se usan las pilas de respaldo del sistema (Georgia, sans-serif).
-  Para un offline 100 % habría que empaquetar los `.woff2` en `public/`.
+- Las cuatro tipografías viajan empaquetadas en `public/fonts` (20 `.woff2` con
+  los subsets latin y latin-ext), así que no hay ninguna petición a Google Fonts
+  con ni sin conexión; si un subset falta, el texto cae en la pila del sistema.
 - En la app nativa, las descargas lanzadas dentro del navegador integrado
   dependen del WebView; conviene probarlas en un dispositivo real antes de
   publicar y, si no funcionan, usar «Abrir en pestaña nueva».
+
+## Licencia
+
+El código de PapelVivo es **MIT**: puedes usarlo, modificarlo y redistribuirlo
+conservando el aviso de copyright. El texto completo está en `LICENSE`, que anota
+además la excepción de las tipografías.
+
+Las cuatro tipografías empaquetadas —Atkinson Hyperlegible, Fraunces, Lora y Plus
+Jakarta Sans— van aparte y **no** son MIT: se distribuyen bajo **SIL Open Font
+License 1.1**, cada una con su propio aviso de copyright. El texto de la licencia
+y los avisos están en `public/fonts/OFL.txt`, con una copia junto a los TTF de la
+ficha en `play-store/fonts/OFL.txt`.
