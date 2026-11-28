@@ -54,8 +54,12 @@ async function loadJSZip(): Promise<JSZipConstructor> {
 export const BACKUP_FORMAT = 'papelvivo-backup';
 export const BACKUP_VERSION = 2;
 export const BACKUP_EXTENSION = 'pvbackup';
-/** Techo del contenedor completo que se acepta al importar. */
-export const MAX_BACKUP_BYTES = 400 * 1024 * 1024;
+/**
+ * Techo del contenedor completo que se acepta al importar. 150 MiB y no 400:
+ * el parseo copia el archivo entero a memoria y el pico ronda 3,7× su tamaño,
+ * así que 400 MiB pedían ~1,5 GB y no entran en un móvil de gama media.
+ */
+export const MAX_BACKUP_BYTES = 150 * 1024 * 1024;
 
 const MANIFEST = 'backup.json';
 const IMAGES_DIR = 'images/';
