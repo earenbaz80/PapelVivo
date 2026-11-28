@@ -1,4 +1,4 @@
-PapelVivo 1.0.1: lector de EPUB y cómic pensado para pantallas de tinta electrónica, en un APK que se instala sin pasar por Google Play.
+PapelVivo 1.0.1: app para Android para leer libros digitales, con un modo papel mate pensado para pantallas de bajo brillo. Se instala desde este APK, sin pasar por Google Play.
 
 ## Requisitos
 
