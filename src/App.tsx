@@ -49,6 +49,9 @@ import {
   exportBackup,
   MAX_BACKUP_BYTES,
   parseBackup,
+  previewBackup,
+  type BackupArchive,
+  type ImportPreview,
 } from './utils/libraryBackup';
 
 const STORAGE_SETTINGS_KEY = 'papelvivo_settings_v1';
@@ -408,10 +411,20 @@ export default function App() {
     [progressMap, bookmarks, highlights, collectionsState, stats, settings]
   );
 
-  // Importar no borra: valida el archivo entero y recién entonces escribe, con
-  // lo importado ganando cuando comparte id con lo que ya estaba.
-  const handleImportBackup = useCallback(
-    async (file: File, applySettings: boolean, applyCollections: boolean) => {
+  // Lo elegido se parsea y se cuenta, pero no se escribe: primero se muestra qué
+  // va a cambiar y se pide confirmación. El archivo queda en memoria hasta esa
+  // confirmación, así que no se vuelve a leer ni se parsea dos veces.
+  const pendingBackupRef = useRef<{
+    archive: BackupArchive;
+    options: { applySettings: boolean; applyCollections: boolean };
+  } | null>(null);
+
+  const handleInspectBackup = useCallback(
+    async (
+      file: File,
+      applySettings: boolean,
+      applyCollections: boolean
+    ): Promise<ImportPreview> => {
       if (file.size > MAX_BACKUP_BYTES) {
         throw new Error(
           `el archivo pasa de ${Math.round(MAX_BACKUP_BYTES / 1024 / 1024)} MiB`
@@ -419,19 +432,41 @@ export default function App() {
       }
       const validation = await parseBackup(await file.arrayBuffer());
       if (!validation.ok) throw new Error(validation.errors.join('; '));
-      const applied = await applyBackup(
-        validation.archive,
-        {
-          progress: progressMap,
-          bookmarks,
-          highlights,
-          collections: collectionsState,
-          stats,
-          settings,
-        },
-        { applySettings, applyCollections }
-      );
-      setProgressMap(applied.progress);
+      pendingBackupRef.current = {
+        archive: validation.archive,
+        options: { applySettings, applyCollections },
+      };
+      return previewBackup(validation.archive, {
+        progress: progressMap,
+        bookmarks,
+        highlights,
+        collections: collectionsState,
+        stats,
+        settings,
+      });
+    },
+    [progressMap, bookmarks, highlights, collectionsState, stats, settings]
+  );
+
+  // Aplicar sí escribe: no borra nada y lo importado gana cuando comparte id con
+  // lo que ya estaba.
+  const handleApplyBackup = useCallback(async () => {
+    const pending = pendingBackupRef.current;
+    if (!pending) throw new Error('no hay un respaldo esperando confirmación');
+    const applied = await applyBackup(
+      pending.archive,
+      {
+        progress: progressMap,
+        bookmarks,
+        highlights,
+        collections: collectionsState,
+        stats,
+        settings,
+      },
+      pending.options
+    );
+    pendingBackupRef.current = null;
+    setProgressMap(applied.progress);
       setBookmarks(applied.bookmarks);
       setHighlights(applied.highlights);
       setCollectionsState(applied.collections);
@@ -986,7 +1021,8 @@ export default function App() {
         onOpenPrivacy={openPrivacyRoute}
         onReplayTutorial={() => setTutorialReplay(true)}
         onExportBackup={handleExportBackup}
-        onImportBackup={handleImportBackup}
+        onInspectBackup={handleInspectBackup}
+        onApplyBackup={handleApplyBackup}
         onEstimateBackup={handleEstimateBackup}
           activeSection={activeSection}
           onSelectSection={setActiveSection}

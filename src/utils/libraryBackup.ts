@@ -762,6 +762,53 @@ function backupBookToRecord(entry: BackupBook, images: Map<string, Blob>): Store
   };
 }
 
+/** Lo que el merge va a cambiar, contado antes de escribir nada. */
+export interface ImportPreview {
+  /** Libros que vienen en el archivo. */
+  books: number;
+  /** Progresos del archivo que ganan por `lastReadAt`, y los que no. */
+  progress: { applied: number; kept: number };
+  /** Notas nuevas, notas que reemplazan a una del mismo id y las que quedan. */
+  notes: { added: number; updated: number; kept: number };
+}
+
+/**
+ * Cuenta lo que haría `applyBackup` sin tocar nada: los mismos criterios, sobre
+ * el estado actual. La pantalla lo muestra y recién después se confirma.
+ */
+export function previewBackup(archive: BackupArchive, current: BackupState): ImportPreview {
+  const { backup } = archive;
+
+  let applied = 0;
+  let keptProgress = 0;
+  for (const [bookId, entry] of Object.entries(backup.progress)) {
+    const existing = current.progress[bookId];
+    if (!existing || (entry.lastReadAt ?? 0) > (existing.lastReadAt ?? 0)) applied += 1;
+    else keptProgress += 1;
+  }
+
+  const currentNotes = new Set([
+    ...current.bookmarks.map((bookmark) => bookmark.id),
+    ...current.highlights.map((highlight) => highlight.id),
+  ]);
+  const incomingIds = new Set(
+    [...backup.bookmarks, ...backup.highlights].map((note) => note.id)
+  );
+  let added = 0;
+  let updated = 0;
+  for (const noteId of incomingIds) {
+    if (currentNotes.has(noteId)) updated += 1;
+    else added += 1;
+  }
+  const keptNotes = [...currentNotes].filter((noteId) => !incomingIds.has(noteId)).length;
+
+  return {
+    books: backup.library.books.length,
+    progress: { applied, kept: keptProgress },
+    notes: { added, updated, kept: keptNotes },
+  };
+}
+
 export interface ApplyBackupResult {
   summary: ImportSummary;
   progress: Record<string, ReadingProgress>;

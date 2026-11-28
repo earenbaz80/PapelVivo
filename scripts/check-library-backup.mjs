@@ -21,7 +21,13 @@ import {
   readStoredBookRecords,
   writeStoredBookRecords,
 } from '../src/utils/bookStorage.ts';
-import { applyBackup, estimateBackupBytes, exportBackup, parseBackup } from '../src/utils/libraryBackup.ts';
+import {
+  applyBackup,
+  estimateBackupBytes,
+  exportBackup,
+  parseBackup,
+  previewBackup,
+} from '../src/utils/libraryBackup.ts';
 
 /**
  * IndexedDB mínimo en memoria. Fuera del navegador no existe, y sin él
@@ -489,6 +495,39 @@ check('la nota propia se conserva', aplicado.bookmarks.some((b) => b.id === 'm2'
 check('los ajustes conocidos se aplican', aplicado.settings.fontSize === 24);
 check('las claves desconocidas se ignoran', !('noExiste' in aplicado.settings));
 check('los minutos del día no bajan', aplicado.stats.logs['2026-11-26'].minutes === 50);
+
+console.log('Vista previa antes de aplicar');
+
+const estadoPrevio = {
+  ...emptyState(),
+  progress: { libro: progress('libro', 80, 9_000) },
+  bookmarks: [
+    { id: 'm1', bookId: 'libro', pageIndex: 5, label: 'propia', createdAt: '2026-11-01T00:00:00.000Z' },
+    { id: 'm2', bookId: 'libro', pageIndex: 6, label: 'sólo acá', createdAt: '2026-11-01T00:00:00.000Z' },
+  ],
+};
+const previa = await archive(
+  manifest({
+    progress: { libro: progress('libro', 3, 1_000), otro: progress('otro', 10, 5_000) },
+    bookmarks: [
+      { id: 'm1', bookId: 'libro', pageIndex: 5, label: 'del archivo', createdAt: '2026-11-20T00:00:00.000Z' },
+      { id: 'm3', bookId: 'otro', pageIndex: 7, label: 'nueva', createdAt: '2026-11-20T00:00:00.000Z' },
+    ],
+  })
+);
+const vista = previewBackup(previa.archive, estadoPrevio);
+check(
+  'un progreso del archivo gana y el otro queda',
+  vista.progress.applied === 1 && vista.progress.kept === 1,
+  JSON.stringify(vista.progress)
+);
+check('cuenta la nota nueva', vista.notes.added === 1, String(vista.notes.added));
+check('cuenta la nota reemplazada', vista.notes.updated === 1, String(vista.notes.updated));
+check('y la que queda sin tocar', vista.notes.kept === 1, String(vista.notes.kept));
+check('sin libros en el archivo', vista.books === 0, String(vista.books));
+const antesDelPreview = JSON.stringify(estadoPrevio);
+previewBackup(previa.archive, estadoPrevio);
+check('la vista previa no muta el estado', JSON.stringify(estadoPrevio) === antesDelPreview);
 
 console.log('Ajustes y colecciones: sólo si se piden');
 

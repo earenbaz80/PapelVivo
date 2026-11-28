@@ -31,6 +31,11 @@ export interface UIStrings {
   backupEstimateData: string;
   backupEstimateBooks: string;
   backupEstimateBooksUnknown: string;
+  backupPreviewTitle: string;
+  backupPreviewProgress: string;
+  backupPreviewNotes: string;
+  backupPreviewBooks: string;
+  backupPreviewConfirm: string;
   backupExport: string;
   backupImport: string;
   backupWorking: string;
@@ -614,6 +619,11 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupEstimateBooks: 'Peso estimado con los libros: alrededor de {size}.',
     backupEstimateBooksUnknown:
       'Con libros, el peso depende de la biblioteca; el navegador no informa cuánto ocupa.',
+    backupPreviewTitle: 'Esto es lo que va a cambiar al importar:',
+    backupPreviewProgress: 'Progreso: se actualizan {applied} lecturas y {kept} quedan como están.',
+    backupPreviewNotes: 'Notas: {added} nuevas, {updated} reemplazadas y {kept} sin tocar.',
+    backupPreviewBooks: 'Libros con imágenes: {count}.',
+    backupPreviewConfirm: 'Confirmar importación',
     backupExport: 'Exportar respaldo',
     backupImport: 'Importar respaldo',
     backupWorking: 'Procesando…',
@@ -1207,6 +1217,11 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupEstimateBooks: 'Estimated size with books: about {size}.',
     backupEstimateBooksUnknown:
       'With books the size depends on your library, and the browser does not report how much it takes up.',
+    backupPreviewTitle: 'This is what importing will change:',
+    backupPreviewProgress: 'Progress: {applied} readings are updated and {kept} stay as they are.',
+    backupPreviewNotes: 'Notes: {added} new, {updated} replaced and {kept} untouched.',
+    backupPreviewBooks: 'Books with images: {count}.',
+    backupPreviewConfirm: 'Confirm import',
     backupExport: 'Export backup',
     backupImport: 'Import backup',
     backupWorking: 'Working…',
@@ -1798,6 +1813,11 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupEstimateBooks: 'Geschätzte Größe mit Büchern: rund {size}.',
     backupEstimateBooksUnknown:
       'Mit Büchern hängt die Größe von der Bibliothek ab; der Browser meldet nicht, wie viel sie belegt.',
+    backupPreviewTitle: 'Das ändert der Import:',
+    backupPreviewProgress: 'Fortschritt: {applied} Lesestände werden aktualisiert, {kept} bleiben wie sie sind.',
+    backupPreviewNotes: 'Notizen: {added} neu, {updated} ersetzt und {kept} unberührt.',
+    backupPreviewBooks: 'Bücher mit Bildern: {count}.',
+    backupPreviewConfirm: 'Import bestätigen',
     backupExport: 'Sicherung exportieren',
     backupImport: 'Sicherung importieren',
     backupWorking: 'Wird verarbeitet…',
@@ -2393,6 +2413,11 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupEstimateBooks: 'Taille estimée avec les livres : environ {size}.',
     backupEstimateBooksUnknown:
       'Avec les livres, la taille dépend de la bibliothèque ; le navigateur n’indique pas ce qu’elle occupe.',
+    backupPreviewTitle: 'Voici ce que l’import va changer :',
+    backupPreviewProgress: 'Progression : {applied} lectures sont mises à jour et {kept} restent telles quelles.',
+    backupPreviewNotes: 'Notes : {added} nouvelles, {updated} remplacées et {kept} intactes.',
+    backupPreviewBooks: 'Livres avec images : {count}.',
+    backupPreviewConfirm: 'Confirmer l’import',
     backupExport: 'Exporter la sauvegarde',
     backupImport: 'Importer une sauvegarde',
     backupWorking: 'Traitement…',
@@ -2987,6 +3012,11 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupEstimateBooks: 'Dimensione stimata con i libri: circa {size}.',
     backupEstimateBooksUnknown:
       'Con i libri la dimensione dipende dalla biblioteca; il browser non indica quanto occupa.',
+    backupPreviewTitle: 'Questo cambierà l’importazione:',
+    backupPreviewProgress: 'Avanzamento: {applied} letture si aggiornano e {kept} restano come sono.',
+    backupPreviewNotes: 'Note: {added} nuove, {updated} sostituite e {kept} intatte.',
+    backupPreviewBooks: 'Libri con immagini: {count}.',
+    backupPreviewConfirm: 'Conferma importazione',
     backupExport: 'Esporta backup',
     backupImport: 'Importa backup',
     backupWorking: 'Elaborazione…',
@@ -3581,6 +3611,11 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupEstimateBooks: 'Tamanho estimado com os livros: cerca de {size}.',
     backupEstimateBooksUnknown:
       'Com livros, o tamanho depende da biblioteca e o navegador não informa quanto ela ocupa.',
+    backupPreviewTitle: 'Isto é o que vai mudar ao importar:',
+    backupPreviewProgress: 'Progresso: {applied} leituras são atualizadas e {kept} ficam como estão.',
+    backupPreviewNotes: 'Notas: {added} novas, {updated} substituídas e {kept} intactas.',
+    backupPreviewBooks: 'Livros com imagens: {count}.',
+    backupPreviewConfirm: 'Confirmar importação',
     backupExport: 'Exportar cópia',
     backupImport: 'Importar cópia',
     backupWorking: 'Processando…',

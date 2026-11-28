@@ -56,7 +56,7 @@ import type {
 } from '../types/reader';
 import { useAdaptiveLayout } from '../hooks/useAdaptiveLayout';
 import { formatBytes, useStorageStatus } from '../hooks/useStorageStatus';
-import type { ImportSummary } from '../utils/libraryBackup';
+import type { ImportPreview, ImportSummary } from '../utils/libraryBackup';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 import { importFilesToLibrary } from '../utils/bookImporter';
@@ -145,11 +145,14 @@ interface LibraryViewProps {
   onExportBackup: (includeBooks: boolean) => Promise<{ fileName: string; bytes: number }>;
   /** Peso del respaldo de sólo datos, medido sobre el estado actual. */
   onEstimateBackup: () => number;
-  onImportBackup: (
+  /** Lee el archivo y cuenta lo que va a cambiar, sin escribir nada. */
+  onInspectBackup: (
     file: File,
     applySettings: boolean,
     applyCollections: boolean
-  ) => Promise<ImportSummary>;
+  ) => Promise<ImportPreview>;
+  /** Aplica el respaldo que quedó esperando confirmación. */
+  onApplyBackup: () => Promise<ImportSummary>;
   activeSection: LibrarySection;
   onSelectSection: (section: LibrarySection) => void;
 }
@@ -778,7 +781,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onOpenPrivacy,
   onReplayTutorial,
   onExportBackup,
-  onImportBackup,
+  onInspectBackup,
+  onApplyBackup,
   onEstimateBackup,
   activeSection,
   onSelectSection,
@@ -811,6 +815,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   // cambia el tema, la letra, el idioma ni las colecciones salvo que se pida.
   const [backupIncludeBooks, setBackupIncludeBooks] = useState(false);
   const [backupApplyExtras, setBackupApplyExtras] = useState(false);
+  // Lo que va a cambiar el archivo elegido, a la espera de confirmación.
+  const [backupPreview, setBackupPreview] = useState<ImportPreview | null>(null);
   const backupFileRef = useRef<HTMLInputElement | null>(null);
   const storage = useStorageStatus();
   const storageLine =
@@ -842,21 +848,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     }
   };
 
-  const handleImportBackupFile = async (file: File | null | undefined) => {
+  // Elegir el archivo no escribe nada: se parsea, se cuenta el cambio y se pide
+  // confirmación. El archivo queda en memoria en App hasta ese momento.
+  const handleBackupFileChosen = async (file: File | null | undefined) => {
     if (!file || backupBusy) return;
     triggerHaptic('tap', hapticsEnabled);
     setBackupBusy('import');
     setBackupMessage(null);
+    setBackupPreview(null);
     try {
-      const summary = await onImportBackup(file, backupApplyExtras, backupApplyExtras);
-      setBackupMessage(
-        fill(ui.backupImportDone, {
-          books: summary.books,
-          progress: summary.progress,
-          notes: summary.notes,
-        })
-      );
-      void storage.refresh();
+      const preview = await onInspectBackup(file, backupApplyExtras, backupApplyExtras);
+      setBackupPreview(preview);
     } catch (error) {
       setBackupMessage(
         fill(ui.backupImportInvalid, { reason: error instanceof Error ? error.message : '—' })
@@ -864,6 +866,31 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     } finally {
       setBackupBusy(null);
       if (backupFileRef.current) backupFileRef.current.value = '';
+    }
+  };
+
+  const handleConfirmBackup = async () => {
+    if (backupBusy || !backupPreview) return;
+    triggerHaptic('tap', hapticsEnabled);
+    setBackupBusy('import');
+    setBackupMessage(null);
+    try {
+      const summary = await onApplyBackup();
+      setBackupMessage(
+        fill(ui.backupImportDone, {
+          books: summary.books,
+          progress: summary.progress,
+          notes: summary.notes,
+        })
+      );
+      setBackupPreview(null);
+      void storage.refresh();
+    } catch (error) {
+      setBackupMessage(
+        fill(ui.backupImportInvalid, { reason: error instanceof Error ? error.message : '—' })
+      );
+    } finally {
+      setBackupBusy(null);
     }
   };
 
@@ -2434,6 +2461,59 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     : ui.backupEstimateBooksUnknown}
                 </p>
 
+                {/* Lo que va a cambiar el archivo elegido: nada se escribe
+                    hasta confirmar acá. */}
+                {backupPreview && (
+                  <div
+                    role="group"
+                    aria-label={ui.backupPreviewTitle}
+                    className={`rounded-xl border ${t.borderClass} ${t.surfaceClass} p-3 space-y-1.5`}
+                  >
+                    <p className="text-xs font-semibold">{ui.backupPreviewTitle}</p>
+                    <p className={`text-xs leading-relaxed tabular-nums ${t.mutedClass}`}>
+                      {fill(ui.backupPreviewProgress, {
+                        applied: backupPreview.progress.applied,
+                        kept: backupPreview.progress.kept,
+                      })}
+                    </p>
+                    <p className={`text-xs leading-relaxed tabular-nums ${t.mutedClass}`}>
+                      {fill(ui.backupPreviewNotes, {
+                        added: backupPreview.notes.added,
+                        updated: backupPreview.notes.updated,
+                        kept: backupPreview.notes.kept,
+                      })}
+                    </p>
+                    {backupPreview.books > 0 && (
+                      <p className={`text-xs leading-relaxed tabular-nums ${t.mutedClass}`}>
+                        {fill(ui.backupPreviewBooks, { count: backupPreview.books })}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleConfirmBackup()}
+                        disabled={backupBusy !== null}
+                        aria-busy={backupBusy === 'import'}
+                        className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-wait ${t.accentBgClass}`}
+                      >
+                        <Upload className="w-4 h-4 shrink-0" />
+                        <span>
+                          {backupBusy === 'import' ? ui.backupWorking : ui.backupPreviewConfirm}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBackupPreview(null)}
+                        disabled={backupBusy !== null}
+                        className={`min-h-[44px] px-4 py-2 rounded-xl border ${t.borderClass} text-xs font-semibold inline-flex items-center gap-2 cursor-pointer hover:bg-current/5 disabled:opacity-60`}
+                      >
+                        <X className="w-4 h-4 shrink-0" />
+                        <span>{ui.cancel}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -2470,7 +2550,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     type="file"
                     accept=".pvbackup,application/zip"
                     className="hidden"
-                    onChange={(event) => void handleImportBackupFile(event.target.files?.[0])}
+                    onChange={(event) => void handleBackupFileChosen(event.target.files?.[0])}
                   />
                 </div>
               </div>
