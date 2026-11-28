@@ -335,7 +335,14 @@ export const BuiltInBrowser: React.FC<BuiltInBrowserProps> = ({
     return matched ? matched.name : extractHostLabel(url);
   };
 
-  const navigateActiveTab = (nextUrl: string | null, explicitTitle?: string) => {
+  const navigateActiveTab = (incomingUrl: string | null, explicitTitle?: string) => {
+    // Sin `src/data/webPortals.local.ts` —un clon recién descargado— las
+    // plantillas de búsqueda y `portalFallbackSearch` devuelven '' porque no hay
+    // orígenes configurados. Una cadena vacía no es un destino: navegarla dejaba
+    // el iframe en blanco y una entrada de historial sin título, así que el
+    // camino se corta acá, antes de tocar pestañas o historial.
+    if (incomingUrl !== null && !incomingUrl.trim()) return;
+    const nextUrl = incomingUrl === null ? null : incomingUrl.trim();
     triggerHaptic('tap', hapticsEnabled);
     if (nextUrl) {
       startFrameLoadingIndicator();
@@ -507,10 +514,10 @@ export const BuiltInBrowser: React.FC<BuiltInBrowserProps> = ({
       return;
     }
 
-    navigateActiveTab(
-      portalFallbackSearch(trimmed),
-      `${PORTAL_NAMES.epub}: ${trimmed}`
-    );
+    const fallbackSearch = portalFallbackSearch(trimmed);
+    // Sin archivo local no queda a dónde buscar: no se navega a una URL vacía.
+    if (!fallbackSearch) return;
+    navigateActiveTab(fallbackSearch, `${PORTAL_NAMES.epub}: ${trimmed}`);
   };
 
   const isCurrentBookmarked = useMemo(() => {
@@ -550,7 +557,10 @@ export const BuiltInBrowser: React.FC<BuiltInBrowserProps> = ({
     if (!safe) {
       setEditError(
         fill(ui.brwInvalidUrl, {
-          example: IS_STORE_BUILD ? 'https://standardebooks.org' : PORTAL_URL_EXAMPLE,
+          example:
+            IS_STORE_BUILD || !PORTAL_URL_EXAMPLE
+              ? 'https://standardebooks.org'
+              : PORTAL_URL_EXAMPLE,
         })
       );
       return;
@@ -591,7 +601,10 @@ export const BuiltInBrowser: React.FC<BuiltInBrowserProps> = ({
     if (!safe) {
       setNewFormError(
         fill(ui.brwInvalidUrl, {
-          example: IS_STORE_BUILD ? 'https://standardebooks.org' : PORTAL_URL_EXAMPLE,
+          example:
+            IS_STORE_BUILD || !PORTAL_URL_EXAMPLE
+              ? 'https://standardebooks.org'
+              : PORTAL_URL_EXAMPLE,
         })
       );
       return;
@@ -739,7 +752,9 @@ export const BuiltInBrowser: React.FC<BuiltInBrowserProps> = ({
               value={addressInput}
               onChange={(e) => setAddressInput(e.target.value)}
               placeholder={
-                IS_STORE_BUILD
+                // Sin archivo local el ejemplo del portal es '', y el texto
+                // quedaba como «URL ( )». En ese caso va el placeholder neutro.
+                IS_STORE_BUILD || !PORTAL_URL_PLACEHOLDER.trim()
                   ? ui.brwAddressPlaceholder
                   : fill(ui.brwAddressPlaceholderPortal, { example: PORTAL_URL_PLACEHOLDER })
               }

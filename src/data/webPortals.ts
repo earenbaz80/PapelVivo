@@ -144,7 +144,13 @@ export function getWebShortcuts(language: AppLanguage): BrowserShortcut[] {
   return shortcuts;
 }
 
-/** Buscador de reserva de la web (la build de tienda va a un buscador neutral). */
+/**
+ * Buscador de reserva de la web (la build de tienda va a un buscador neutral).
+ *
+ * Devuelve '' cuando no hay archivo local, es decir cuando no hay ningún origen
+ * sobre el que armar la búsqueda. Quien navegue tiene que descartar ese valor:
+ * una cadena vacía no es un destino válido.
+ */
 export const portalFallbackSearch = (term: string): string => {
   const {origins, searchTemplates} = LOCAL_PORTALS;
   if (!origins.epub) return '';
