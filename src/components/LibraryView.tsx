@@ -143,14 +143,18 @@ interface LibraryViewProps {
   onResetStats: () => void;
   onOpenPrivacy: () => void;
   onReplayTutorial: () => void;
-  onExportBackup: (includeBooks: boolean) => Promise<{ fileName: string; bytes: number }>;
+  onExportBackup: (
+    includeBooks: boolean,
+    onProgress?: (percent: number) => void
+  ) => Promise<{ fileName: string; bytes: number }>;
   /** Peso del respaldo de sólo datos, medido sobre el estado actual. */
   onEstimateBackup: () => number;
   /** Lee el archivo y cuenta lo que va a cambiar, sin escribir nada. */
   onInspectBackup: (
     file: File,
     applySettings: boolean,
-    applyCollections: boolean
+    applyCollections: boolean,
+    onProgress?: (percent: number) => void
   ) => Promise<ImportPreview>;
   /** Aplica el respaldo que quedó esperando confirmación. */
   onApplyBackup: () => Promise<ImportSummary>;
@@ -825,6 +829,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [backupApplyExtras, setBackupApplyExtras] = useState(false);
   // Lo que va a cambiar el archivo elegido, a la espera de confirmación.
   const [backupPreview, setBackupPreview] = useState<ImportPreview | null>(null);
+  // Porcentaje del worker mientras arma o lee el ZIP; sin dato, texto solo.
+  const [backupPercent, setBackupPercent] = useState<number | null>(null);
   const backupFileRef = useRef<HTMLInputElement | null>(null);
   const storage = useStorageStatus();
   const storageLine =
@@ -841,7 +847,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     setBackupBusy('export');
     setBackupMessage(null);
     try {
-      const { fileName, bytes } = await onExportBackup(backupIncludeBooks);
+      setBackupPercent(0);
+      const { fileName, bytes } = await onExportBackup(backupIncludeBooks, setBackupPercent);
       setBackupMessage(
         fill(ui.backupExportDone, {
           name: fileName,
@@ -863,6 +870,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       );
     } finally {
       setBackupBusy(null);
+      setBackupPercent(null);
     }
   };
 
@@ -875,7 +883,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     setBackupMessage(null);
     setBackupPreview(null);
     try {
-      const preview = await onInspectBackup(file, backupApplyExtras, backupApplyExtras);
+      setBackupPercent(0);
+      const preview = await onInspectBackup(
+        file,
+        backupApplyExtras,
+        backupApplyExtras,
+        setBackupPercent
+      );
       setBackupPreview(preview);
     } catch (error) {
       setBackupMessage(
@@ -883,6 +897,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       );
     } finally {
       setBackupBusy(null);
+      setBackupPercent(null);
       if (backupFileRef.current) backupFileRef.current.value = '';
     }
   };
@@ -979,6 +994,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     setPendingDeletion(null)
   );
   const ui = getUIStrings(settings.uiLanguage ?? 'en');
+
+  // Mientras el worker trabaja se muestra el porcentaje; sin dato, sólo el texto.
+  const backupWorkingLabel =
+    backupPercent !== null ? `${ui.backupWorking} ${backupPercent}%` : ui.backupWorking;
   const nativeShell = isNativeShell();
   const installedPackCount = Object.keys(installedPacks).length;
   const hapticsEnabled = settings.hapticsEnabled ?? true;
@@ -2540,7 +2559,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       >
                         <Upload className="w-4 h-4 shrink-0" />
                         <span>
-                          {backupBusy === 'import' ? ui.backupWorking : ui.backupPreviewConfirm}
+                          {backupBusy === 'import' ? backupWorkingLabel : ui.backupPreviewConfirm}
                         </span>
                       </button>
                       <button
@@ -2565,7 +2584,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-wait ${t.accentBgClass}`}
                   >
                     <Download className="w-4 h-4 shrink-0" />
-                    <span>{backupBusy === 'export' ? ui.backupWorking : ui.backupExport}</span>
+                    <span>{backupBusy === 'export' ? backupWorkingLabel : ui.backupExport}</span>
                   </button>
                   <button
                     type="button"
@@ -2575,7 +2594,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     className={`min-h-[44px] px-4 py-2 rounded-xl border ${t.borderClass} text-xs font-semibold inline-flex items-center gap-2 cursor-pointer hover:bg-current/5 disabled:opacity-60 disabled:cursor-wait`}
                   >
                     <Upload className="w-4 h-4 shrink-0" />
-                    <span>{backupBusy === 'import' ? ui.backupWorking : ui.backupImport}</span>
+                    <span>{backupBusy === 'import' ? backupWorkingLabel : ui.backupImport}</span>
                   </button>
                   {storage.persisted === false && (
                     <button

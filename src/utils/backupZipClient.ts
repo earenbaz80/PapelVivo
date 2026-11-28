@@ -8,6 +8,7 @@ import {
   readZip,
   type BackupZipRequest,
   type BackupZipResponse,
+  type ProgressReporter,
   type ZipContents,
   type ZipFileEntry,
 } from './backupZip';
@@ -17,7 +18,11 @@ let workerBroken = false;
 let nextId = 1;
 const pending = new Map<
   number,
-  { resolve: (response: BackupZipResponse) => void; reject: (error: Error) => void }
+  {
+    resolve: (response: BackupZipResponse) => void;
+    reject: (error: Error) => void;
+    onProgress?: ProgressReporter;
+  }
 >();
 
 function rejectPending(error: Error) {
@@ -44,6 +49,10 @@ function getWorker(): Worker | null {
       const response = event.data;
       const waiting = pending.get(response.id);
       if (!waiting) return;
+      if (response.kind === 'progress') {
+        waiting.onProgress?.({ done: response.done, total: response.total });
+        return;
+      }
       pending.delete(response.id);
       if (response.kind === 'error') waiting.reject(new Error(response.message));
       else waiting.resolve(response);
@@ -61,9 +70,13 @@ function getWorker(): Worker | null {
   }
 }
 
-function send(target: Worker, request: BackupZipRequest): Promise<BackupZipResponse> {
+function send(
+  target: Worker,
+  request: BackupZipRequest,
+  onProgress?: ProgressReporter
+): Promise<BackupZipResponse> {
   return new Promise((resolve, reject) => {
-    pending.set(request.id, { resolve, reject });
+    pending.set(request.id, { resolve, reject, onProgress });
     try {
       target.postMessage(request);
     } catch (error) {
@@ -79,12 +92,13 @@ function send(target: Worker, request: BackupZipRequest): Promise<BackupZipRespo
  */
 export async function assembleBackupZip(
   manifest: string,
-  files: ZipFileEntry[]
+  files: ZipFileEntry[],
+  onProgress?: ProgressReporter
 ): Promise<ArrayBuffer> {
   const target = getWorker();
-  if (!target) return buildZip(manifest, files);
+  if (!target) return buildZip(manifest, files, undefined, onProgress);
   try {
-    const response = await send(target, { id: nextId++, kind: 'build', manifest, files });
+    const response = await send(target, { id: nextId++, kind: 'build', manifest, files }, onProgress);
     if (response.kind === 'built') return response.data;
     throw new Error('respuesta inesperada del worker');
   } catch {
@@ -92,7 +106,7 @@ export async function assembleBackupZip(
     workerBroken = true;
     worker = null;
     rejectPending(new Error('el worker del respaldo falló'));
-    return buildZip(manifest, files);
+    return buildZip(manifest, files, undefined, onProgress);
   }
 }
 
@@ -100,18 +114,21 @@ export async function assembleBackupZip(
  * Lee el ZIP del archivo elegido. Al worker se le pasa el `Blob` tal cual: se
  * clona por referencia, así que el hilo principal nunca lo pasa a memoria.
  */
-export async function readBackupZip(file: Blob): Promise<ZipContents> {
+export async function readBackupZip(
+  file: Blob,
+  onProgress?: ProgressReporter
+): Promise<ZipContents> {
   const target = getWorker();
-  if (!target) return readZip(await file.arrayBuffer());
+  if (!target) return readZip(await file.arrayBuffer(), undefined, onProgress);
   try {
-    const response = await send(target, { id: nextId++, kind: 'readFile', file });
+    const response = await send(target, { id: nextId++, kind: 'readFile', file }, onProgress);
     if (response.kind === 'read') return response.contents;
     throw new Error('respuesta inesperada del worker');
   } catch {
     workerBroken = true;
     worker = null;
     rejectPending(new Error('el worker del respaldo falló'));
-    return readZip(await file.arrayBuffer());
+    return readZip(await file.arrayBuffer(), undefined, onProgress);
   }
 }
 

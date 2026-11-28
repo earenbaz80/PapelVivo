@@ -40,11 +40,20 @@ export interface ZipFileEntry {
   blob: Blob;
 }
 
+/** Avance de una tarea larga, en elementos terminados sobre el total. */
+export interface ZipProgress {
+  done: number;
+  total: number;
+}
+
+export type ProgressReporter = (progress: ZipProgress) => void;
+
 /** Arma el contenedor: manifiesto más imágenes, sin recomprimir nada. */
 export async function buildZip(
   manifest: string,
   files: ZipFileEntry[],
-  loadZip: () => Promise<JSZipConstructor> = loadJSZip
+  loadZip: () => Promise<JSZipConstructor> = loadJSZip,
+  onProgress?: ProgressReporter
 ): Promise<ArrayBuffer> {
   const JSZip = await loadZip();
   const zip = new JSZip();
@@ -52,7 +61,10 @@ export async function buildZip(
   for (const file of files) {
     zip.file(file.path, file.blob, { compression: 'STORE' });
   }
-  return zip.generateAsync({ type: 'arraybuffer', compression: 'STORE' });
+  // JSZip informa el porcentaje mientras comprime y escribe.
+  return zip.generateAsync({ type: 'arraybuffer', compression: 'STORE' }, (metadata) => {
+    onProgress?.({ done: Math.round(metadata.percent), total: 100 });
+  });
 }
 
 export interface ZipContents {
@@ -67,17 +79,19 @@ export interface ZipContents {
 /** Lee el contenedor: manifiesto y las imágenes, sin tocar el disco. */
 export async function readZip(
   data: ArrayBuffer,
-  loadZip: () => Promise<JSZipConstructor> = loadJSZip
+  loadZip: () => Promise<JSZipConstructor> = loadJSZip,
+  onProgress?: ProgressReporter
 ): Promise<ZipContents> {
   const JSZip = await loadZip();
   const zip = await JSZip.loadAsync(data);
   const entries = Object.values(zip.files).filter((entry) => !entry.dir);
   const manifestEntry = zip.file(MANIFEST_NAME);
   const manifest = manifestEntry ? await manifestEntry.async('string') : null;
+  const pending = entries.filter((entry) => isSafeImagePath(entry.name));
   const images: ZipFileEntry[] = [];
-  for (const entry of entries) {
-    if (!isSafeImagePath(entry.name)) continue;
+  for (const [index, entry] of pending.entries()) {
     images.push({ path: entry.name, blob: await entry.async('blob') });
+    onProgress?.({ done: index + 1, total: pending.length });
   }
   return { manifest, images, entries: entries.length };
 }
@@ -92,6 +106,7 @@ export type BackupZipRequest =
   | { id: number; kind: 'readBytes'; data: ArrayBuffer };
 
 export type BackupZipResponse =
+  | { id: number; kind: 'progress'; done: number; total: number }
   | { id: number; kind: 'built'; data: ArrayBuffer }
   | { id: number; kind: 'read'; contents: ZipContents }
   | { id: number; kind: 'error'; message: string };
@@ -102,19 +117,24 @@ export type BackupZipResponse =
  */
 export async function runBackupZipRequest(
   request: BackupZipRequest,
-  loadZip: () => Promise<JSZipConstructor> = loadJSZip
+  loadZip: () => Promise<JSZipConstructor> = loadJSZip,
+  onProgress?: ProgressReporter
 ): Promise<BackupZipResponse> {
   try {
     if (request.kind === 'build') {
       return {
         id: request.id,
         kind: 'built',
-        data: await buildZip(request.manifest, request.files, loadZip),
+        data: await buildZip(request.manifest, request.files, loadZip, onProgress),
       };
     }
     const data =
       request.kind === 'readFile' ? await request.file.arrayBuffer() : request.data;
-    return { id: request.id, kind: 'read', contents: await readZip(data, loadZip) };
+    return {
+      id: request.id,
+      kind: 'read',
+      contents: await readZip(data, loadZip, onProgress),
+    };
   } catch (error) {
     return {
       id: request.id,

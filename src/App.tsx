@@ -370,7 +370,7 @@ export default function App() {
   // Sin `includeBooks` el respaldo son sólo datos; con él viajan los libros
   // importados y sus imágenes como binarios dentro del contenedor.
   const handleExportBackup = useCallback(
-    async (includeBooks: boolean) => {
+    async (includeBooks: boolean, onProgress?: (percent: number) => void) => {
       const { fileName, blob, bytes } = await exportBackup(
         {
           progress: progressMap,
@@ -381,7 +381,15 @@ export default function App() {
           settings,
           appVersion: APP_INFO.version,
         },
-        { includeBooks }
+        {
+          includeBooks,
+          onProgress: onProgress
+            ? (progress) =>
+                onProgress(
+                  progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0
+                )
+            : undefined,
+        }
       );
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
@@ -423,7 +431,8 @@ export default function App() {
     async (
       file: File,
       applySettings: boolean,
-      applyCollections: boolean
+      applyCollections: boolean,
+      onProgress?: (percent: number) => void
     ): Promise<ImportPreview> => {
       if (file.size > MAX_BACKUP_BYTES) {
         throw new Error(
@@ -432,7 +441,15 @@ export default function App() {
       }
       // El ZIP se lee en el worker: el archivo le va tal cual y el hilo
       // principal no materializa sus megabytes.
-      const validation = await parseBackupFile(file);
+      const validation = await parseBackupFile(
+        file,
+        onProgress
+          ? (progress) =>
+              onProgress(
+                progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0
+              )
+          : undefined
+      );
       if (!validation.ok) throw new Error(validation.errors.join('; '));
       pendingBackupRef.current = {
         archive: validation.archive,

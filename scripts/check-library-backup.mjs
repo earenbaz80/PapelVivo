@@ -425,6 +425,45 @@ check(
   JSON.stringify(validadoSinWorker.ok ? validadoSinWorker.archive.images.size : validadoSinWorker.errors)
 );
 
+// El avance del worker viaja como mensajes propios: la pantalla lo usa para
+// mostrar el porcentaje mientras arma o lee.
+const avancesArmado = [];
+await runBackupZipRequest(
+  { id: 4, kind: 'build', manifest: manifiestoWorker, files: archivosWorker },
+  undefined,
+  (progress) => avancesArmado.push(progress)
+);
+check(
+  'el armado informa avance hasta el final',
+  avancesArmado.length > 0 &&
+    avancesArmado[avancesArmado.length - 1].done === avancesArmado[avancesArmado.length - 1].total,
+  JSON.stringify(avancesArmado.slice(-2))
+);
+
+const avancesLectura = [];
+await runBackupZipRequest(
+  { id: 5, kind: 'readFile', file: new Blob([zipDirecto]) },
+  undefined,
+  (progress) => avancesLectura.push(progress)
+);
+check(
+  'la lectura avanza imagen por imagen',
+  avancesLectura.length === 2 &&
+    avancesLectura[0].done === 1 &&
+    avancesLectura[1].done === 2 &&
+    avancesLectura[1].total === 2,
+  JSON.stringify(avancesLectura)
+);
+
+const avancesCliente = [];
+await assembleBackupZip(manifiestoWorker, archivosWorker, (progress) =>
+  avancesCliente.push(progress)
+);
+check(
+  'sin worker, el avance también llega a la pantalla',
+  avancesCliente.length > 0, String(avancesCliente.length)
+);
+
 console.log('Importación: las imágenes son archivos, no base64');
 
 const JPEG = new Uint8Array(4096).fill(7);

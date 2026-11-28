@@ -14,7 +14,16 @@ const scope = self as unknown as {
 };
 
 scope.onmessage = async (event: MessageEvent<BackupZipRequest>) => {
-  const response = await runBackupZipRequest(event.data);
+  const request = event.data;
+  // El avance sale como mensajes propios, antes de la respuesta final.
+  const response = await runBackupZipRequest(request, undefined, (progress) => {
+    scope.postMessage({
+      id: request.id,
+      kind: 'progress',
+      done: progress.done,
+      total: progress.total,
+    });
+  });
   // El ZIP se devuelve transferido: no se copia de un hilo al otro.
   if (response.kind === 'built') scope.postMessage(response, [response.data]);
   else scope.postMessage(response);

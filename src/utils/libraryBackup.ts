@@ -38,6 +38,7 @@ import {
   MANIFEST_NAME,
   readZip,
   type JSZipConstructor,
+  type ProgressReporter,
   type ZipContents,
   type ZipFileEntry,
 } from './backupZip';
@@ -123,6 +124,8 @@ export interface BackupOptions {
    * antes de pedir el módulo y no después.
    */
   loadZip?: () => Promise<JSZipConstructor>;
+  /** Avance del armado, para que la pantalla muestre el porcentaje. */
+  onProgress?: ProgressReporter;
 }
 
 export interface ApplyOptions {
@@ -286,8 +289,8 @@ export async function exportBackup(
   // El armado va al worker: con libros son decenas de megabytes y la pantalla
   // tiene que seguir respondiendo. El `ArrayBuffer` vuelve transferido.
   const data = options.loadZip
-    ? await buildZip(manifestText, files, options.loadZip)
-    : await assembleBackupZip(manifestText, files);
+    ? await buildZip(manifestText, files, options.loadZip, options.onProgress)
+    : await assembleBackupZip(manifestText, files, options.onProgress);
   const blob = new Blob([data], { type: 'application/zip' });
   // Segundo control, ya sobre el tamaño real: las cabeceras del ZIP no se
   // sumaron en el cálculo previo.
@@ -675,11 +678,14 @@ export async function parseBackup(data: ArrayBuffer): Promise<BackupValidation> 
  * Igual que `parseBackup`, pero desde el archivo elegido: al worker le va el
  * `Blob` tal cual, así el hilo principal no tiene que materializar sus bytes.
  */
-export async function parseBackupFile(file: Blob): Promise<BackupValidation> {
+export async function parseBackupFile(
+  file: Blob,
+  onProgress?: ProgressReporter
+): Promise<BackupValidation> {
   if (file.size > MAX_BACKUP_BYTES) return tooLarge();
   let contents: ZipContents;
   try {
-    contents = await readBackupZip(file);
+    contents = await readBackupZip(file, onProgress);
   } catch {
     return notAZip();
   }
