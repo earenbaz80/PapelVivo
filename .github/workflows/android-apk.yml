@@ -40,26 +40,6 @@ jobs:
             echo "Ejecución manual: versión de package.json $version"
           fi
 
-      # Sin herramientas y sin red: si falta la nota, el release saldría sin
-      # cuerpo, así que no tiene sentido gastar el build ni los secretos.
-      - name: Comprobar las notas del release
-        run: |
-          set -euo pipefail
-          version=$(grep -m1 '"version"' package.json | sed 's/.*: *"//; s/".*//')
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            notes="notas-release-${GITHUB_REF_NAME}.md"
-          else
-            # Ejecución manual: el workflow no tiene tag, se usa la versión del
-            # package.json con la misma `v` que llevaría el tag.
-            notes="notas-release-v${version}.md"
-          fi
-          if [ ! -f "$notes" ]; then
-            echo "Falta $notes: publish-release.sh lo usa como cuerpo del release." >&2
-            echo "Escribilo en la raíz del repositorio y commiteálo en el commit del tag." >&2
-            exit 1
-          fi
-          echo "Notas del release: $notes ($(wc -l < "$notes") líneas)."
-
       - name: Comprobar los secretos de firma
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -87,6 +67,13 @@ jobs:
           # Fijado a la serie con la que se generó bun.lock: un Bun más nuevo
           # puede migrar el lockfile y hacer fallar --frozen-lockfile.
           bun-version: 1.4.x
+
+      # Sin red y antes del SDK: si falta la nota del release, el release
+      # saldría sin cuerpo, así que no tiene sentido gastar la compilación.
+      # La regla del nombre vive en `check:release-notes` (la misma que corre
+      # en `verify`), no repetida acá.
+      - name: Comprobar las notas del release
+        run: bun run check:release-notes
 
       - name: Instalar JDK 21
         uses: actions/setup-java@v4
