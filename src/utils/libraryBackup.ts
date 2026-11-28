@@ -61,6 +61,22 @@ export const BACKUP_EXTENSION = 'pvbackup';
  */
 export const MAX_BACKUP_BYTES = 150 * 1024 * 1024;
 
+/**
+ * El respaldo no entra en el tope. Lleva los tamaños para que la pantalla
+ * pueda decir cuánto pesaría en vez de mostrar el mensaje crudo del error.
+ */
+export class BackupTooLargeError extends Error {
+  readonly bytes: number;
+  readonly limit: number;
+
+  constructor(bytes: number, limit: number) {
+    super(`el respaldo pasa de ${Math.round(limit / 1024 / 1024)} MiB; exportalo sin libros`);
+    this.name = 'BackupTooLargeError';
+    this.bytes = bytes;
+    this.limit = limit;
+  }
+}
+
 const MANIFEST = 'backup.json';
 const IMAGES_DIR = 'images/';
 const BLOB_PREFIX = 'idb-blob://';
@@ -257,8 +273,7 @@ export async function exportBackup(
   options: BackupOptions = {}
 ): Promise<{ fileName: string; blob: Blob; bytes: number; books: number }> {
   const limit = options.maxBytes ?? MAX_BACKUP_BYTES;
-  const tooBig = () =>
-    new Error(`el respaldo pasa de ${Math.round(limit / 1024 / 1024)} MiB; exportalo sin libros`);
+  const tooBig = (bytes: number) => new BackupTooLargeError(bytes, limit);
 
   // El mismo techo que el import, y antes de armar nada: un contenedor que
   // después no se puede abrir no sirve, y generarlo pide memoria de más. Con
@@ -271,7 +286,8 @@ export async function exportBackup(
       total + Object.values(record.blobs ?? {}).reduce((sum, image) => sum + image.size, 0),
     0
   );
-  if (manifestBytes(state) + imageBytes > limit) throw tooBig();
+  const projectedBytes = manifestBytes(state) + imageBytes;
+  if (projectedBytes > limit) throw tooBig(projectedBytes);
 
   const JSZip = await (options.loadZip ?? loadJSZip)();
   const zip = new JSZip();
@@ -291,7 +307,7 @@ export async function exportBackup(
   const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
   // Segundo control, ya sobre el tamaño real: las cabeceras del ZIP no se
   // sumaron en el cálculo previo.
-  if (blob.size > limit) throw tooBig();
+  if (blob.size > limit) throw tooBig(blob.size);
   return { fileName: backupFileName(), blob, bytes: blob.size, books: books.length };
 }
 

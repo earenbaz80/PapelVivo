@@ -56,6 +56,7 @@ import type {
 } from '../types/reader';
 import { useAdaptiveLayout } from '../hooks/useAdaptiveLayout';
 import { formatBytes, useStorageStatus } from '../hooks/useStorageStatus';
+import { BackupTooLargeError } from '../utils/libraryBackup';
 import type { ImportPreview, ImportSummary } from '../utils/libraryBackup';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
@@ -849,7 +850,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       );
       void storage.refresh();
     } catch (error) {
-      setBackupMessage(error instanceof Error ? error.message : '—');
+      // El tope se explica con el peso real en vez del mensaje interno.
+      setBackupMessage(
+        error instanceof BackupTooLargeError
+          ? fill(ui.backupExportTooLarge, {
+              size: formatBytes(error.bytes, settings.uiLanguage) ?? '—',
+              limit: formatBytes(error.limit, settings.uiLanguage) ?? '—',
+            })
+          : error instanceof Error
+          ? error.message
+          : '—'
+      );
     } finally {
       setBackupBusy(null);
     }

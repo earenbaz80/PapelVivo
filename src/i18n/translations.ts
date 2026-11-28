@@ -42,6 +42,7 @@ export interface UIStrings {
   backupExportDone: string;
   backupImportDone: string;
   backupImportInvalid: string;
+  backupExportTooLarge: string;
   backupPersisted: string;
   backupNotPersisted: string;
   backupPersistAction: string;
@@ -630,6 +631,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupExportDone: 'Respaldo guardado: {name} ({size}).',
     backupImportDone: 'Importado: {books} libros, {progress} progresos y {notes} notas.',
     backupImportInvalid: 'No se pudo importar: {reason}.',
+    backupExportTooLarge:
+      'No se pudo exportar: el respaldo pesaría {size} y el tope es {limit}. Probá sin los libros.',
     backupPersisted: 'El sistema no borrará estos datos para liberar espacio.',
     backupNotPersisted: 'El sistema puede borrar estos datos si necesita espacio.',
     backupPersistAction: 'Proteger datos',
@@ -1228,6 +1231,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupExportDone: 'Backup saved: {name} ({size}).',
     backupImportDone: 'Imported: {books} books, {progress} progress entries and {notes} notes.',
     backupImportInvalid: 'Could not import: {reason}.',
+    backupExportTooLarge:
+      'Could not export: the backup would weigh {size} and the limit is {limit}. Try without the books.',
     backupPersisted: 'The system will not delete this data to free up space.',
     backupNotPersisted: 'The system may delete this data if it needs space.',
     backupPersistAction: 'Protect data',
@@ -1824,6 +1829,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupExportDone: 'Sicherung gespeichert: {name} ({size}).',
     backupImportDone: 'Importiert: {books} Bücher, {progress} Fortschritte und {notes} Notizen.',
     backupImportInvalid: 'Import nicht möglich: {reason}.',
+    backupExportTooLarge:
+      'Export nicht möglich: die Sicherung würde {size} wiegen, das Limit liegt bei {limit}. Versuch es ohne die Bücher.',
     backupPersisted: 'Das System löscht diese Daten nicht, um Speicher freizugeben.',
     backupNotPersisted: 'Das System kann diese Daten löschen, wenn es Speicher braucht.',
     backupPersistAction: 'Daten schützen',
@@ -2424,6 +2431,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupExportDone: 'Sauvegarde enregistrée : {name} ({size}).',
     backupImportDone: 'Importé : {books} livres, {progress} progressions et {notes} notes.',
     backupImportInvalid: 'Import impossible : {reason}.',
+    backupExportTooLarge:
+      'Export impossible : la sauvegarde pèserait {size} pour une limite de {limit}. Essaie sans les livres.',
     backupPersisted: 'Le système ne supprimera pas ces données pour libérer de l’espace.',
     backupNotPersisted: 'Le système peut supprimer ces données s’il manque d’espace.',
     backupPersistAction: 'Protéger les données',
@@ -3023,6 +3032,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupExportDone: 'Backup salvato: {name} ({size}).',
     backupImportDone: 'Importati: {books} libri, {progress} avanzamenti e {notes} note.',
     backupImportInvalid: 'Importazione non riuscita: {reason}.',
+    backupExportTooLarge:
+      'Esportazione non riuscita: il backup peserebbe {size} e il limite è {limit}. Prova senza i libri.',
     backupPersisted: 'Il sistema non eliminerà questi dati per liberare spazio.',
     backupNotPersisted: 'Il sistema può eliminare questi dati se serve spazio.',
     backupPersistAction: 'Proteggi i dati',
@@ -3622,6 +3633,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupExportDone: 'Cópia salva: {name} ({size}).',
     backupImportDone: 'Importado: {books} livros, {progress} progressos e {notes} notas.',
     backupImportInvalid: 'Não foi possível importar: {reason}.',
+    backupExportTooLarge:
+      'Não foi possível exportar: o backup pesaria {size} e o limite é {limit}. Tente sem os livros.',
     backupPersisted: 'O sistema não vai apagar estes dados para liberar espaço.',
     backupNotPersisted: 'O sistema pode apagar estes dados se precisar de espaço.',
     backupPersistAction: 'Proteger dados',

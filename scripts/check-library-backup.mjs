@@ -23,6 +23,7 @@ import {
 } from '../src/utils/bookStorage.ts';
 import {
   applyBackup,
+  BackupTooLargeError,
   estimateBackupBytes,
   exportBackup,
   MAX_BACKUP_BYTES,
@@ -276,7 +277,16 @@ try {
 } catch (error) {
   rechazadoPorTope = error;
 }
-check('con libros, un respaldo que pasa el tope se rechaza', rechazadoPorTope instanceof Error, String(rechazadoPorTope));
+check(
+  'con libros, un respaldo que pasa el tope se rechaza',
+  rechazadoPorTope instanceof BackupTooLargeError,
+  String(rechazadoPorTope)
+);
+check(
+  'el rechazo lleva el peso y el tope, para poder decirlos en pantalla',
+  rechazadoPorTope?.bytes > 1024 && rechazadoPorTope?.limit === 1024,
+  `bytes=${rechazadoPorTope?.bytes} limit=${rechazadoPorTope?.limit}`
+);
 check(
   'y el mensaje propone exportar sin libros',
   rechazadoPorTope?.message?.includes('sin libros') === true,
