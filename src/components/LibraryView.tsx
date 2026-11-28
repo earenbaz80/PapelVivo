@@ -27,6 +27,7 @@ import {
   ShieldCheck,
   Sun,
   Trash2,
+  Upload,
   Vibrate,
   WifiOff,
   X,
@@ -54,6 +55,8 @@ import type {
   VerticalMarginPreset,
 } from '../types/reader';
 import { useAdaptiveLayout } from '../hooks/useAdaptiveLayout';
+import { formatBytes, useStorageStatus } from '../hooks/useStorageStatus';
+import type { ImportSummary } from '../utils/libraryBackup';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 import { importFilesToLibrary } from '../utils/bookImporter';
@@ -139,6 +142,8 @@ interface LibraryViewProps {
   onResetStats: () => void;
   onOpenPrivacy: () => void;
   onReplayTutorial: () => void;
+  onExportBackup: () => Promise<{ fileName: string; bytes: number }>;
+  onImportBackup: (file: File) => Promise<ImportSummary>;
   activeSection: LibrarySection;
   onSelectSection: (section: LibrarySection) => void;
 }
@@ -766,6 +771,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onResetStats,
   onOpenPrivacy,
   onReplayTutorial,
+  onExportBackup,
+  onImportBackup,
   activeSection,
   onSelectSection,
 }) => {
@@ -790,6 +797,64 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [addBooksOpen, setAddBooksOpen] = useState(false);
   const [dictManagerOpen, setDictManagerOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  // Respaldo: exportar el archivo y recuperarlo después.
+  const [backupBusy, setBackupBusy] = useState<'export' | 'import' | null>(null);
+  const [backupMessage, setBackupMessage] = useState<string | null>(null);
+  const backupFileRef = useRef<HTMLInputElement | null>(null);
+  const storage = useStorageStatus();
+  const storageLine =
+    storage.usage !== null && storage.quota !== null
+      ? `${formatBytes(storage.usage, settings.uiLanguage)} / ${formatBytes(
+          storage.quota,
+          settings.uiLanguage
+        )}`
+      : null;
+
+  const handleExportBackup = async () => {
+    if (backupBusy) return;
+    triggerHaptic('tap', hapticsEnabled);
+    setBackupBusy('export');
+    setBackupMessage(null);
+    try {
+      const { fileName, bytes } = await onExportBackup();
+      setBackupMessage(
+        fill(ui.backupExportDone, {
+          name: fileName,
+          size: formatBytes(bytes, settings.uiLanguage) ?? '—',
+        })
+      );
+      void storage.refresh();
+    } catch (error) {
+      setBackupMessage(error instanceof Error ? error.message : '—');
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleImportBackupFile = async (file: File | null | undefined) => {
+    if (!file || backupBusy) return;
+    triggerHaptic('tap', hapticsEnabled);
+    setBackupBusy('import');
+    setBackupMessage(null);
+    try {
+      const summary = await onImportBackup(file);
+      setBackupMessage(
+        fill(ui.backupImportDone, {
+          books: summary.books,
+          progress: summary.progress,
+          notes: summary.notes,
+        })
+      );
+      void storage.refresh();
+    } catch (error) {
+      setBackupMessage(
+        fill(ui.backupImportInvalid, { reason: error instanceof Error ? error.message : '—' })
+      );
+    } finally {
+      setBackupBusy(null);
+      if (backupFileRef.current) backupFileRef.current.value = '';
+    }
+  };
   const [pendingDeletion, setPendingDeletion] = useState<PendingDeletion | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [shelfTypeFilter, setShelfTypeFilter] = useState<'all' | 'illustrated'>('all');
@@ -2278,6 +2343,76 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     </button>
                   );
                 })}
+              </div>
+            </SettingsDisclosure>
+
+            {/* Respaldo completo y espacio que ocupa. */}
+            <SettingsDisclosure
+              title={ui.backupTitle}
+              description={storageLine ?? ui.backupDescription}
+              icon={<Download className="w-4 h-4" />}
+              t={t}
+            >
+              <div className="space-y-3 pt-3">
+                <p className={`text-sm leading-relaxed ${t.mutedClass}`}>{ui.backupBody}</p>
+                {/* La cuota ya se lee en el resumen del bloque; acá sólo se
+                    avisa cuando el navegador no la informa. */}
+                {storageLine === null && (
+                  <p className={`text-xs tabular-nums ${t.mutedClass}`}>{ui.backupStorageUnknown}</p>
+                )}
+                <p className={`text-xs ${t.mutedClass}`}>
+                  {storage.persisted === true
+                    ? ui.backupPersisted
+                    : storage.persisted === false
+                    ? ui.backupNotPersisted
+                    : null}
+                </p>
+                {/* El resultado va arriba de los botones: si quedara debajo, en
+                    pantallas chicas aparecería fuera de la parte visible. */}
+                {backupMessage && (
+                  <p role="status" className="text-xs leading-relaxed">
+                    {backupMessage}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleExportBackup()}
+                    disabled={backupBusy !== null}
+                    aria-busy={backupBusy === 'export'}
+                    className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-wait ${t.accentBgClass}`}
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>{backupBusy === 'export' ? ui.backupWorking : ui.backupExport}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => backupFileRef.current?.click()}
+                    disabled={backupBusy !== null}
+                    aria-busy={backupBusy === 'import'}
+                    className={`min-h-[44px] px-4 py-2 rounded-xl border ${t.borderClass} text-xs font-semibold inline-flex items-center gap-2 cursor-pointer hover:bg-current/5 disabled:opacity-60 disabled:cursor-wait`}
+                  >
+                    <Upload className="w-4 h-4 shrink-0" />
+                    <span>{backupBusy === 'import' ? ui.backupWorking : ui.backupImport}</span>
+                  </button>
+                  {storage.persisted === false && (
+                    <button
+                      type="button"
+                      onClick={() => void storage.persist()}
+                      className={`min-h-[44px] px-4 py-2 rounded-xl border ${t.borderClass} text-xs font-semibold inline-flex items-center gap-2 cursor-pointer hover:bg-current/5`}
+                    >
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
+                      <span>{ui.backupPersistAction}</span>
+                    </button>
+                  )}
+                  <input
+                    ref={backupFileRef}
+                    type="file"
+                    accept="application/json,.json"
+                    className="hidden"
+                    onChange={(event) => void handleImportBackupFile(event.target.files?.[0])}
+                  />
+                </div>
               </div>
             </SettingsDisclosure>
 

@@ -41,6 +41,16 @@ import {
 import { buildDefaultStats } from '#default-stats';
 import { toLocalDateKey } from './utils/readingStats';
 import { THEME_TOKENS } from './utils/themeTokens';
+import { APP_INFO } from './config/appInfo';
+import { requestPersistentStorage } from './hooks/useStorageStatus';
+import {
+  applyBackup,
+  backupFileName,
+  buildBackup,
+  MAX_BACKUP_BYTES,
+  serializeBackup,
+  validateBackup,
+} from './utils/libraryBackup';
 
 const STORAGE_SETTINGS_KEY = 'papelvivo_settings_v1';
 const STORAGE_PROGRESS_KEY = 'papelvivo_progress_v1';
@@ -346,6 +356,72 @@ export default function App() {
   useEffect(() => {
     booksRef.current = books;
   }, [books]);
+
+  // Sin persistencia el sistema puede vaciar la biblioteca cuando necesita
+  // espacio; se pide al arrancar, sin bloquear ni pedir nada al usuario.
+  useEffect(() => {
+    void requestPersistentStorage();
+  }, []);
+
+  // El respaldo se arma con el estado de la app y no releyendo localStorage:
+  // así no se cuela una escritura a medias ni queda fuera lo recién importado.
+  const handleExportBackup = useCallback(async () => {
+    const backup = await buildBackup({
+      progress: progressMap,
+      bookmarks,
+      highlights,
+      collections: collectionsState,
+      stats,
+      settings,
+      appVersion: APP_INFO.version,
+    });
+    const blob = new Blob([serializeBackup(backup)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const fileName = backupFileName();
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = fileName;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return { fileName, bytes: blob.size };
+  }, [progressMap, bookmarks, highlights, collectionsState, stats, settings]);
+
+  // Importar no borra: valida el archivo entero y recién entonces escribe, con
+  // lo importado ganando cuando comparte id con lo que ya estaba.
+  const handleImportBackup = useCallback(
+    async (file: File) => {
+      if (file.size > MAX_BACKUP_BYTES) {
+        throw new Error(
+          `el archivo pasa de ${Math.round(MAX_BACKUP_BYTES / 1024 / 1024)} MiB`
+        );
+      }
+      const validation = validateBackup(await file.text());
+      if (!validation.ok) throw new Error(validation.errors.join('; '));
+      const applied = await applyBackup(validation.backup, {
+        progress: progressMap,
+        bookmarks,
+        highlights,
+        collections: collectionsState,
+        stats,
+        settings,
+      });
+      setProgressMap(applied.progress);
+      setBookmarks(applied.bookmarks);
+      setHighlights(applied.highlights);
+      setCollectionsState(applied.collections);
+      setStats(applied.stats);
+      setSettings(applied.settings);
+      if (applied.books.length > 0) {
+        setBooks((prev) => {
+          const byId = new Map(prev.map((book) => [book.id, book] as const));
+          for (const book of applied.books) byId.set(book.id, book);
+          return [...byId.values()];
+        });
+      }
+      return applied.summary;
+    },
+    [progressMap, bookmarks, highlights, collectionsState, stats, settings]
+  );
 
   useEffect(() => {
     try {
@@ -883,6 +959,8 @@ export default function App() {
         onResetStats={handleResetStats}
         onOpenPrivacy={openPrivacyRoute}
         onReplayTutorial={() => setTutorialReplay(true)}
+        onExportBackup={handleExportBackup}
+        onImportBackup={handleImportBackup}
           activeSection={activeSection}
           onSelectSection={setActiveSection}
         />
