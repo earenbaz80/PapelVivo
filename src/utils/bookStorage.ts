@@ -6,7 +6,7 @@ const STORE_BOOKS = 'books';
 const LEGACY_STORAGE_KEY = 'papelvivo_user_books_v1';
 const BLOB_PREFIX = 'idb-blob://';
 
-interface StoredBookRecord {
+export interface StoredBookRecord {
   id: string;
   savedAt: number;
   book: BookItem;
@@ -84,7 +84,7 @@ async function serializeBookForDb(book: BookItem): Promise<StoredBookRecord> {
   };
 }
 
-function hydrateBookFromRecord(record: StoredBookRecord): BookItem {
+export function hydrateBookFromRecord(record: StoredBookRecord): BookItem {
   const { book, blobs } = record;
   let coverUrl = book.coverUrl;
   if (coverUrl?.startsWith(BLOB_PREFIX)) {
@@ -140,6 +140,42 @@ export async function deleteBookFromIndexedDB(bookId: string): Promise<void> {
   } catch {
     // Ignore storage errors gracefully
   }
+}
+
+/**
+ * Registros tal como están guardados, con sus blobs y las referencias
+ * `idb-blob://`. Los usa el respaldo: para exportar hay que resolver esas
+ * referencias a datos, y para importar hay que escribirlas de vuelta igual.
+ */
+export async function readStoredBookRecords(): Promise<StoredBookRecord[]> {
+  try {
+    const db = await openLibraryDb();
+    const records = await new Promise<StoredBookRecord[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_BOOKS, 'readonly');
+      const req = tx.objectStore(STORE_BOOKS).getAll();
+      req.onsuccess = () => resolve((req.result as StoredBookRecord[]) ?? []);
+      req.onerror = () => reject(req.error ?? new Error('Failed to load books'));
+    });
+    db.close();
+    return records.sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
+  } catch {
+    return [];
+  }
+}
+
+/** Escribe registros ya armados (respaldo importado); no toca los existentes. */
+export async function writeStoredBookRecords(records: StoredBookRecord[]): Promise<number> {
+  if (records.length === 0) return 0;
+  const db = await openLibraryDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_BOOKS, 'readwrite');
+    const store = tx.objectStore(STORE_BOOKS);
+    for (const record of records) store.put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Failed to restore books'));
+  });
+  db.close();
+  return records.length;
 }
 
 export async function loadBooksFromIndexedDB(): Promise<BookItem[]> {
