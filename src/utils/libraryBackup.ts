@@ -284,7 +284,9 @@ function validateProgress(value: unknown, errors: string[]): Record<string, Read
       pageIndex,
       totalPages,
       percentage,
-      lastReadAt: isFiniteNumber(raw.lastReadAt) ? raw.lastReadAt : Date.now(),
+      // Sin `lastReadAt` la entrada es vieja por definición: con la hora actual
+      // ganaría cualquier merge y devolvería la lectura atrás.
+      lastReadAt: isFiniteNumber(raw.lastReadAt) ? raw.lastReadAt : 0,
       ...(raw.completed === true ? { completed: true } : {}),
       ...(isFiniteNumber(raw.completedAt) ? { completedAt: raw.completedAt } : {}),
     };
@@ -713,8 +715,11 @@ function mergeProgress(
   const result = { ...current };
   for (const [bookId, entry] of Object.entries(incoming)) {
     const existing = result[bookId];
-    if (!existing || (entry.lastReadAt ?? 0) >= (existing.lastReadAt ?? 0)) {
-      result[bookId] = entry;
+    if (!existing || (entry.lastReadAt ?? 0) > (existing.lastReadAt ?? 0)) {
+      // Un libro terminado no se desmarca aunque el archivo lo traiga a medias.
+      result[bookId] = existing?.completed
+        ? { ...entry, completed: true, completedAt: existing.completedAt ?? entry.completedAt }
+        : entry;
     }
   }
   return result;
