@@ -150,6 +150,25 @@ Qué dispara cada uno:
 | `git push origin main` | ninguno: los dos escuchan sólo tags |
 | `git push origin v1.0.1` | `android-apk.yml` e `ios-ipa.yml`, en paralelo |
 
+### Los tres pasos, en orden
+
+Cuando el release tiene que llevar la nota corregida —o cualquier cambio que deba estar en el árbol del tag, como el propio workflow—, el orden es éste:
+
+```bash
+git commit -am "docs: …"                             # 1: el cambio, commiteado
+git tag -f -a v1.0.2 -m "PapelVivo 1.0.2"            # 2: el tag apunta a ese commit
+git push origin main --follow-tags                   # 3: rama y tag anotado, juntos
+```
+
+`--follow-tags` empuja `main` y los tags anotados alcanzables desde ella. Si el tag **ya existía** en el remoto y se movió, ese push no lo actualiza: hace falta `git push --force origin v1.0.2`, después de confirmar con `git ls-remote --tags origin` que el sha es el nuevo.
+
+**El síntoma de invertirlo** —tag empujado antes del commit, o tag movido después de empujarlo— es que no hay error: la corrida sale en verde y el release se publica igual, pero con el árbol anterior. Se nota en dos lugares:
+
+- `git ls-remote --tags origin` devuelve el sha viejo, distinto del commit local que uno cree publicado;
+- el cuerpo del release repite el texto anterior aunque en `main` ya esté corregido, porque `publish-release.sh` lee `notas-release-<tag>.md` del checkout del tag.
+
+`verify` local tampoco lo delata: compara contra el tag **local**, que sí quedó bien. Se arregla moviendo el tag al commit correcto y forzando el push del tag; la corrida siguiente reescribe las notas y vuelve a subir los adjuntos con `--clobber`.
+
 ## 3. Qué mirar mientras corre
 
 ### APK (~6–12 min)
@@ -306,9 +325,113 @@ bash scripts/publish-release.sh v1.0.1 \
 
 El script crea el release en borrador, sube los dos archivos y **lo publica en el mismo paso**: no hace falta `gh release edit --draft=false`. El IPA es opcional; si existiera, se sumaría al mismo release.
 
-El cuerpo del release sale de `notas-release-v<versión>.md` —con la `v` del tag, el mismo nombre que el archivo—, no de `--generate-notes`; `check:release-notes` lo exige al correr `verify`, antes de crear el tag. Ese archivo tiene que existir **en el commit del tag** —el workflow hace checkout del tag, no de `main`— o el script falla antes de crear nada, con el nombre exacto del archivo que falta.
+El cuerpo del release sale de `notas-release-v<versión>.md` —con la `v` del tag, el mismo nombre que el archivo—, no de `--generate-notes`. `check:release-notes` lo controla en `verify` y como paso propio en los dos workflows, siempre antes de compilar, y verifica tres cosas: que el archivo exista con ese nombre; que el tag local `v<versión>`, si existe, traiga el archivo con el mismo texto que el árbol; y que el cuerpo salga del commit del tag —el workflow hace checkout del tag, no de `main`—.
+
+Un tag atrasado con la nota igual **no** rompe `verify`: avisa con `⚠ El tag … no apunta a HEAD`, porque el texto que se publicaría es el mismo. Lo que sí falla es el cuerpo viejo:
+
+| Mensaje | Qué pasó | Cómo se arregla |
+| --- | --- | --- |
+| `Falta notas-release-v<versión>.md` | la nota no está en el árbol | escribirla en la raíz y commitearla |
+| `El tag … tiene otra versión de …` | la nota cambió después del tag | commitear la nota y repuntar el tag |
+| `El tag … no incluye …` | el tag se creó antes de la nota | commitear la nota y repuntar el tag |
+
+Para repuntar: `git tag -f -a v<versión> -m "PapelVivo <versión>" <commit>`. Después, `bun run --bun verify` tiene que quedar en verde antes de empujar.
 
 Regenerar `dist/` —un build de tienda o `bun run --bun sites:app`— borra el
 `.sha256`, así que se crea justo antes de publicar. El keystore no se sube a
 Actions para esto: se queda en `android/`, y `.tools/`, `android/app/build/` y
 `dist/` están ignorados por git.
+
+## 9. Formato del respaldo (versión 1)
+
+Lo que exporta Ajustes → «Respaldo y espacio» es un JSON en UTF-8, descargado como
+`papelvivo-respaldo-AAAAMMDD.json`. Está pensado para poder escribirse a mano o
+generarse desde otra herramienta sin leer `src/utils/libraryBackup.ts`.
+
+```json
+{
+  "format": "papelvivo-backup",
+  "formatVersion": 1,
+  "exportedAt": "2026-11-28T18:27:12.050Z",
+  "appVersion": "1.0.2",
+  "library": { "books": [] },
+  "progress": {},
+  "bookmarks": [],
+  "highlights": [],
+  "collections": { "customNames": [], "assignments": {} },
+  "stats": { "dailyGoalMinutes": 30, "logs": {}, "monthlyHistory": [] },
+  "settings": {}
+}
+```
+
+### Encabezado
+
+| Campo | Tipo | Obligatorio | Regla |
+| --- | --- | --- | --- |
+| `format` | string | sí | exactamente `papelvivo-backup` |
+| `formatVersion` | entero | sí | 1; mayor que la soportada se rechaza |
+| `exportedAt` | string ISO | no | informativo |
+| `appVersion` | string | no | informativo |
+
+Sólo con el encabezado el archivo ya es válido: todas las secciones son
+opcionales y lo que falta se toma vacío. Los campos desconocidos se ignoran, así
+que un archivo con datos extra sigue importándose.
+
+### Secciones
+
+- **`library.books[]`** — sólo los libros **importados** (los que están en IndexedDB),
+  no los del catálogo. Cada entrada es `{id, savedAt, book}`: `id` no vacío y
+  sin repetir, `savedAt` en milisegundos, y `book` con la forma de `BookItem`
+  (`title` obligatorio y no vacío; `author`, `category`, `formatLabel`,
+  `synopsis`, `coverUrl`, `chapters`, `comicPages`, `preferredTheme`,
+  `isUserImported`). Las imágenes viajan como `data:` URL en `book.coverUrl` y en
+  `comicPages[].imageUrl`; al importar se convierten otra vez en blobs de
+  IndexedDB. Techo: 5000 libros.
+- **`progress`** — objeto indexado por id de libro:
+  `{bookId, pageIndex ≥ 0, totalPages ≥ 0, percentage 0–100, lastReadAt, completed?, completedAt?}`.
+  Una entrada inválida invalida el archivo entero (no se saltea en silencio).
+- **`bookmarks[]`** — `{id, bookId, pageIndex, label, createdAt}`. Si falta `id`
+  se arma con `bookId-pageIndex`; si faltan `label` o `createdAt` van vacíos.
+- **`highlights[]`** — `{id, bookId, chapterTitle, pageIndex, selectedText, note?, color, createdAt}`,
+  con `color` en `amber`, `sage`, `sky` o `rose` (otro valor se guarda como
+  `amber`). Techo de 50 000 marcadores y 50 000 subrayados.
+- **`collections`** — `{customNames: string[], assignments: {[bookId]: string[]}}`.
+  Los nombres vacíos y las listas vacías se descartan.
+- **`stats`** — `{dailyGoalMinutes > 0, logs: {"YYYY-MM-DD": {date, minutes ≥ 0, pagesRead ≥ 0}}, monthlyHistory: [{monthKey, label, completedCount ≥ 0}]}`.
+  Los registros diarios sueltos con números inválidos se descartan; que `stats`
+  tenga el tipo equivocado (`logs` no objeto, `monthlyHistory` no lista) sí
+  rechaza el archivo.
+- **`settings`** — sólo claves conocidas y del tipo correcto; el resto se ignora
+  en vez de romper el archivo. Números: `fontSize`, `brightness`, `warmth`,
+  `speechRate`. Booleanos: `einkRefreshFlash`, `comicDoubleSpread`,
+  `comicShowCaptions`, `quickLookup`, `focusMode`, `hapticsEnabled`,
+  `uiLanguageExplicit`. Strings: `uiLanguage`, `theme`, `fontFamily`,
+  `lineHeight`, `margins`, `verticalMargins`, `contentWidth`, `lineMeasure`,
+  `paragraphSpacing`, `alignment`, `layoutPreference`, `scrollDirection`,
+  `orientationLock`, `dictionaryLang`, `libraryFolderName`.
+
+### Qué no viaja
+
+- **Los libros del catálogo**: vienen con la app y se identifican por `id`, así
+  que el respaldo guarda sólo el progreso, los marcadores y los subrayados que
+  los referencian.
+- El libro abierto (`papelvivo_active_book_v1`) y el flag de bienvenida
+  (`papelvivo_onboarding_v1`).
+- El índice de la carpeta (`papelvivo_library_index_v1`) y el permiso sobre esa
+  carpeta: al restaurar hay que volver a elegirla.
+- Los diccionarios agregados a mano, los accesos del navegador interno y el modo
+  de vista de la biblioteca.
+
+### Cómo se importa
+
+Se valida el archivo entero antes de tocar nada; si algo falla, la interfaz
+muestra `No se pudo importar: <motivo>` y no se escribe nada. Límites: 200 MiB
+de archivo y `formatVersion` no mayor que 1. Nada se borra: lo importado gana
+cuando comparte `id`, las colecciones se unen, y de las estadísticas se guarda el
+mayor de cada día. El texto entra tal cual, así que un respaldo escrito a mano
+tiene que respetar los tipos de la tabla.
+
+Un respaldo con cómics pesa: las imágenes van en base64 dentro del JSON, un 33 %
+más que los archivos originales (medido: 30,8 MiB de imágenes → 41,1 MiB). En una
+biblioteca ilustrada conviene exportar con la biblioteca vacía de cómics o
+reimportarlos desde la carpeta.
