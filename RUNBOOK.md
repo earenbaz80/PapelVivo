@@ -455,7 +455,16 @@ que un archivo con datos extra sigue importándose.
 ### Cómo se importa
 
 Se valida el contenedor entero antes de tocar nada; si algo falla, la interfaz
-muestra `No se pudo importar: <motivo>` y no se escribe nada. Un JSON de la
+muestra `No se pudo importar: <motivo>` y no se escribe nada.
+
+Elegir el archivo **tampoco escribe**: se parsea, se cuenta el merge con los
+mismos criterios de `applyBackup` (`previewBackup`) y el resumen aparece en
+pantalla con los botones «Confirmar importación» y «Cancelar». El resumen dice
+cuántos progresos del archivo ganan por `lastReadAt` y cuántos quedan como
+están, cuántas notas son nuevas, cuántas reemplazan a una del mismo id y
+cuántas del equipo quedan sin tocar, más los libros con imágenes si el
+contenedor los trae. El archivo queda en memoria hasta la confirmación, así que
+no se vuelve a leer ni se parsea dos veces; cancelar lo descarta sin tocar nada. Un JSON de la
 versión 1 no se lee: el contenedor cambió y el mensaje lo dice. Límites: 150 MiB
 de archivo, 20 000 entradas, `backup.json` de hasta 32 MiB, cada imagen de hasta
 16 MiB y `formatVersion` exactamente 2.
