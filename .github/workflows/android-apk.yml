@@ -21,7 +21,10 @@ permissions:
   contents: write
 
 concurrency:
-  group: apk-${{ inputs.tag }}
+  # El grupo se arma con el mismo valor que normaliza el primer paso, porque acá
+  # todavía no existen los outputs de `steps`: `1.0.2` y `v1.0.2` tienen que caer
+  # en el mismo grupo, o son dos builds del mismo tag en paralelo.
+  group: apk-${{ startsWith(inputs.tag, 'v') && inputs.tag || format('v{0}', inputs.tag) }}
   cancel-in-progress: false
 
 jobs:

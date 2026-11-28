@@ -23,7 +23,9 @@ permissions:
   contents: write
 
 concurrency:
-  group: ipa-${{ inputs.tag }}
+  # Igual que en el APK: `steps` no existe todavía al evaluar el grupo, así que se
+  # repite la misma regla para que `1.0.2` y `v1.0.2` compartan grupo.
+  group: ipa-${{ startsWith(inputs.tag, 'v') && inputs.tag || format('v{0}', inputs.tag) }}
   cancel-in-progress: false
 
 jobs:
