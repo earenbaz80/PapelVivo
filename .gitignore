@@ -61,3 +61,8 @@ pages-dist/
 # Salida de desarrollo de la PWA y marcador de la herramienta
 dev-dist/
 .freebuff/
+
+# Notas de release que se pegan en GitHub y en Play Console: se escriben a mano y
+# no se versionan.
+notas-release-v*.md
+notas-play-v*.txt
