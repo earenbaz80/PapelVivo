@@ -412,7 +412,7 @@ const book = (name, path) => ({name, path, uri: `content://tree/${path}`});
   );
   check(
     'importador: el directorio de páginas sale del id que fija quien importa',
-    /const key = options\.pageDirKey \|\| folderBookId\(relativePath\)/.test(importer)
+    /const key = bookIdFor\(relativePath, options\.pageDirKey\)/.test(importer)
   );
   // Elegir la carpeta, releerla, reintentar un fallo y el atajo del dispositivo:
   // todas pasan la uri que ya tiene el listado, sin volver a pedirla.
@@ -423,7 +423,7 @@ const book = (name, path) => ({name, path, uri: `content://tree/${path}`});
   );
   check(
     'carpeta: el id por contenido nombra el directorio de páginas',
-    /pageDirKey: contentId \?\? folderBookId\(path\)/.test(view)
+    /pageDirKey: bookIdFor\(path, contentId\)/.test(view)
   );
 }
 

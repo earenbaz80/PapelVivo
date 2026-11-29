@@ -28,6 +28,28 @@ export function folderBookId(relativePath: string): string {
   return `folder-${(hash >>> 0).toString(36)}`;
 }
 
+/**
+ * Nombre de archivo que la app sabe leer. La misma lista que usa el catálogo,
+ * el índice y la relectura: antes cada uno tenía la suya.
+ */
+export const isLibraryBook = (name: string): boolean => LIBRARY_BOOK_PATTERN.test(name);
+
+/**
+ * Id del libro: el de contenido cuando ya se conoce; si no, el que da la ruta.
+ * Es la regla que decide tanto el id del libro como el directorio de páginas.
+ */
+export const bookIdFor = (
+  relativePath: string,
+  contentId?: string | null
+): string => contentId || folderBookId(relativePath);
+
+/** Último tramo de una ruta: `…/library-books/<id>` → `<id>`. */
+export function dirName(path: string): string {
+  const clean = path.replace(/\/+$/, '');
+  const at = clean.lastIndexOf('/');
+  return at >= 0 ? clean.slice(at + 1) : clean;
+}
+
 interface DirectoryPickerWindow extends Window {
   showDirectoryPicker?: (options?: {
     id?: string;

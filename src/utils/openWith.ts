@@ -14,7 +14,7 @@
 import type {AppLanguage, BookItem} from '../types/reader';
 import type {BookImportOptions} from './bookImporter';
 import {contentBookIdFromFile} from './bookIdentity';
-import {folderBookId} from './libraryFolder';
+import {bookIdFor} from './libraryFolder';
 import {readNativeBooks, type NativeBookRef} from './libraryFolderNative';
 
 export interface OpenWithDeps {
@@ -53,7 +53,7 @@ export async function importOpenedBook(
   const contentId =
     deps.contentId ?? (await contentBookIdFromFile(file).catch(() => null));
   // Sin id por contenido queda el de siempre, por ruta: el libro entra igual.
-  const id = contentId ?? folderBookId(opened.path);
+  const id = bookIdFor(opened.path, contentId);
 
   const importBook =
     deps.importBook ?? (await import('./bookImporter')).importFilesToLibrary;

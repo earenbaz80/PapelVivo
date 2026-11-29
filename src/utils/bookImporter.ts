@@ -13,7 +13,7 @@ import {
   supportsNativeLibraryFolder,
   type NativeCbzPages,
 } from './libraryFolderNative';
-import { folderBookId } from './libraryFolder';
+import { bookIdFor } from './libraryFolder';
 import type { PDFPageProxy } from 'pdfjs-dist';
 
 /**
@@ -557,7 +557,7 @@ async function importCbz(
     (supportsNativeLibraryFolder() ? nativeSourceOf(relativePath) : null);
   if (sourceUri) {
     try {
-      const key = options.pageDirKey || folderBookId(relativePath);
+      const key = bookIdFor(relativePath, options.pageDirKey);
       return await importCbzFromDisk(file, key, sourceUri, ui);
     } catch (error) {
       if (error instanceof ImportError) throw error;

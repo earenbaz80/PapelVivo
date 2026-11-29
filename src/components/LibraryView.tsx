@@ -68,7 +68,9 @@ import {
   clearLibraryDirectoryHandle,
   collectLibraryBookFiles,
   ensureLibraryDirectoryPermission,
+  bookIdFor,
   folderBookId,
+  isLibraryBook,
   loadLibraryDirectoryHandle,
   pickLibraryDirectory,
   saveLibraryDirectoryHandle,
@@ -1607,9 +1609,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       closeState?: boolean;
     } = {}
   ) => {
-    const supported = files.filter((file) =>
-      /\.(epub|cbz|fb2|pdf|txt|md)$/i.test(file.name)
-    );
+    const supported = files.filter((file) => isLibraryBook(file.name));
     const skippedNote =
       skipped > 0 ? ` ${fill(ui.libraryFolderSkipped, {count: skipped})}` : '';
     const failures: ImportFailure[] = [...(options.failures ?? [])];
@@ -1742,11 +1742,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           settings.uiLanguage ?? 'en',
           {
             // El id por contenido también nombra el directorio de páginas.
-            pageDirKey: contentId ?? folderBookId(path),
+            pageDirKey: bookIdFor(path, contentId),
             sourceUri: options.sourceUri?.(path),
           }
         );
-        imported.id = contentId ?? folderBookId(path);
+        imported.id = bookIdFor(path, contentId);
         onImportBook(imported);
         importedCount += 1;
         knownIds.add(imported.id);

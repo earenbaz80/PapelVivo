@@ -5,6 +5,7 @@ import {THEME_TOKENS} from '../utils/themeTokens';
 import type {UIStrings} from '../i18n/translations';
 import type {AppLanguage, BookItem, ReadingTheme} from '../types/reader';
 import {loadFolderIndex, type FolderIndexEntry} from '../utils/libraryIndex';
+import {dirName} from '../utils/libraryFolder';
 import {
   listNativePageDirs,
   loadNativeLibraryFolder,
@@ -35,12 +36,6 @@ interface DiagnosticsViewProps {
 
 /** Un índice de 2000 entradas no se dibuja entero: alcanza con las primeras. */
 const MAX_INDEX_ROWS = 200;
-
-function dirName(path: string): string {
-  const clean = path.replace(/\/+$/, '');
-  const at = clean.lastIndexOf('/');
-  return at >= 0 ? clean.slice(at + 1) : clean;
-}
 
 export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
   isOpen,
