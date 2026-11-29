@@ -56,6 +56,10 @@ export interface UIStrings {
   autoBackupFailed: string;
   autoBackupNow: string;
   autoBackupNativeOnly: string;
+  catalogNotImported: string;
+  catalogDuplicate: string;
+  catalogOpening: string;
+  catalogOpenFailed: string;
   libraryFolderTitle: string;
   libraryFolderBody: string;
   libraryFolderChoose: string;
@@ -681,6 +685,10 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     autoBackupFailed: 'El respaldo automático falló: {reason}.',
     autoBackupNow: 'Respaldar ahora',
     autoBackupNativeOnly: 'El respaldo automático necesita la app de Android y una carpeta del dispositivo.',
+    catalogNotImported: 'En la carpeta',
+    catalogDuplicate: 'Ya está en la biblioteca',
+    catalogOpening: 'Abriendo desde la carpeta…',
+    catalogOpenFailed: 'No se pudo abrir desde la carpeta: {reason}.',
     libraryFolderTitle: 'Carpeta de la biblioteca',
     libraryFolderBody:
       'Elige la carpeta donde guardas tu biblioteca. PapelVivo importa los libros compatibles que ya tenga y guarda una copia para leerlos sin conexión.',
@@ -1316,6 +1324,10 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     autoBackupFailed: 'Automatic backup failed: {reason}.',
     autoBackupNow: 'Back up now',
     autoBackupNativeOnly: 'Automatic backup needs the Android app and a folder on the device.',
+    catalogNotImported: 'In the folder',
+    catalogDuplicate: 'Already in your library',
+    catalogOpening: 'Opening from the folder…',
+    catalogOpenFailed: 'Could not open from the folder: {reason}.',
     libraryFolderTitle: 'Library folder',
     libraryFolderBody:
       'Choose the folder where you keep your library. PapelVivo imports any compatible books already in it and keeps a copy for offline reading.',
@@ -1949,6 +1961,10 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     autoBackupFailed: 'Automatische Sicherung fehlgeschlagen: {reason}.',
     autoBackupNow: 'Jetzt sichern',
     autoBackupNativeOnly: 'Die automatische Sicherung braucht die Android-App und einen Ordner auf dem Gerät.',
+    catalogNotImported: 'Im Ordner',
+    catalogDuplicate: 'Schon in der Bibliothek',
+    catalogOpening: 'Wird aus dem Ordner geöffnet…',
+    catalogOpenFailed: 'Konnte nicht aus dem Ordner geöffnet werden: {reason}.',
     libraryFolderTitle: 'Bibliotheksordner',
     libraryFolderBody:
       'Wähle den Ordner, in dem deine Bibliothek liegt. PapelVivo importiert bereits vorhandene kompatible Bücher und speichert eine Kopie zum Offline-Lesen.',
@@ -2586,6 +2602,10 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     autoBackupFailed: 'La sauvegarde automatique a échoué : {reason}.',
     autoBackupNow: 'Sauvegarder maintenant',
     autoBackupNativeOnly: 'La sauvegarde automatique nécessite l’app Android et un dossier sur l’appareil.',
+    catalogNotImported: 'Dans le dossier',
+    catalogDuplicate: 'Déjà dans la bibliothèque',
+    catalogOpening: 'Ouverture depuis le dossier…',
+    catalogOpenFailed: 'Impossible d’ouvrir depuis le dossier : {reason}.',
     libraryFolderTitle: 'Dossier de la bibliothèque',
     libraryFolderBody:
       'Choisissez le dossier où vous gardez votre bibliothèque. PapelVivo importe les livres compatibles déjà présents et en garde une copie pour la lecture hors ligne.',
@@ -3222,6 +3242,10 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     autoBackupFailed: 'Backup automatico non riuscito: {reason}.',
     autoBackupNow: 'Esegui backup ora',
     autoBackupNativeOnly: 'Il backup automatico richiede l’app Android e una cartella sul dispositivo.',
+    catalogNotImported: 'Nella cartella',
+    catalogDuplicate: 'Già in libreria',
+    catalogOpening: 'Apertura dalla cartella…',
+    catalogOpenFailed: 'Impossibile aprire dalla cartella: {reason}.',
     libraryFolderTitle: 'Cartella della libreria',
     libraryFolderBody:
       'Scegli la cartella in cui tieni la tua libreria. PapelVivo importa i libri compatibili già presenti e ne conserva una copia per la lettura offline.',
@@ -3858,6 +3882,10 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     autoBackupFailed: 'O backup automático falhou: {reason}.',
     autoBackupNow: 'Fazer backup agora',
     autoBackupNativeOnly: 'O backup automático precisa do app para Android e de uma pasta no aparelho.',
+    catalogNotImported: 'Na pasta',
+    catalogDuplicate: 'Já está na biblioteca',
+    catalogOpening: 'Abrindo da pasta…',
+    catalogOpenFailed: 'Não foi possível abrir da pasta: {reason}.',
     libraryFolderTitle: 'Pasta da biblioteca',
     libraryFolderBody:
       'Escolhe a pasta onde guardas a tua biblioteca. O PapelVivo importa os livros compatíveis que já existam e guarda uma cópia para leitura offline.',

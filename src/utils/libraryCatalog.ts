@@ -31,6 +31,8 @@ export interface CatalogEntry {
   folderUri: string;
   /** Ruta relativa dentro de la carpeta (`comics/01.cbz`). */
   path: string;
+  /** Uri del archivo en el proveedor: abrirlo o pedir portada no lista nada. */
+  uri: string;
   name: string;
   /** Bytes declarados por el proveedor, o -1 si no los informa. */
   size: number;
@@ -126,6 +128,7 @@ export function catalogEntriesFromListing(
       id: contentId && !owner ? contentId : catalogSeenId(folder.uri, book.path),
       folderUri: folder.uri,
       path: book.path,
+      uri: book.uri,
       name: book.name,
       size,
       modified,
@@ -205,6 +208,22 @@ export function mergeCatalog(
 
 function pathKey(entry: Pick<CatalogEntry, 'folderUri' | 'path'>): string {
   return `${entry.folderUri}\u0000${entry.path}`;
+}
+
+/**
+ * El archivo de la carpeta ya se importó: la entrada pasa a llevar el id del
+ * libro y a contar como parte de la biblioteca, así deja de dibujarse como
+ * pendiente en la estantería.
+ */
+export async function markCatalogEntryImported(
+  entryId: string,
+  book: { id: string }
+): Promise<void> {
+  const entries = await loadCatalogEntries();
+  const entry = entries.find((item) => item.id === entryId);
+  if (!entry) return;
+  await saveCatalogEntries([{ ...entry, id: book.id, contentId: book.id, inLibrary: true }]);
+  if (entryId !== book.id) await deleteCatalogEntries([entryId]);
 }
 
 // --- Almacenamiento -------------------------------------------------------

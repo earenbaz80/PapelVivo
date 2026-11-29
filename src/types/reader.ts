@@ -66,6 +66,15 @@ export interface BookItem {
   pagesDir?: string;
   preferredTheme?: ReadingTheme;
   isUserImported?: boolean;
+  /**
+   * Archivo de la carpeta que todavía no se importó: la tarjeta se dibuja
+   * desde el catálogo y al abrirla se importa en ese momento.
+   */
+  catalogPath?: string;
+  catalogUri?: string;
+  catalogFolderUri?: string;
+  /** Ese contenido ya está con este id (biblioteca u otra ruta). */
+  duplicateOfId?: string;
 }
 
 export interface Bookmark {

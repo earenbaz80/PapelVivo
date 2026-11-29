@@ -81,6 +81,13 @@ import {
   type ImportPreview,
 } from './utils/libraryBackup';
 import { runAutoBackup } from './utils/autoBackup';
+import {
+  loadCatalogEntries,
+  markCatalogEntryImported,
+  type CatalogEntry,
+} from './utils/libraryCatalog';
+import { loadCatalogCover } from './utils/catalogCovers';
+import { shelfBooksFromCatalog } from './utils/shelf';
 import { fill, getUIStrings } from './i18n/translations';
 
 const STORAGE_SETTINGS_KEY = 'papelvivo_settings_v1';
@@ -223,6 +230,16 @@ export default function App() {
     () => onPrivacyRouteChange(() => setPrivacyOpen(isPrivacyRoute())),
     []
   );
+
+  // Estantería del catálogo: lo que está en la carpeta sin importar. Las
+  // portadas llegan sólo cuando la tarjeta se dibuja.
+  const [catalogEntries, setCatalogEntries] = useState<CatalogEntry[]>([]);
+  const [catalogCovers, setCatalogCovers] = useState<Record<string, string>>({});
+  const [catalogOpeningId, setCatalogOpeningId] = useState<string | null>(null);
+  const [catalogMessage, setCatalogMessage] = useState<string | null>(null);
+  const catalogEntriesRef = useRef(catalogEntries);
+  catalogEntriesRef.current = catalogEntries;
+  const catalogCoverRequests = useRef(new Set<string>());
 
   const [settings, setSettings] = useState<ReaderSettings>(() => {
     const stored = loadFromStorage(STORAGE_SETTINGS_KEY, DEFAULT_SETTINGS);
@@ -722,16 +739,110 @@ export default function App() {
     });
   }, []);
 
-  const handleOpenBook = useCallback((book: BookItem) => {
-    if (book.category === 'comic') {
-      setSettings((prev) =>
-        prev.theme === 'eink' || prev.theme === 'sepia'
-          ? { ...prev, theme: 'color' }
-          : prev
-      );
-    }
-    setActiveBookId(book.id);
+  // El catálogo se relee cuando cambia la biblioteca: al importar, la tarjeta
+  // de la carpeta deja de ofrecerse porque el libro ya está adentro.
+  useEffect(() => {
+    if (!libraryHydrated) return;
+    void loadCatalogEntries()
+      .then(setCatalogEntries)
+      .catch(() => undefined);
+  }, [libraryHydrated, books]);
+
+  const handleCatalogChanged = useCallback(() => {
+    void loadCatalogEntries()
+      .then(setCatalogEntries)
+      .catch(() => undefined);
   }, []);
+
+  // Portada de una tarjeta del catálogo: se pide una vez por sesión y sólo
+  // cuando la grilla la dibuja.
+  const handleCatalogCoverNeeded = useCallback((bookId: string) => {
+    if (catalogCoverRequests.current.has(bookId)) return;
+    const entry = catalogEntriesRef.current.find((item) => item.id === bookId);
+    if (!entry) return;
+    catalogCoverRequests.current.add(bookId);
+    void loadCatalogCover(entry)
+      .then((url) => {
+        if (url) setCatalogCovers((prev) => ({ ...prev, [bookId]: url }));
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const handleOpenCatalogBook = useCallback(async (book: BookItem) => {
+    const entry = catalogEntriesRef.current.find((item) => item.id === book.id);
+    if (!entry) return;
+    const strings = getUIStrings(uiLanguageRef.current);
+    if (!entry.uri) {
+      setCatalogMessage(fill(strings.catalogOpenFailed, { reason: entry.path }));
+      return;
+    }
+    setCatalogOpeningId(entry.id);
+    setCatalogMessage(null);
+    try {
+      const imported = await importOpenedBook(
+        {
+          name: entry.name,
+          path: entry.path,
+          size: entry.size,
+          modified: entry.modified,
+          uri: entry.uri,
+        },
+        uiLanguageRef.current,
+        { contentId: entry.contentId ?? undefined }
+      );
+      if (!imported) throw new Error('sin archivo');
+      setBooks((prev) => [imported, ...prev.filter((item) => item.id !== imported.id)]);
+      void saveBookToIndexedDB(imported);
+      await markCatalogEntryImported(entry.id, imported);
+      setCatalogEntries(await loadCatalogEntries());
+      if (imported.category === 'comic') {
+        setSettings((prev) =>
+          prev.theme === 'eink' || prev.theme === 'sepia' ? { ...prev, theme: 'color' } : prev
+        );
+      }
+      setActiveBookId(imported.id);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      setCatalogMessage(fill(strings.catalogOpenFailed, { reason }));
+      saveImportReport({
+        kind: 'folder',
+        source: entry.name,
+        imported: 0,
+        unchanged: 0,
+        failures: [{ name: entry.name, path: entry.path, reason: 'unknown' }],
+      });
+    } finally {
+      setCatalogOpeningId(null);
+    }
+  }, []);
+
+  const handleOpenBook = useCallback(
+    (book: BookItem) => {
+      // Tarjeta del catálogo: se importa ahora y se abre lo importado.
+      if (book.catalogPath) {
+        void handleOpenCatalogBook(book);
+        return;
+      }
+      if (book.category === 'comic') {
+        setSettings((prev) =>
+          prev.theme === 'eink' || prev.theme === 'sepia'
+            ? { ...prev, theme: 'color' }
+            : prev
+        );
+      }
+      setActiveBookId(book.id);
+    },
+    [handleOpenCatalogBook]
+  );
+
+  const shelfBooks = useMemo(
+    () =>
+      shelfBooksFromCatalog(catalogEntries, books).map((book) => ({
+        ...book,
+        coverUrl: catalogCovers[book.id] ?? '',
+      })),
+    [catalogEntries, books, catalogCovers]
+  );
 
   const handleProgressChange = useCallback(
     (bookId: string, pageIndex: number, totalPages: number) => {
@@ -1277,6 +1388,11 @@ export default function App() {
         onEstimateBackup={handleEstimateBackup}
         onDiscardBackup={handleDiscardBackup}
         onRunAutoBackup={handleRunAutoBackup}
+        shelfBooks={shelfBooks}
+        shelfOpeningId={catalogOpeningId}
+        shelfMessage={catalogMessage}
+        onCatalogCoverNeeded={handleCatalogCoverNeeded}
+        onCatalogChanged={handleCatalogChanged}
           activeSection={activeSection}
           onSelectSection={setActiveSection}
         />

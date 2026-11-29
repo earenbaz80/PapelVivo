@@ -694,6 +694,9 @@ function validateCatalog(value: unknown, errors: string[]): CatalogEntry[] {
       name,
       size: isFiniteNumber(entry.size) && entry.size >= -1 ? entry.size : -1,
       modified: isFiniteNumber(entry.modified) && entry.modified >= 0 ? entry.modified : 0,
+      // Una entrada sin uri no se puede abrir (respaldo de una versión previa
+      // del catálogo): viaja igual, y la estantería la saltea.
+      uri: isString(entry.uri) ? entry.uri : '',
       contentId: isString(entry.contentId) ? entry.contentId : null,
       inLibrary: entry.inLibrary === true,
     });

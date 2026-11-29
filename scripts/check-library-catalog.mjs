@@ -93,6 +93,7 @@ check(
   'la misma ruta en otra carpeta da otro id provisorio',
   fromListing(OTHER_FOLDER, listing).find((entry) => entry.path === epub?.path)?.id !== epub?.id
 );
+check('la entrada guarda la uri del archivo', cbz?.uri === 'content://a', cbz?.uri);
 check('el índice dice qué libros ya están en la biblioteca', cbz?.inLibrary === true);
 check('sin id de contenido no se puede estar en la biblioteca', epub?.inLibrary === false);
 

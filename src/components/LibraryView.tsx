@@ -183,6 +183,15 @@ interface LibraryViewProps {
   onDiscardBackup: () => void;
   /** Respaldo automático en la carpeta elegida, con el estado de la app. */
   onRunAutoBackup: () => Promise<AutoBackupResult>;
+  /** Libros de la carpeta que todavía no se importaron (fase 2). */
+  shelfBooks: BookItem[];
+  /** Id del libro de la carpeta que se está importando ahora. */
+  shelfOpeningId: string | null;
+  /** Motivo del último fallo al abrir una tarjeta de la carpeta. */
+  shelfMessage: string | null;
+  onCatalogCoverNeeded: (bookId: string) => void;
+  /** El catálogo cambió (importar, releer carpeta): la app lo vuelve a leer. */
+  onCatalogChanged: () => void;
   activeSection: LibrarySection;
   onSelectSection: (section: LibrarySection) => void;
 }
@@ -822,6 +831,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onEstimateBackup,
   onDiscardBackup,
   onRunAutoBackup,
+  shelfBooks,
+  shelfOpeningId,
+  shelfMessage,
+  onCatalogCoverNeeded,
+  onCatalogChanged,
   activeSection,
   onSelectSection,
 }) => {
@@ -1236,13 +1250,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     return books.filter((book) => !excludedIds.has(book.id)).slice(0, 6);
   }, [books, featuredBook, inProgressBooks]);
 
+  // La estantería suma lo que está en la carpeta sin importar: misma tarjeta,
+  // misma búsqueda y mismos filtros, y al abrirlo se importa en ese momento.
+  const allBooks = React.useMemo(() => [...books, ...shelfBooks], [books, shelfBooks]);
+
   const filteredBooks = React.useMemo(() => {
     const bySection =
       activeCollection === 'comics'
-        ? books.filter((b) => b.category === 'comic')
+        ? allBooks.filter((b) => b.category === 'comic')
         : shelfTypeFilter === 'illustrated'
-        ? books.filter((b) => b.category === 'illustrated' || b.category === 'comic')
-        : books;
+        ? allBooks.filter((b) => b.category === 'illustrated' || b.category === 'comic')
+        : allBooks;
 
     const byCollection =
       activeCollection === 'comics' || activeCollection === 'all'
@@ -1288,13 +1306,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       return title.includes(normalizedQuery) || author.includes(normalizedQuery);
     });
   }, [
-    books,
+    allBooks,
     shelfTypeFilter,
     activeCollection,
     collectionsState.assignments,
     progressMap,
     searchQuery,
   ]);
+
+  // Portada bajo demanda: sólo de lo que la grilla está dibujando.
+  useEffect(() => {
+    for (const book of filteredBooks) {
+      if (book.catalogPath) onCatalogCoverNeeded(book.id);
+    }
+  }, [filteredBooks, onCatalogCoverNeeded]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -1663,6 +1688,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         // Catálogo primero: una entrada por archivo, con lo que informa el
         // listado. No abre, no copia y no parsea nada.
         await syncCatalogFolder(folder, books, loadFolderIndex(), libraryBooks);
+        onCatalogChanged();
         // Se resuelven por ruta antes del renombre: después el prop queda viejo.
         const booksByPath = libraryBooksByPath(folder.name);
         // Antes de copiar: los que ya estaban pasan al id por contenido.
@@ -1781,6 +1807,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         const listed = await listNativeLibraryBooks(nativeFolder.uri);
         // El catálogo se refresca con el listado, sin abrir ningún libro.
         await syncCatalogFolder(nativeFolder, listed, loadFolderIndex(), libraryBooks);
+        onCatalogChanged();
         // Se resuelven por ruta antes del renombre: después el prop queda viejo.
         const booksByPath = libraryBooksByPath(nativeFolder.name);
         // Los sin cambios no se copian; su id por contenido se lee del archivo.
@@ -2600,6 +2627,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 borderClass={t.borderClass}
               />
 
+              {(shelfOpeningId || shelfMessage) && (
+                <p role="status" className="text-xs leading-relaxed">
+                  {shelfOpeningId ? ui.catalogOpening : shelfMessage}
+                </p>
+              )}
+
               {filteredBooks.length === 0 ? (
                 <div
                   className={`py-14 px-6 rounded-2xl border ${t.borderClass} ${t.surfaceClass} text-center space-y-3`}
@@ -2773,6 +2806,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                             {book.formatLabel}
                             {prog ? ` · ${prog.percentage}%` : ''}
                           </p>
+                          {book.catalogPath && (
+                            <p className="text-[11px] font-semibold leading-snug">
+                              {book.duplicateOfId ? ui.catalogDuplicate : ui.catalogNotImported}
+                            </p>
+                          )}
                         </div>
                       </article>
                     );
