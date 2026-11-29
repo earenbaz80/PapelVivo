@@ -2445,11 +2445,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <div
                   className={`rounded-2xl border ${t.borderClass} ${t.surfaceClass} p-5 sm:p-8 grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8 items-stretch`}
                 >
-                  <div className="md:col-span-4 lg:col-span-3 flex justify-center md:justify-start">
+                  <div className="md:col-span-6 lg:col-span-4 flex justify-center md:justify-start">
                     <button
                       type="button"
                       onClick={() => openBookWithHaptic(featuredBook)}
-                      className="w-56 sm:w-64 md:w-full aspect-[3/4] rounded-xl overflow-hidden bg-current/5 pv-float cursor-pointer transition-transform duration-200 hover:-translate-y-0.5"
+                      className="w-full max-w-[17rem] sm:max-w-[20rem] md:max-w-none aspect-[3/4] rounded-xl overflow-hidden bg-current/5 pv-float cursor-pointer transition-transform duration-200 hover:-translate-y-0.5"
                     >
                       <BookCoverImage
                         src={featuredBook.coverUrl}
@@ -2465,15 +2465,26 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     </button>
                   </div>
 
-                  <div className="md:col-span-8 lg:col-span-9 flex flex-col justify-between gap-6">
+                  <div className="md:col-span-6 lg:col-span-8 flex flex-col justify-between gap-6">
                     <div className="space-y-3">
                       <p className={`text-xs font-medium ${t.mutedClass}`}>
                         {featuredStatusLabel} · {featuredBook.formatLabel}
                       </p>
+                      {/* Con portada el título ya está en la lámina, así que va
+                          en su tamaño de texto; en grande sólo cuando el libro
+                          no trae imagen y la tapa es el marcador de siempre. */}
                       <h1
                         id="continuar-heading"
-                        className="text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-balance"
-                        style={{ fontFamily: 'var(--font-serif-editorial)' }}
+                        className={
+                          featuredBook.coverUrl
+                            ? 'text-lg sm:text-xl font-semibold tracking-tight text-balance'
+                            : 'text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-balance'
+                        }
+                        style={
+                          featuredBook.coverUrl
+                            ? undefined
+                            : { fontFamily: 'var(--font-serif-editorial)' }
+                        }
                       >
                         {featuredBook.title}
                       </h1>
