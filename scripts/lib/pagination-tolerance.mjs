@@ -15,6 +15,15 @@
 export const MAX_PAGE_DELTA = 1;
 
 /**
+ * La tolerancia en una línea: el mismo texto que imprimen el resumen de
+ * `check-pagination` y el cierre de la matriz. Está acá para que no se separen
+ * —y para que el número salga de `MAX_PAGE_DELTA` y no de un literal—.
+ */
+export const TOLERANCE_SUMMARY =
+  `hasta ${MAX_PAGE_DELTA} página${MAX_PAGE_DELTA === 1 ? '' : 's'} por maquetación, ` +
+  'nunca por debajo del navegador, sin tope por cantidad';
+
+/**
  * Clasifica las diferencias de `compareCounts` (cada una con `from` = canvas
  * falso y `to` = navegador) en los dos casos que cortan el chequeo.
  *

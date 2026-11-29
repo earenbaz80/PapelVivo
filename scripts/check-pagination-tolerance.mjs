@@ -20,7 +20,7 @@
  */
 import { compareCounts, runPaginationAudit } from './lib/pagination-audit.mjs';
 import { installFakeCanvas } from './lib/fake-canvas.mjs';
-import { evaluateDiffs, toleranceOk } from './lib/pagination-tolerance.mjs';
+import { TOLERANCE_SUMMARY, evaluateDiffs, toleranceOk } from './lib/pagination-tolerance.mjs';
 
 const fake = installFakeCanvas({ gutter: 15 });
 let report;
@@ -122,14 +122,15 @@ for (const { label, browser, expect } of cases) {
 }
 
 if (failures > 0) {
+  console.error('');
   console.error(
-    `\nTolerancia: ${failures} de ${cases.length} casos no dan lo esperado. ` +
+    `Tolerancia: ${failures} de ${cases.length} casos no dan lo esperado. ` +
       'Revisá scripts/lib/pagination-tolerance.mjs y la cabecera de check-pagination.mjs.'
   );
   process.exit(1);
 }
 
-console.log(
-  `\nTolerancia: ${cases.length} casos como se esperaba ` +
-    `(hasta ${1} página por maquetación, nunca por debajo, sin tope por cantidad).`
-);
+// Una sola línea, con el texto que comparte con check-pagination: nada de
+// concatenar la frase en pedazos que el log después corta.
+console.log('');
+console.log(`Tolerancia: ${cases.length} casos como se esperaba (${TOLERANCE_SUMMARY}).`);

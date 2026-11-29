@@ -50,6 +50,11 @@
  * 2. el canvas falso **nunca cuenta menos** que el navegador —esa es la
  *    dirección peligrosa: un desborde quedaría tapado—.
  *
+ * Este es el texto que imprimen este chequeo y la matriz, en una sola línea (sale
+ * de `TOLERANCE_SUMMARY`, en `scripts/lib/pagination-tolerance.mjs`):
+ *
+ * «hasta 1 página por maquetación, nunca por debajo del navegador, sin tope por cantidad»
+ *
  * Medido hoy: 3 de 48, siempre una página de más (347 contra 344 páginas).
  * Ajustar las tablas para forzar igualdad se evaluó y se descartó: ninguna
  * escala única lo logra —cada geometría pide entre 0,5 % y 3,5 % de corrección—
@@ -76,7 +81,7 @@
 import { compareCounts, runPaginationAudit } from './lib/pagination-audit.mjs';
 import { findBrowser, measureInBrowser, openProbe } from './lib/pagination-browser.mjs';
 import { installFakeCanvas } from './lib/fake-canvas.mjs';
-import { MAX_PAGE_DELTA, evaluateDiffs, toleranceOk } from './lib/pagination-tolerance.mjs';
+import { TOLERANCE_SUMMARY, evaluateDiffs, toleranceOk } from './lib/pagination-tolerance.mjs';
 
 const MAX_REPORTED = 6;
 
@@ -171,10 +176,7 @@ if (!crossCheck) {
 const { deltas, outside, shortcuts } = evaluateDiffs(diffs);
 
 if (!toleranceOk({ outside, shortcuts })) {
-  console.error(
-    `Paginado: el canvas falso se aparta del navegador más de lo tolerado ` +
-      `(hasta ${MAX_PAGE_DELTA} página por maquetación y nunca por debajo).`
-  );
+  console.error(`Paginado: el canvas falso se aparta del navegador más de lo tolerado (${TOLERANCE_SUMMARY}).`);
   for (const diff of shortcuts.slice(0, MAX_REPORTED)) {
     console.error(
       `✗ ${diff.key}: el canvas falso cuenta ${diff.from} y el navegador ${diff.to}: cuenta menos`
@@ -221,7 +223,7 @@ if (diffs.length > 0) {
     crossCheck.pagesChecked ??
     report.pagesChecked - deltas.reduce((sum, diff) => sum + diff.delta, 0);
   console.log(
-    `  dentro de la tolerancia (hasta ${MAX_PAGE_DELTA} página por maquetación, nunca por debajo): ` +
+    `  dentro de la tolerancia (${TOLERANCE_SUMMARY}): ` +
       `${report.pagesChecked} contra ${browserPages} páginas en total.`
   );
 } else {
