@@ -100,7 +100,7 @@ function stripHtmlToBlocks(html: string): ContentBlock[] {
 
 /**
  * Ruta de una entrada a partir de un `href` relativo al paquete. No decodifica
- * acá: `zipCandidates` prueba la forma tal cual y la decodificada, así entran
+ * acá: `findZipEntry` prueba la forma tal cual y la decodificada, así entran
  * tanto los ZIP que guardan `%20` en el nombre como los que guardan el espacio.
  */
 function resolveZipPath(baseDir: string, href: string): string {
@@ -133,32 +133,26 @@ interface ZipEntry {
   async(type: 'blob'): Promise<Blob>;
 }
 
-/** Busca una entrada tolerando rutas con espacios, %20 y barras iniciales. */
+/**
+ * Busca una entrada probando cada ruta tal cual, decodificada (`%20` → espacio)
+ * y sin la barra inicial: entran los ZIP que guardan `%20` y los que guardan el
+ * espacio, con o sin ruta absoluta.
+ */
 function findZipEntry(
   zip: { file: (path: string) => unknown },
-  candidates: string[]
+  ...paths: string[]
 ): ZipEntry | null {
   const seen = new Set<string>();
-  for (const candidate of candidates) {
-    if (!candidate || seen.has(candidate)) continue;
-    seen.add(candidate);
-    const entry = zip.file(candidate) as ZipEntry | null;
-    if (entry) return entry;
-  }
-  return null;
-}
-
-/**
- * Variantes con las que puede estar guardada una ruta: tal cual, decodificada
- * (`%20` → espacio) y sin la barra inicial. Se prueban todas, en ese orden.
- */
-function zipCandidates(...paths: string[]): string[] {
-  const variants: string[] = [];
   for (const path of paths) {
     const trimmed = path.replace(/^\//, '');
-    variants.push(path, decodePath(path), trimmed, decodePath(trimmed));
+    for (const candidate of [path, decodePath(path), trimmed, decodePath(trimmed)]) {
+      if (!candidate || seen.has(candidate)) continue;
+      seen.add(candidate);
+      const entry = zip.file(candidate) as ZipEntry | null;
+      if (entry) return entry;
+    }
   }
-  return variants;
+  return null;
 }
 
 /** Elementos del paquete por nombre local: tolera `<opf:item>` igual que `<item>`. */
@@ -187,7 +181,7 @@ async function coverUrlFromZip(
   const extension = imagePath.split('.').pop()?.toLowerCase() ?? '';
   const mime = COVER_MIME_BY_EXTENSION[extension];
   if (!mime) return null;
-  const entry = findZipEntry(zip, zipCandidates(imagePath));
+  const entry = findZipEntry(zip, imagePath);
   if (!entry) return null;
   // El tamaño declarado se mira antes de descomprimir: una portada de 40 MB no
   // se toca, y así no se paga su pico de memoria sólo para descartarla.
@@ -235,14 +229,14 @@ async function extractEpubCover(
   }
 
   // Guía de EPUB 2: la portada es una página; la imagen real está dentro.
-  const coverPageHref =
-    opfElements(opfDoc, 'reference').find(
-      (reference) => (reference.getAttribute('type') ?? '').toLowerCase() === 'cover'
-    )?.getAttribute('href') ?? '';
+  const coverPage = opfElements(opfDoc, 'reference').find(
+    (reference) => (reference.getAttribute('type') ?? '').toLowerCase() === 'cover'
+  );
+  const coverPageHref = hrefOf(coverPage);
   if (!coverPageHref) return null;
 
   const pagePath = resolveZipPath(opfDir, coverPageHref);
-  const pageEntry = findZipEntry(zip, zipCandidates(pagePath));
+  const pageEntry = findZipEntry(zip, pagePath);
   if (!pageEntry) return null;
   const markup = await pageEntry.async('string').catch(() => '');
   if (!markup) return null;
@@ -389,7 +383,7 @@ async function importEpub(file: File, ui: UIStrings): Promise<BookItem> {
         if (!href) continue;
         const fullPath = resolveZipPath(opfDir, href);
         const fallbackPath = href.split('#')[0].replace(/^\//, '');
-        const entry = findZipEntry(zip, zipCandidates(fullPath, fallbackPath));
+        const entry = findZipEntry(zip, fullPath, fallbackPath);
         if (!entry) continue;
         const html = await entry.async('string');
         const blocks = stripHtmlToBlocks(html);
