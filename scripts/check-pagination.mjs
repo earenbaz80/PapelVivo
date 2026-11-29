@@ -33,11 +33,15 @@
  * cubre anchos y tipografías, y no la estimación por caracteres, que contaba
  * páginas de más (39 contra 28 en 320×516 con 32 px).
  *
- * Si además hay un navegador (`PAGINATION_BROWSER`, uno en el PATH o el que deja
- * Playwright en `~/.cache/ms-playwright`), se coteja
- * el resultado contra el canvas real de Chromium y se listan las diferencias. La
- * página del probe la sirve este mismo verificador (`pagination-probe-server.mjs`)
- * en 127.0.0.1 con un puerto libre: no hace falta tener levantado `bun run dev`.
+ * El cotejo con un navegador real no es opcional: se busca uno en
+ * `PAGINATION_BROWSER`, en el PATH o en el que deja Playwright
+ * (`~/.cache/ms-playwright`), se mide la misma auditoría con su canvas y se
+ * listan las diferencias. Sin navegador —o si el probe no devuelve el informe—
+ * el verificador **falla**: el canvas falso mide con tablas fijas, así que sin
+ * cotejo nada controla que no se haya ido de rango, y eso ya pasó inadvertido.
+ * La página del probe la sirve este mismo verificador
+ * (`pagination-probe-server.mjs`) en 127.0.0.1 con un puerto libre: no hace falta
+ * tener levantado `bun run dev`.
  */
 import { compareCounts, runPaginationAudit } from './lib/pagination-audit.mjs';
 import { findBrowser, measureInBrowser, openProbe } from './lib/pagination-browser.mjs';
@@ -86,9 +90,8 @@ if (browser.path) {
     }
   }
 } else {
-  // Sin navegador no hay cotejo. Se dice explícitamente: el verificador no
-  // falla por eso, pero quien lo corre sabe que la medición es la del canvas
-  // falso y no la de un Chromium de verdad.
+  // Sin navegador no hay cotejo, y sin cotejo más abajo se falla: el motivo se
+  // arrastra hasta el mensaje para no dejarlo en un «no hay navegador» genérico.
   browserNote = browser.error;
 }
 
@@ -98,48 +101,64 @@ const engineName =
   `barra de ${report.gutter} px)` +
   (crossCheck ? ` · cotejado con Chromium, ${probeMode}` : '');
 
-if (report.failures.length === 0) {
-  console.log(
-    `Paginado: ${report.runs} maquetaciones sobre ${report.bookCount} libros ` +
-      `(${report.pagesChecked} páginas), ninguna página mezcla capítulos y ninguna ` +
-      'desborda el alto útil ' +
-      `(llenado máximo ${(report.worstFill.fill * 100).toFixed(1)} % en ${report.worstFill.book}, ` +
-      `${report.worstFill.geometry}, página ${report.worstFill.page}).`
+if (report.failures.length > 0) {
+  console.error(
+    `Paginado: ${report.failures.length} problema(s) en ${report.runs} maquetaciones ` +
+      `(${engineName}). Cada capítulo debe abrir en página nueva, ninguna página puede desbordar ` +
+      'y la reserva de imagen tiene que ser la que se pinta.'
   );
-  console.log(`medición: ${engineName}`);
-  console.log(
-    `reserva de imagen: ${report.imageReserve.minPx}–${report.imageReserve.maxPx} px ` +
-      `(marco + 42 % de la ventana), ${report.imageReserve.minPct}–${report.imageReserve.maxPct} % del ` +
-      'alto útil, con el pie de foto medido por líneas'
-  );
-
-  if (diffs.length > 0) {
-    const worst = diffs.reduce((max, diff) => Math.max(max, Math.abs(diff.to - diff.from)), 0);
-    console.log(
-      `el canvas falso se desvía del navegador en ${diffs.length} de ${report.counts.length} ` +
-        `maquetaciones (hasta ${worst} página${worst === 1 ? '' : 's'}): ` +
-        diffs
-          .slice(0, MAX_REPORTED)
-          .map((diff) => `${diff.key}: ${diff.from} → ${diff.to}`)
-          .join(' · ') +
-        (diffs.length > MAX_REPORTED ? ` (+${diffs.length - MAX_REPORTED} más)` : '')
-    );
-  } else if (crossCheck) {
-    console.log(`el canvas falso coincide con el navegador en las ${report.counts.length} maquetaciones.`);
-  } else if (browserNote) {
-    console.warn(`aviso: ${browserNote}. No hubo cotejo con Chromium; la medición es la del canvas falso.`);
-  }  process.exit(0);
+  for (const failure of report.failures.slice(0, MAX_REPORTED)) {
+    console.error(`✗ ${failure.book} [${failure.geometry}]: ${failure.problem}`);
+  }
+  if (report.failures.length > MAX_REPORTED) {
+    console.error(`  (+${report.failures.length - MAX_REPORTED} más)`);
+  }
+  process.exit(1);
 }
 
-console.error(
-  `Paginado: ${report.failures.length} problema(s) en ${report.runs} maquetaciones ` +
-    `(${engineName}). Cada capítulo debe abrir en página nueva, ninguna página puede desbordar ` +
-    'y la reserva de imagen tiene que ser la que se pinta.'
+// Sin cotejo, el canvas falso queda solo y no hay nada que controle que sus
+// tablas de avance sigan dando los conteos del lector. Pasó semanas midiendo
+// así porque el aviso se perdía entre el resto de `verify`; ahora falla, como la
+// sonda de onboarding.
+if (!crossCheck) {
+  console.error(
+    'Paginado: no hubo cotejo con un navegador real' +
+      (browserNote ? ` (${browserNote})` : '') +
+      '. La medición quedó en el canvas falso, sin control contra Chromium.'
+  );
+  console.error(
+    '  Instalá uno (`bunx playwright install chromium`), poné uno en el PATH o ' +
+      'indicá el binario con PAGINATION_BROWSER=/ruta/al/chrome.'
+  );
+  process.exit(1);
+}
+
+console.log(
+  `Paginado: ${report.runs} maquetaciones sobre ${report.bookCount} libros ` +
+    `(${report.pagesChecked} páginas), ninguna página mezcla capítulos y ninguna ` +
+    'desborda el alto útil ' +
+    `(llenado máximo ${(report.worstFill.fill * 100).toFixed(1)} % en ${report.worstFill.book}, ` +
+    `${report.worstFill.geometry}, página ${report.worstFill.page}).`
 );
-for (const failure of report.failures.slice(0, MAX_REPORTED)) {
-  console.error(`✗ ${failure.book} [${failure.geometry}]: ${failure.problem}`);
+console.log(`medición: ${engineName}`);
+console.log(
+  `reserva de imagen: ${report.imageReserve.minPx}–${report.imageReserve.maxPx} px ` +
+    `(marco + 42 % de la ventana), ${report.imageReserve.minPct}–${report.imageReserve.maxPct} % del ` +
+    'alto útil, con el pie de foto medido por líneas'
+);
+
+if (diffs.length > 0) {
+  const worst = diffs.reduce((max, diff) => Math.max(max, Math.abs(diff.to - diff.from)), 0);
+  console.log(
+    `el canvas falso se desvía del navegador en ${diffs.length} de ${report.counts.length} ` +
+      `maquetaciones (hasta ${worst} página${worst === 1 ? '' : 's'}): ` +
+      diffs
+        .slice(0, MAX_REPORTED)
+        .map((diff) => `${diff.key}: ${diff.from} → ${diff.to}`)
+        .join(' · ') +
+      (diffs.length > MAX_REPORTED ? ` (+${diffs.length - MAX_REPORTED} más)` : '')
+  );
+} else {
+  console.log(`el canvas falso coincide con el navegador en las ${report.counts.length} maquetaciones.`);
 }
-if (report.failures.length > MAX_REPORTED) {
-  console.error(`  (+${report.failures.length - MAX_REPORTED} más)`);
-}
-process.exit(1);
+process.exit(0);
