@@ -388,7 +388,7 @@ En orden, en el log:
 
 1. `Tag y versión: 1.0.1` — el tag coincide con `package.json`.
 2. `Secretos completos (alias papelvivo).`
-3. `Android SDK: … build-tools: 36.0.0` — lo imprime `build-apk.mjs --print-tools`, es exactamente lo que usa la validación.
+3. `La validación usa build-tools 37.0.0, la misma que instala este workflow.` — el paso lo comprueba con `build-apk.mjs --print-tools`; si el runner trae una build-tools más nueva que la declarada, el job se corta acá y no compila con otra.
 4. El bloque de validación con `✔` en paquete, `versionCode` (`10001`), `versionName` (`1.0.1`), `minSdkVersion` (`24`), `targetSdkVersion` (`36`), firma v2, huella, web empaquetada, APK universal sin librerías nativas y frescura.
 5. `Release v1.0.1 publicado con el APK (sin IPA).` El IPA es opcional: si llega, se adjunta al release ya publicado.
 
@@ -493,9 +493,11 @@ bun scripts/build-apk.mjs --copy=dist/papelvivo-1.0.1.apk
 - **JDK 21, no 17**: `.tools/` tiene los dos —el 17 es el pedido original, el 21 lo
   exige Capacitor 8— y el build usa el 21. Si `.tools/jdk-21*` no existe, se arma
   como describe el README y `java -version` tiene que decir `21`.
-- **SDK**: `.tools/android-sdk`, hoy con `build-tools;36.0.0` y
-  `platforms;android-36`. `bun scripts/build-apk.mjs --print-tools` imprime cuál
-  eligió, que es exactamente el que usa la validación.
+- **SDK**: `.tools/android-sdk`, hoy con `build-tools;37.0.0` y
+  `platforms;android-36`. La elección no es configurable: `build-apk.mjs` toma la
+  build-tools **más alta** que haya en el SDK, y `--print-tools` imprime cuál
+  eligió. Por eso, si hay más de una versión instalada, la que vale es la mayor:
+  instalá 37.0.0 y no des por buena una 36 que quede al lado.
 
 El script arma la build de tienda, sincroniza Capacitor, corre `assembleRelease`
 y **valida**: paquete, `versionCode`, `versionName`, `minSdk`, `targetSdk`, firma
@@ -511,7 +513,7 @@ nueva el bloque anterior ya no está exportado:
 export JAVA_HOME="$PWD/$(find .tools -maxdepth 1 -type d -name 'jdk-21*' | head -1)"
 export PATH="$JAVA_HOME/bin:$PATH"
 APK=android/app/build/outputs/apk/release/app-release.apk
-BT="$PWD/.tools/android-sdk/build-tools/36.0.0"
+BT="$PWD/.tools/android-sdk/build-tools/37.0.0"
 
 "$BT/apksigner" verify --print-certs "$APK"   # firmante y esquema v2
 "$BT/aapt2" dump badging "$APK" | head -1     # versionCode y versionName

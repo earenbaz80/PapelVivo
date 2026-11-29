@@ -186,7 +186,9 @@ cd android && ./gradlew bundleRelease     # app/build/outputs/bundle/release/app
   clave de subida: hay que respaldarla fuera del repo; si se pierde, Play no acepta
   actualizaciones de esa app.
 - El SDK se instala con `sdkmanager` en `.tools/android-sdk` (`platforms;android-36`,
-  `build-tools;36.0.0`, `platform-tools`), también sin sudo.
+  `build-tools;37.0.0`, `platform-tools`), también sin sudo. La validación usa
+  siempre la build-tools **más alta** que haya en el SDK, así que esa versión y
+  la declarada tienen que coincidir: el workflow lo comprueba antes de compilar.
 
 ### Generar y validar el APK Set (`.apks`)
 

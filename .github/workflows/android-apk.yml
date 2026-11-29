@@ -31,6 +31,12 @@ jobs:
   apk:
     name: APK universal
     runs-on: ubuntu-latest
+    env:
+      # La única versión de build-tools del job. `build-apk.mjs` no usa la que se
+      # instala: toma la más alta del SDK, así que esta variable tiene que ser esa
+      # misma y el paso «Comprobar que la validación usa esas build-tools» lo
+      # verifica antes de compilar.
+      BUILD_TOOLS: '37.0.0'
     steps:
       # Antes del checkout: el input puede llegar como `v1.0.2` o `1.0.2`, y con
       # espacios de más. Se normaliza y se valida acá para que un formato
@@ -150,13 +156,28 @@ jobs:
           # Las licencias van primero: sdkmanager se niega a instalar paquetes
           # nuevos con la licencia sin aceptar.
           yes | sdkmanager --sdk_root="${ANDROID_HOME}" --licenses > /dev/null || true
+          # Instalar BUILD_TOOLS no basta para que sea la que valida: el script
+          # elige la más alta que haya en el SDK y el runner puede traer una
+          # mayor (pasó con la 36 declarada y la 37 en la imagen). Por eso el
+          # paso siguiente comprueba que la resuelta sea esta misma.
           sdkmanager --sdk_root="${ANDROID_HOME}" --install \
-            "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+            "platforms;android-36" "build-tools;${BUILD_TOOLS}" "platform-tools"
           # La resolución del SDK la hace el propio script (busca aapt2 y
           # apksigner por separado, y pueden venir de carpetas distintas): le
           # preguntamos a él para que el log anuncie exactamente lo que va a
           # usar al validar, y no una versión resuelta por otro criterio.
           bun scripts/build-apk.mjs --print-tools
+
+      - name: Comprobar que la validación usa esas build-tools
+        run: |
+          set -euo pipefail
+          actual=$(bun scripts/build-apk.mjs --print-tools | sed -n 's/^build-tools:[[:space:]]*//p')
+          if [ "$actual" != "$BUILD_TOOLS" ]; then
+            echo "La validación usaría build-tools «$actual», no la «$BUILD_TOOLS» que instala este workflow." >&2
+            echo "Poné BUILD_TOOLS en la versión más alta que traiga el runner." >&2
+            exit 1
+          fi
+          echo "La validación usa build-tools $actual, la misma que instala este workflow."
 
       - name: Instalar dependencias
         run: bun install --frozen-lockfile
