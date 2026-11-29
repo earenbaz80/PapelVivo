@@ -1,4 +1,5 @@
 import type { BookItem } from '../types/reader';
+import type { BookIdRename } from './bookIdMigration';
 
 const DB_NAME = 'papelvivo_library_db';
 const DB_VERSION = 1;
@@ -139,6 +140,50 @@ export async function deleteBookFromIndexedDB(bookId: string): Promise<void> {
     db.close();
   } catch {
     // Ignore storage errors gracefully
+  }
+}
+
+/**
+ * Cambia el id de un libro guardado cuando pasa del id por ruta al id por
+ * contenido. Si el id nuevo ya tiene registro (el mismo archivo en otra
+ * carpeta) se borra la copia vieja: el contenido es el mismo y el id nuevo manda.
+ * Devuelve cuántos registros se mudaron.
+ */
+export async function renameStoredBookIds(
+  renames: BookIdRename[]
+): Promise<number> {
+  if (renames.length === 0) return 0;
+  const lookup = new Map(renames.map(({from, to}) => [from, to]));
+  try {
+    const db = await openLibraryDb();
+    const moved = await new Promise<number>((resolve, reject) => {
+      const tx = db.transaction(STORE_BOOKS, 'readwrite');
+      const store = tx.objectStore(STORE_BOOKS);
+      const request = store.getAll();
+      let written = 0;
+      request.onsuccess = () => {
+        const records = (request.result as StoredBookRecord[]) ?? [];
+        const ids = new Set(records.map((record) => record.id));
+        for (const record of records) {
+          const target = lookup.get(record.id);
+          if (!target) continue;
+          store.delete(record.id);
+          ids.delete(record.id);
+          // Ya hay una copia guardada con el id nuevo: no se duplica.
+          if (ids.has(target)) continue;
+          ids.add(target);
+          store.put({...record, id: target, book: {...record.book, id: target}});
+          written += 1;
+        }
+      };
+      tx.oncomplete = () => resolve(written);
+      tx.onerror = () => reject(tx.error ?? new Error('Failed to rename books'));
+    });
+    db.close();
+    return moved;
+  } catch {
+    // Sin IndexedDB el renombre queda para la próxima importación.
+    return 0;
   }
 }
 

@@ -10,6 +10,7 @@
 
 import {Capacitor, registerPlugin} from '@capacitor/core';
 import type {BookItem} from '../types/reader';
+import {contentBookIdFromBase64} from './bookIdentity';
 
 export interface NativeFolderRef {
   name: string;
@@ -51,10 +52,20 @@ export interface NativeCbzPages {
   dir: string;
 }
 
+export interface NativeBookFingerprint {
+  /** Tamaño declarado por el proveedor; -1 si no lo informa. */
+  size: number;
+  modified: number;
+  /** Primeros 64 KB y últimos 64 KB, en base64. */
+  head: string;
+  tail: string;
+}
+
 export interface LibraryFolderPlugin {
   pickDirectory(): Promise<NativeFolderRef | {canceled: true}>;
   pickBooks(): Promise<{books: NativeBookRef[]} | {canceled: true}>;
   listBooks(options: {uri: string}): Promise<{books: NativeBookRef[]}>;
+  fingerprintBook(options: {uri: string}): Promise<NativeBookFingerprint>;
   copyToCache(options: {uri: string; relativePath: string}): Promise<CachedBook>;
   readCachedChunk(options: {path: string; offset: number}): Promise<CachedChunk>;
   deleteCachedBook(options: {path: string}): Promise<void>;
@@ -180,6 +191,19 @@ export async function pickNativeDeviceBooks(): Promise<NativeBookRef[] | null> {
 export async function listNativeLibraryBooks(uri: string): Promise<NativeBookRef[]> {
   const {books} = await LibraryFolder.listBooks({uri});
   return books;
+}
+
+/**
+ * Id por contenido de un libro del dispositivo, sin copiarlo: el plugin lee las
+ * dos ventanas de 64 KB y acá se arma el hash. Se usa una vez por libro viejo,
+ * para pasar del id por ruta al id por contenido sin reimportar nada.
+ */
+export async function nativeContentBookId(
+  uri: string,
+  client: LibraryFolderPlugin = LibraryFolder
+): Promise<string> {
+  const {size, head, tail} = await client.fingerprintBook({uri});
+  return contentBookIdFromBase64(size, head, tail);
 }
 
 function base64ToBytes(data: string): Uint8Array {

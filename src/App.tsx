@@ -34,8 +34,19 @@ import type {
 import {
   deleteBookFromIndexedDB,
   loadBooksFromIndexedDB,
+  renameStoredBookIds,
   saveBookToIndexedDB,
 } from './utils/bookStorage';
+import {
+  mergeProgress,
+  normalizeRenames,
+  renameActiveBookId,
+  renameBookIdField,
+  renameCollections,
+  renameIdField,
+  renameKeyedMap,
+  type BookIdRename,
+} from './utils/bookIdMigration';
 import { deleteNativeBookPages } from './utils/libraryFolderNative';
 // `#default-stats` trae la semana de ejemplo en web y estadísticas vacías en la
 // build de tienda (ver `src/data/defaultStats.empty.ts`).
@@ -832,6 +843,27 @@ export default function App() {
     void saveBookToIndexedDB(book);
   }, []);
 
+  /**
+   * Un libro de la carpeta pasa del id por ruta al id por contenido: todo lo que
+   * cuelga de él —progreso, notas, subrayados, colecciones, libro abierto y el
+   * registro de IndexedDB— se muda con él. Si el id nuevo ya existía (mismo
+   * archivo en otra carpeta) se fusiona y gana el progreso más avanzado.
+   */
+  const handleAdoptBookIds = useCallback(async (renames: BookIdRename[]) => {
+    const changes = normalizeRenames(renames);
+    if (changes.length === 0) return;
+    setProgressMap((prev) => renameKeyedMap(prev, changes, mergeProgress));
+    setBookmarks((prev) => renameBookIdField(prev, changes));
+    setHighlights((prev) => renameBookIdField(prev, changes));
+    setCollectionsState((prev) => ({
+      ...prev,
+      assignments: renameCollections(prev.assignments, changes),
+    }));
+    setActiveBookId((prev) => renameActiveBookId(prev, changes));
+    setBooks((prev) => renameIdField(prev, changes));
+    await renameStoredBookIds(changes);
+  }, []);
+
   const handleDeleteImportedBook = useCallback((bookId: string) => {
     const target = booksRef.current.find((b) => b.id === bookId);
     const urlsToRevoke: string[] = [];
@@ -1042,6 +1074,7 @@ export default function App() {
         onUpdateSettings={updateSettings}
         onOpenBook={handleOpenBook}
         onImportBook={handleImportBook}
+        onAdoptBookIds={handleAdoptBookIds}
         onDeleteImportedBook={handleDeleteImportedBook}
         onUpdateGoal={handleUpdateGoal}
         onLogSession={handleLogSession}

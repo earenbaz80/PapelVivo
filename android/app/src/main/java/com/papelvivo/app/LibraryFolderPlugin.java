@@ -60,6 +60,8 @@ public class LibraryFolderPlugin extends Plugin {
     private static final int MAX_PAGES = 5000;
     /** Bloque del respaldo: 1 MB en base64 son ~1,4 MB de cadena, sin riesgo. */
     private static final int CHUNK_BYTES = 1024 * 1024;
+    /** Ventana de bytes en cada extremo para identificar un libro por contenido. */
+    private static final int FINGERPRINT_WINDOW = 64 * 1024;
 
     /** Abre el selector de carpetas del sistema con permiso de lectura persistente. */
     @PluginMethod
@@ -216,6 +218,110 @@ public class LibraryFolderPlugin extends Plugin {
         ret.put("path", target.getAbsolutePath());
         ret.put("relativePath", relativePath);
         call.resolve(ret);
+    }
+
+    /**
+     * Identidad por contenido: tamaño y las dos ventanas de 64 KB, sin copiar el
+     * libro.
+     *
+     * La web arma el hash; el plugin sólo devuelve las ventanas en base64 (unos
+     * 171 KB por libro) y se llama una vez por libro viejo, cuando el índice
+     * todavía guarda el id por ruta. Un PDF de 300 MB no se copia para esto.
+     */
+    @PluginMethod
+    public void fingerprintBook(PluginCall call) {
+        String uriString = call.getString("uri");
+        if (uriString == null || uriString.isEmpty()) {
+            call.reject("Falta el archivo", "EMPTY_URI");
+            return;
+        }
+        Uri uri = Uri.parse(uriString);
+        // Son dos lecturas a disco: fuera del hilo de la interfaz.
+        getBridge().execute(() -> {
+            try {
+                long size = fileSize(uri);
+                JSObject ret = new JSObject();
+                ret.put("size", size);
+                ret.put("modified", fileModified(uri));
+                ret.put(
+                    "head",
+                    Base64.encodeToString(
+                        readWindow(uri, false, FINGERPRINT_WINDOW, size),
+                        Base64.NO_WRAP
+                    )
+                );
+                ret.put(
+                    "tail",
+                    Base64.encodeToString(
+                        readWindow(uri, true, FINGERPRINT_WINDOW, size),
+                        Base64.NO_WRAP
+                    )
+                );
+                call.resolve(ret);
+            } catch (SecurityException error) {
+                // El permiso del árbol se revocó: no es un archivo dañado.
+                call.reject("Sin permiso para leer el archivo", "NO_PERMISSION", error);
+            } catch (Exception error) {
+                call.reject("No se pudo leer el archivo", "READ_FAILED", error);
+            }
+        });
+    }
+
+    /**
+     * Primeros o últimos `max` bytes del archivo. Con tamaño conocido se salta
+     * hasta la cola; sin tamaño (proveedores que no lo informan) se lee todo
+     * conservando sólo el final.
+     */
+    private byte[] readWindow(Uri uri, boolean fromEnd, int max, long size)
+        throws Exception {
+        try (
+            InputStream input = getContext().getContentResolver().openInputStream(uri)
+        ) {
+            if (input == null) throw new IllegalStateException("No se pudo abrir");
+            if (fromEnd && size > max) {
+                long target = size - max;
+                long skipped = 0;
+                while (skipped < target) {
+                    long step = input.skip(target - skipped);
+                    if (step > 0) {
+                        skipped += step;
+                        continue;
+                    }
+                    // Algunos proveedores devuelven 0 en skip(): se avanza leyendo.
+                    if (input.read() == -1) break;
+                    skipped += 1;
+                }
+            }
+            if (fromEnd && size < 0) return readLastBytes(input, max);
+            byte[] buffer = new byte[max];
+            int total = 0;
+            while (total < max) {
+                int read = input.read(buffer, total, max - total);
+                if (read == -1) break;
+                total += read;
+            }
+            return Arrays.copyOf(buffer, total);
+        }
+    }
+
+    /** Cola de un archivo de tamaño desconocido: se conservan los últimos bytes. */
+    private byte[] readLastBytes(InputStream input, int max) throws Exception {
+        byte[] window = new byte[max];
+        int filled = 0;
+        byte[] buffer = new byte[64 * 1024];
+        int read;
+        while ((read = input.read(buffer)) != -1) {
+            if (read >= max) {
+                System.arraycopy(buffer, read - max, window, 0, max);
+                filled = max;
+                continue;
+            }
+            int keep = Math.min(filled, max - read);
+            if (keep > 0) System.arraycopy(window, filled - keep, window, 0, keep);
+            System.arraycopy(buffer, 0, window, keep, read);
+            filled = keep + read;
+        }
+        return Arrays.copyOf(window, filled);
     }
 
     /**

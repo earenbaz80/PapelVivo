@@ -21,8 +21,18 @@ export interface FolderIndexEntry {
   size: number;
   /** Milisegundos; 0 cuando el proveedor no informa la fecha. */
   modified: number;
-  /** Id con el que quedó en la biblioteca. */
+  /** Id con el que quedó en la biblioteca (el de contenido, si ya se calculó). */
   bookId: string;
+  /**
+   * Id por contenido (`book-…`). Las entradas viejas no lo tienen: se completan
+   * en la primera relectura sin volver a parsear el libro.
+   */
+  contentId?: string;
+  /**
+   * Este archivo es una copia de otro libro ya presente en la biblioteca. No se
+   * importa de nuevo; se recuerda para no volver a intentarlo en cada pasada.
+   */
+  duplicateOf?: string;
   /**
    * Ya se intentó rehacer la portada de este libro. Se marca aunque el archivo
    * no tenga portada, para no volver a leerlo en cada pasada de la carpeta.
@@ -86,10 +96,14 @@ export function isUnchanged(
   return true;
 }
 
-/** Entrada del índice para un libro recién importado. */
+/**
+ * Entrada del índice para un libro recién importado. Con `contentId` el id es el
+ * del contenido, que sobrevive a renombres y viaja entre carpetas.
+ */
 export function fingerprintOf(
   folder: string,
-  book: BookFingerprint
+  book: BookFingerprint,
+  contentId?: string
 ): FolderIndexEntry {
   return {
     folder,
@@ -97,8 +111,29 @@ export function fingerprintOf(
     name: book.name,
     size: typeof book.size === 'number' ? book.size : -1,
     modified: typeof book.modified === 'number' ? book.modified : 0,
-    bookId: folderBookId(book.path),
+    bookId: contentId ?? folderBookId(book.path),
+    ...(contentId ? {contentId} : {}),
   };
+}
+
+/** Entrada anterior a la identidad por contenido. */
+export function needsContentId(entry: FolderIndexEntry | undefined): boolean {
+  return Boolean(entry && !entry.contentId);
+}
+
+/**
+ * Ids de contenido que aparecen más de una vez en el índice: el mismo archivo en
+ * dos carpetas (o dos veces en la misma).
+ */
+export function duplicateContentIds(index: FolderIndex): string[] {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const entry of Object.values(index)) {
+    if (!entry.contentId || entry.duplicateOf) continue;
+    if (seen.has(entry.contentId)) duplicates.add(entry.contentId);
+    else seen.add(entry.contentId);
+  }
+  return [...duplicates];
 }
 
 /** Libros de la carpeta que hay que volver a copiar y parsear. */

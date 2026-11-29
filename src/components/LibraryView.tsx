@@ -61,6 +61,8 @@ import type { ImportPreview, ImportSummary } from '../utils/libraryBackup';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 import { extractBookCover, importFilesToLibrary } from '../utils/bookImporter';
+import { contentBookIdFromFile } from '../utils/bookIdentity';
+import type { BookIdRename } from '../utils/bookIdMigration';
 import {
   clearLibraryDirectoryHandle,
   collectLibraryBookFiles,
@@ -91,6 +93,7 @@ import {
   loadNativeLibraryFolder,
   pickNativeDeviceBooks,
   pickNativeLibraryFolder,
+  nativeContentBookId,
   readNativeBooks,
   saveNativeLibraryFolder,
   supportsNativeLibraryFolder,
@@ -136,6 +139,8 @@ interface LibraryViewProps {
   onUpdateSettings: (patch: Partial<ReaderSettings>) => void;
   onOpenBook: (book: BookItem) => void;
   onImportBook: (book: BookItem) => void;
+  /** Renombra lo que cuelga de un libro al adoptar su id por contenido. */
+  onAdoptBookIds: (renames: BookIdRename[]) => Promise<void>;
   onDeleteImportedBook: (bookId: string) => void;
   onUpdateGoal: (minutes: number) => void;
   onLogSession: (minutes: number, pages?: number) => void;
@@ -785,6 +790,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onUpdateSettings,
   onOpenBook,
   onImportBook,
+  onAdoptBookIds,
   onDeleteImportedBook,
   onUpdateGoal,
   onLogSession,
@@ -1254,6 +1260,41 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     };
 
   /**
+   * Los libros que no cambiaron tampoco se copian, pero necesitan su id por
+   * contenido. El plugin lee las dos ventanas de 64 KB sin copiar el archivo, así
+   * que esta pasada —una sola por libro— es barata incluso con un PDF de 300 MB.
+   */
+  const adoptLegacyNativeIds = async (
+    folderName: string,
+    listed: NativeBookRef[]
+  ): Promise<number> => {
+    let index = loadFolderIndex();
+    const renames: BookIdRename[] = [];
+    let touched = false;
+    for (const book of listed) {
+      const key = indexKey(folderName, book.path);
+      const entry = index[key];
+      // Lo ya migrado y lo nuevo (que se calcula al importar) no se toca.
+      if (!entry || entry.contentId) continue;
+      try {
+        const contentId = await nativeContentBookId(book.uri);
+        touched = true;
+        index = {...index, [key]: {...entry, bookId: contentId, contentId}};
+        const ownsOldId = books.some((item) => item.id === entry.bookId);
+        const alreadyThere = books.some((item) => item.id === contentId);
+        if (entry.bookId !== contentId && ownsOldId && !alreadyThere) {
+          renames.push({from: entry.bookId, to: contentId});
+        }
+      } catch {
+        // Sin permiso o proveedor que no deja leer: se reintenta en otra pasada.
+      }
+    }
+    if (touched) saveFolderIndex(index);
+    if (renames.length > 0) await onAdoptBookIds(renames);
+    return renames.length;
+  };
+
+  /**
    * Importa una carpeta de libros. En la relectura saltea los que ya están con
    * el mismo tamaño y la misma fecha: no se copian ni se parsean otra vez.
    */
@@ -1287,7 +1328,44 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         modified: file.lastModified,
       }));
     const pathOf = (file: File) => file.webkitRelativePath || file.name;
-    const index = loadFolderIndex();
+    let index = loadFolderIndex();
+
+    // Identidad por contenido: las entradas viejas (id por ruta) se mudan sin
+    // reimportar el libro. Un archivo que cambió se re-identifica con su
+    // contenido nuevo, no con el que tenía en el índice.
+    const contentIdOf = new Map<string, string>();
+    const renames: BookIdRename[] = [];
+    let indexTouched = false;
+    for (const file of supported) {
+      const path = pathOf(file);
+      const key = indexKey(folderName, path);
+      const entry = index[key];
+      if (!entry) continue;
+      let contentId = isUnchanged(entry, fingerprint(path, file))
+        ? entry.contentId
+        : undefined;
+      if (!contentId) {
+        try {
+          contentId = await contentBookIdFromFile(file);
+        } catch {
+          // Sin ventanas legibles se sigue con el id viejo; se reintenta luego.
+          continue;
+        }
+      }
+      contentIdOf.set(path, contentId);
+      if (entry.contentId !== contentId || entry.bookId !== contentId) {
+        index = {...index, [key]: {...entry, bookId: contentId, contentId}};
+        indexTouched = true;
+      }
+      const ownsOldId = books.some((item) => item.id === entry.bookId);
+      const alreadyThere = books.some((item) => item.id === contentId);
+      if (entry.bookId !== contentId && ownsOldId && !alreadyThere) {
+        renames.push({from: entry.bookId, to: contentId});
+      }
+    }
+    if (renames.length > 0) await onAdoptBookIds(renames);
+    if (indexTouched) saveFolderIndex(index);
+
     const pending =
       options.incremental === false
         ? supported
@@ -1300,9 +1378,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           );
     const unchanged =
       (options.unchanged ?? 0) + (supported.length - pending.length);
+    let duplicates = 0;
     const unchangedNote =
       unchanged > 0
         ? ` ${fill(ui.libraryFolderUnchanged, {count: unchanged})}`
+        : '';
+    const duplicatesNote = () =>
+      duplicates > 0
+        ? ` ${fill(ui.libraryFolderDuplicates, {count: duplicates})}`
         : '';
 
     if (rememberFolder) onUpdateSettings({ libraryFolderName: folderName });
@@ -1321,19 +1404,56 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     setFolderMessage(ui.importing);
     let importedCount = 0;
     let nextIndex = index;
+    const knownIds = new Set(books.map((item) => item.id));
+    for (const rename of renames) {
+      knownIds.delete(rename.from);
+      knownIds.add(rename.to);
+    }
+    /** Qué ruta de esta carpeta es dueña de cada contenido. */
+    const ownerByContentId = new Map<string, string>();
+    for (const entry of Object.values(index)) {
+      if (entry.folder === folderName && entry.contentId && !entry.duplicateOf) {
+        ownerByContentId.set(entry.contentId, entry.path);
+      }
+    }
     for (const file of pending) {
       const path = pathOf(file);
       try {
+        const contentId =
+          contentIdOf.get(path) ??
+          (await contentBookIdFromFile(file).catch(() => null));
+        const owner = contentId ? ownerByContentId.get(contentId) : undefined;
+        const isDuplicate = Boolean(
+          contentId &&
+            (owner
+              ? owner !== path
+              : !renames.some((rename) => rename.to === contentId) &&
+                knownIds.has(contentId))
+        );
+        if (contentId && isDuplicate) {
+          // El mismo archivo ya está en la biblioteca: no se importa dos veces.
+          duplicates += 1;
+          knownIds.add(contentId);
+          nextIndex = rememberBooks(nextIndex, [
+            {
+              ...fingerprintOf(folderName, fingerprint(path, file), contentId),
+              duplicateOf: contentId,
+            },
+          ]);
+          continue;
+        }
         const imported = await importFilesToLibrary(
           [file],
           settings.uiLanguage ?? 'en'
         );
-        imported.id = folderBookId(path);
+        imported.id = contentId ?? folderBookId(path);
         onImportBook(imported);
         importedCount += 1;
+        knownIds.add(imported.id);
+        if (contentId) ownerByContentId.set(contentId, path);
         // Sólo se recuerda lo que se importó: un archivo dañado se reintenta.
         nextIndex = rememberBooks(nextIndex, [
-          fingerprintOf(folderName, fingerprint(path, file)),
+          fingerprintOf(folderName, fingerprint(path, file), imported.id),
         ]);
       } catch (error) {
         // Un archivo dañado no debe impedir los demás de la carpeta, y el que no
@@ -1350,7 +1470,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       importedCount > 0
         ? fill(ui.libraryFolderResult, { count: importedCount })
         : ui.importErrorGeneric;
-    setFolderMessage(`${result}${unchangedNote}${skippedNote}`);
+    setFolderMessage(`${result}${unchangedNote}${duplicatesNote()}${skippedNote}`);
   };
 
   const handleFolderChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1380,6 +1500,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         setNativeFolder(folder);
         saveNativeLibraryFolder(folder);
         const books = await listNativeLibraryBooks(folder.uri);
+        // Antes de copiar: los que ya estaban pasan al id por contenido.
+        await adoptLegacyNativeIds(folder.name, books);
         // Se descarta antes de copiar: un libro sin cambios no toca la caché.
         const index = loadFolderIndex();
         const pending = pendingBooks(folder.name, books, index);
@@ -1432,7 +1554,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     candidates.filter((book) => {
       const entry = index[indexKey(folderName, book.path)];
       if (!entry || entry.coverRetried) return false;
-      const libraryBook = books.find((item) => item.id === folderBookId(book.path));
+      // El id del índice puede ser el de contenido: es la fuente correcta.
+      const libraryBook = books.find((item) => item.id === entry.bookId);
       return Boolean(libraryBook) && !libraryBook?.coverUrl?.startsWith('blob:');
     });
 
@@ -1453,7 +1576,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       const key = indexKey(folderName, path);
       const entry = index[key];
       if (!entry || entry.coverRetried) continue;
-      const libraryBook = books.find((item) => item.id === folderBookId(path));
+      const libraryBook = books.find((item) => item.id === entry.bookId);
       if (!libraryBook || libraryBook.coverUrl?.startsWith('blob:')) continue;
       // Se marca antes de intentar: un libro sin portada no se relee cada vez.
       nextIndex = {...nextIndex, [key]: {...entry, coverRetried: true}};
@@ -1487,6 +1610,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       setFolderMessage(ui.importing);
       try {
         const listed = await listNativeLibraryBooks(nativeFolder.uri);
+        // Los sin cambios no se copian; su id por contenido se lee del archivo.
+        await adoptLegacyNativeIds(nativeFolder.name, listed);
         const index = loadFolderIndex();
         const pending = pendingBooks(nativeFolder.name, listed, index);
         const {files, skipped, failures} = await readNativeBooks(pending);

@@ -62,6 +62,8 @@ export interface UIStrings {
   libraryFolderScanDevice: string;
   libraryFolderSkipped: string;
   libraryFolderUnchanged: string;
+  /** El mismo archivo ya estaba en la biblioteca, en otra carpeta. */
+  libraryFolderDuplicates: string;
   libraryFolderCovers: string;
   libraryFolderFailedTitle: string;
   libraryFolderFailMemory: string;
@@ -661,6 +663,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderScanDevice: 'Buscar en todo el dispositivo',
     libraryFolderSkipped: 'No se pudieron importar: {count}.',
     libraryFolderUnchanged: 'Ya estaban al día: {count}.',
+    libraryFolderDuplicates: 'Copias repetidas salteadas: {count}.',
     libraryFolderCovers: 'Portadas recuperadas: {count}.',
     libraryFolderFailedTitle: 'No se pudieron importar:',
     libraryFolderFailMemory: 'no entra en la memoria del teléfono',
@@ -1269,6 +1272,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderScanDevice: 'Search the whole device',
     libraryFolderSkipped: 'Could not be imported: {count}.',
     libraryFolderUnchanged: 'Already up to date: {count}.',
+    libraryFolderDuplicates: 'Duplicate copies skipped: {count}.',
     libraryFolderCovers: 'Covers recovered: {count}.',
     libraryFolderFailedTitle: 'Could not be imported:',
     libraryFolderFailMemory: 'does not fit in the phone memory',
@@ -1875,6 +1879,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderScanDevice: 'Gesamtes Gerät durchsuchen',
     libraryFolderSkipped: 'Nicht importiert: {count}.',
     libraryFolderUnchanged: 'Bereits aktuell: {count}.',
+    libraryFolderDuplicates: 'Doppelte Kopien übersprungen: {count}.',
     libraryFolderCovers: 'Wiederhergestellte Cover: {count}.',
     libraryFolderFailedTitle: 'Nicht importiert:',
     libraryFolderFailMemory: 'passt nicht in den Speicher des Telefons',
@@ -2485,6 +2490,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderScanDevice: 'Chercher sur tout l’appareil',
     libraryFolderSkipped: 'Non importés : {count}.',
     libraryFolderUnchanged: 'Déjà à jour : {count}.',
+    libraryFolderDuplicates: 'Copies en double ignorées : {count}.',
     libraryFolderCovers: 'Couvertures récupérées : {count}.',
     libraryFolderFailedTitle: 'Non importés :',
     libraryFolderFailMemory: 'ne tient pas dans la mémoire du téléphone',
@@ -3094,6 +3100,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderScanDevice: 'Cerca in tutto il dispositivo',
     libraryFolderSkipped: 'Non importati: {count}.',
     libraryFolderUnchanged: 'Già aggiornati: {count}.',
+    libraryFolderDuplicates: 'Copie doppie saltate: {count}.',
     libraryFolderCovers: 'Copertine recuperate: {count}.',
     libraryFolderFailedTitle: 'Non importati:',
     libraryFolderFailMemory: 'non entra nella memoria del telefono',
@@ -3702,6 +3709,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderRefresh: 'Releia a pasta',
     libraryFolderScanDevice: 'Procurar em todo o dispositivo',
     libraryFolderSkipped: 'Não importados: {count}.',
+    libraryFolderDuplicates: 'Cópias repetidas ignoradas: {count}.',
     libraryFolderUnchanged: 'Já estavam atualizados: {count}.',
     libraryFolderCovers: 'Capas recuperadas: {count}.',
     libraryFolderFailedTitle: 'Não importados:',
