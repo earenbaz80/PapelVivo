@@ -47,7 +47,11 @@ import {
   renameKeyedMap,
   type BookIdRename,
 } from './utils/bookIdMigration';
-import { deleteNativeBookPages } from './utils/libraryFolderNative';
+import {
+  deleteNativeBookPages,
+  supportsNativeLibraryFolder,
+  sweepOrphanNativePageDirs,
+} from './utils/libraryFolderNative';
 // `#default-stats` trae la semana de ejemplo en web y estadísticas vacías en la
 // build de tienda (ver `src/data/defaultStats.empty.ts`).
 import { buildDefaultStats } from '#default-stats';
@@ -292,12 +296,18 @@ export default function App() {
     ...loadInstalledDictionaryPacks(),
   }));
 
+  // Con un error de lectura no se sabe qué libros hay: el barrido de directorios
+  // de páginas no corre en ese caso, para no borrar lo que sí se usa.
+  const libraryLoadOkRef = useRef(false);
+
   // Hydrate persisted user-imported EPUB/CBZ/FB2/PDF books from IndexedDB
   useEffect(() => {
     let active = true;
     void loadBooksFromIndexedDB()
       .then((savedBooks) => {
-        if (!active || savedBooks.length === 0) return;
+        if (!active) return;
+        libraryLoadOkRef.current = true;
+        if (savedBooks.length === 0) return;
         const initialIds = new Set(INITIAL_LIBRARY.map((b) => b.id));
         const uniqueUserBooks = savedBooks.filter((b) => !initialIds.has(b.id));
         setBooks((prev) => {
@@ -370,6 +380,14 @@ export default function App() {
   useEffect(() => {
     booksRef.current = books;
   }, [books]);
+
+  // Un borrado interrumpido o un respaldo restaurado dejan directorios de CBZ
+  // sin dueño. Recién con la biblioteca hidratada se sabe cuáles sobran.
+  useEffect(() => {
+    if (!libraryHydrated || !libraryLoadOkRef.current) return;
+    if (!supportsNativeLibraryFolder()) return;
+    void sweepOrphanNativePageDirs(booksRef.current);
+  }, [libraryHydrated]);
 
   // Sin persistencia el sistema puede vaciar la biblioteca cuando necesita
   // espacio; se pide al arrancar, sin bloquear ni pedir nada al usuario.

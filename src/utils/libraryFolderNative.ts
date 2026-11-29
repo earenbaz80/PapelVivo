@@ -71,6 +71,7 @@ export interface LibraryFolderPlugin {
   deleteCachedBook(options: {path: string}): Promise<void>;
   extractCbzPages(options: {uri: string; key: string}): Promise<NativeCbzPages>;
   deleteBookPages(options: {dir: string}): Promise<void>;
+  listPageDirs(): Promise<{dirs: string[]}>;
 }
 
 const LibraryFolder = registerPlugin<LibraryFolderPlugin>('LibraryFolder');
@@ -178,8 +179,56 @@ export async function deleteNativeBookPages(book: BookItem): Promise<void> {
   try {
     await LibraryFolder.deleteBookPages({dir});
   } catch {
-    // El barrido de la próxima importación lo vuelve a intentar.
+    // El barrido del arranque lo vuelve a intentar.
   }
+}
+
+/** Último tramo de una ruta; sirve para comparar directorios de dos fuentes. */
+function dirNameOf(path: string): string {
+  const clean = path.replace(/\/+$/, '');
+  const at = clean.lastIndexOf('/');
+  return at >= 0 ? clean.slice(at + 1) : clean;
+}
+
+/**
+ * Borra los directorios de páginas que ya no pertenecen a ningún libro.
+ *
+ * Entre el «borrar libro» y el «borrar sus páginas» hay disco de por medio: si
+ * la app muere en el medio, o si se restaura un respaldo, quedan carpetas de
+ * CBZ de cientos de MB que nadie reclama y que sólo se irían desinstalando.
+ * Se corre al arrancar, después de hidratar la biblioteca, porque antes no se
+ * sabe qué libros existen todavía. También se lleva los `<clave>.tmp` de una
+ * descompresión interrumpida.
+ */
+export async function sweepOrphanNativePageDirs(
+  books: BookItem[],
+  client: LibraryFolderPlugin = LibraryFolder
+): Promise<string[]> {
+  const owned = new Set<string>();
+  for (const book of books) {
+    const dir = nativePagesDirOf(book);
+    if (dir) owned.add(dirNameOf(dir).toLowerCase());
+  }
+
+  let dirs: string[];
+  try {
+    ({dirs} = await client.listPageDirs());
+  } catch {
+    // Sin listado no hay forma de saber qué sobra: no se borra nada.
+    return [];
+  }
+
+  const orphans = dirs.filter((dir) => !owned.has(dirNameOf(dir).toLowerCase()));
+  const deleted: string[] = [];
+  for (const dir of orphans) {
+    try {
+      await client.deleteBookPages({dir});
+      deleted.push(dir);
+    } catch {
+      // Un directorio que no se deja borrar no frena a los demás.
+    }
+  }
+  return deleted;
 }
 
 export async function pickNativeDeviceBooks(): Promise<NativeBookRef[] | null> {

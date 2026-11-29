@@ -536,6 +536,29 @@ public class LibraryFolderPlugin extends Plugin {
         call.resolve();
     }
 
+    /**
+     * Directorios de páginas que hay hoy en `library-books`, con ruta absoluta.
+     * La web compara esta lista con los libros que tiene y borra lo que sobra.
+     */
+    @PluginMethod
+    public void listPageDirs(PluginCall call) {
+        File root = booksRoot();
+        if (root == null) {
+            call.reject("No se pudo leer la carpeta de páginas", "STORE_FAILED");
+            return;
+        }
+        JSArray dirs = new JSArray();
+        File[] children = root.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                if (child.isDirectory()) dirs.put(child.getAbsolutePath());
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("dirs", dirs);
+        call.resolve(ret);
+    }
+
     /** Sólo se escribe o se borra dentro de `library-books`. */
     private boolean isInsideBooks(File file) {
         File directory = new File(getContext().getFilesDir(), BOOKS_DIR);
@@ -703,6 +726,9 @@ public class LibraryFolderPlugin extends Plugin {
                 else child.delete();
             }
         }
+        // También el directorio: vaciarlo y dejarlo ahí es dejar basura que el
+        // barrido vuelve a ver en cada arranque.
+        directory.delete();
     }
 
     private static boolean isBook(String name) {

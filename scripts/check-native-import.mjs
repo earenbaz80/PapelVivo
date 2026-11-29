@@ -16,7 +16,10 @@
  */
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {readNativeBooks} from '../src/utils/libraryFolderNative.ts';
+import {
+  readNativeBooks,
+  sweepOrphanNativePageDirs,
+} from '../src/utils/libraryFolderNative.ts';
 
 const PLUGIN_SOURCE = fileURLToPath(
   new URL('../android/app/src/main/java/com/papelvivo/app/LibraryFolderPlugin.java', import.meta.url)
@@ -183,6 +186,15 @@ const book = (name, path) => ({name, path, uri: `content://tree/${path}`});
   );
   check('plugin: descomprime el CBZ por libro', /public void extractCbzPages/.test(source));
   check('plugin: borra las páginas del libro', /public void deleteBookPages/.test(source));
+  check('plugin: lista los directorios de páginas', /public void listPageDirs/.test(source));
+  // Vaciarlo sin borrarlo deja la carpeta y el barrido la ve en cada arranque.
+  const deleteTree = source.slice(source.indexOf('private static void deleteTree'));
+  check(
+    'plugin: el borrado incluye el propio directorio',
+    /directory\.delete\(\)/.test(
+      deleteTree.slice(0, deleteTree.indexOf('private static boolean isBook'))
+    )
+  );
   check(
     'plugin: la descompresión usa los techos del importador web',
     /MAX_PAGE_BYTES = 60L \* 1024 \* 1024/.test(source) &&
@@ -191,6 +203,62 @@ const book = (name, path) => ({name, path, uri: `content://tree/${path}`});
   check(
     'plugin: las páginas van a filesDir y no a la caché',
     /new File\(getContext\(\)\.getFilesDir\(\), BOOKS_DIR\)/.test(source)
+  );
+}
+
+// 7. Barrido al arrancar: sólo se borra lo que ningún libro reclama.
+{
+  const deleted = [];
+  const client = {
+    async listPageDirs() {
+      return {
+        dirs: [
+          '/files/library-books/book-aaa',
+          '/files/library-books/book-bbb',
+          '/files/library-books/book-ccc.tmp',
+        ],
+      };
+    },
+    async deleteBookPages({dir}) {
+      deleted.push(dir);
+    },
+  };
+  const books = [
+    {
+      id: 'imported-cbz-1',
+      comicPages: [
+        {imageUrl: 'http://localhost/_capacitor_file_/files/library-books/book-aaa/p-0001.jpg'},
+      ],
+    },
+    // Un libro sin páginas en disco (blobs) no reclama ningún directorio.
+    {id: 'imported-cbz-2', comicPages: []},
+  ];
+  const orphans = await sweepOrphanNativePageDirs(books, client);
+  check(
+    'barrido: conserva el libro y borra lo que nadie reclama',
+    deleted.length === 2 &&
+      deleted.includes('/files/library-books/book-bbb') &&
+      deleted.includes('/files/library-books/book-ccc.tmp') &&
+      !deleted.includes('/files/library-books/book-aaa'),
+    deleted.join('|')
+  );
+  check('barrido: informa lo que borró', orphans.length === 2, `${orphans.length}`);
+
+  // Si el plugin no puede listar, no hay derecho a borrar nada.
+  deleted.length = 0;
+  const failing = {
+    async listPageDirs() {
+      throw new Error('sin carpeta');
+    },
+    async deleteBookPages({dir}) {
+      deleted.push(dir);
+    },
+  };
+  const none = await sweepOrphanNativePageDirs(books, failing);
+  check(
+    'barrido: sin listado no borra nada',
+    none.length === 0 && deleted.length === 0,
+    `${none.length}/${deleted.length}`
   );
 }
 
