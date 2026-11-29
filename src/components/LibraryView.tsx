@@ -250,30 +250,66 @@ const COLLECTION_LABEL_KEYS: Record<(typeof BUILTIN_COLLECTIONS)[number], keyof 
 };
 
 /**
- * Libros que no entraron, con su motivo, y un atajo para volver a elegirlos
- * sueltos con el selector del sistema.
+ * Libros que no entraron, con su motivo, un reintento por libro, otro para
+ * todos y un atajo para volver a elegirlos sueltos con el selector del sistema.
  */
 function FolderFailures({
   failures,
   labels,
   onPick,
+  onRetry,
+  onRetryAll,
+  busy = false,
   mutedClass,
   borderClass,
 }: {
   failures: ImportFailure[];
-  labels: {title: string; pick: string} & Record<ImportFailureReason, string>;
+  labels: {title: string; pick: string; retry: string; retryAll: string} & Record<
+    ImportFailureReason,
+    string
+  >;
   onPick?: () => void;
+  onRetry?: (failure: ImportFailure) => void;
+  onRetryAll?: () => void;
+  busy?: boolean;
   mutedClass: string;
   borderClass: string;
 }) {
   if (failures.length === 0) return null;
   return (
     <div className={`mt-2 rounded-xl border ${borderClass} px-3 py-2`}>
-      <p className="text-xs font-semibold">{labels.title}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-semibold">{labels.title}</p>
+        {onRetryAll && (
+          <button
+            type="button"
+            onClick={onRetryAll}
+            disabled={busy}
+            className={`shrink-0 min-h-[32px] px-2 rounded-lg border ${borderClass} text-xs font-medium cursor-pointer disabled:opacity-60 disabled:cursor-wait`}
+          >
+            {labels.retryAll}
+          </button>
+        )}
+      </div>
       <ul className="mt-1 space-y-0.5">
         {failures.map((failure) => (
-          <li key={`${failure.path}:${failure.reason}`} className={`text-xs ${mutedClass}`}>
-            {failure.name} — {labels[failure.reason]}
+          <li
+            key={`${failure.path}:${failure.reason}`}
+            className={`text-xs ${mutedClass} flex items-center justify-between gap-2`}
+          >
+            <span className="min-w-0 truncate">
+              {failure.name} — {labels[failure.reason]}
+            </span>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={() => onRetry(failure)}
+                disabled={busy}
+                className={`shrink-0 min-h-[32px] px-2 rounded-lg border ${borderClass} text-xs font-medium cursor-pointer disabled:opacity-60 disabled:cursor-wait`}
+              >
+                {labels.retry}
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -1468,6 +1504,52 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       if (index !== before) changed = true;
     }
     if (changed) saveFolderIndex(index);
+  };
+
+  /**
+   * Reintenta los fallos de la lista sin recorrer la carpeta: el índice deja
+   * esos archivos bloqueados y la relectura normal ya no los toca, así que sólo
+   * se leen y copian los elegidos. Con `paths` es uno; sin nada, todos los que
+   * están a la vista.
+   */
+  const retryFolderFailures = async (paths?: string[]) => {
+    if (isImportingFolder) return;
+    const chosen = paths
+      ? folderFailures.filter((failure) => paths.includes(failure.path))
+      : folderFailures;
+    if (chosen.length === 0) return;
+    const wantedPaths = new Set(chosen.map((failure) => failure.path));
+    setIsImportingFolder(true);
+    setFolderMessage(ui.importing);
+    try {
+      if (canPickNativeFolder && nativeFolder) {
+        const listed = await listNativeLibraryBooks(nativeFolder.uri);
+        const refs = listed.filter((book) => wantedPaths.has(book.path));
+        const {files, skipped, failures} = await readNativeBooks(refs);
+        // El intento se anota como cualquier otro: si vuelve a fallar, queda
+        // bloqueado otra vez con su motivo.
+        rememberReadFailures(nativeFolder.name, refs, failures);
+        // Elección explícita: no se saltea por estar igual que en el índice.
+        await importFolderFiles(files, nativeFolder.name, false, skipped, {
+          incremental: false,
+          fingerprint: nativeFingerprint(refs),
+          sourceUri: nativeUri(refs),
+          failures,
+        });
+      } else if (libraryDirectory) {
+        const files = await collectLibraryBookFiles(libraryDirectory);
+        const picked = files.filter((file) =>
+          wantedPaths.has(file.webkitRelativePath || file.name)
+        );
+        await importFolderFiles(picked, libraryDirectory.name, false, 0, {
+          incremental: false,
+        });
+      }
+    } catch {
+      setFolderMessage(ui.libraryFolderCopyFailed);
+    } finally {
+      setIsImportingFolder(false);
+    }
   };
 
   /** Libros de la carpeta como están antes de adoptar ids, indexados por ruta. */
@@ -2672,6 +2754,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 labels={{
                   title: ui.libraryFolderFailedTitle,
                   pick: ui.libraryFolderPickFailed,
+                  retry: ui.libraryFolderRetry,
+                  retryAll: ui.libraryFolderRetryAll,
                   memory: ui.libraryFolderFailMemory,
                   unreadable: ui.libraryFolderFailUnreadable,
                   'no-permission': ui.libraryFolderFailNoPermission,
@@ -2679,6 +2763,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   unknown: ui.libraryFolderFailUnknown,
                 }}
                 onPick={canPickNativeFolder ? scanWholeDevice : undefined}
+                onRetry={(failure) => void retryFolderFailures([failure.path])}
+                onRetryAll={() => void retryFolderFailures()}
+                busy={isImportingFolder}
                 mutedClass={t.mutedClass}
                 borderClass={t.borderClass}
               />
@@ -3289,6 +3376,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 labels={{
                   title: ui.libraryFolderFailedTitle,
                   pick: ui.libraryFolderPickFailed,
+                  retry: ui.libraryFolderRetry,
+                  retryAll: ui.libraryFolderRetryAll,
                   memory: ui.libraryFolderFailMemory,
                   unreadable: ui.libraryFolderFailUnreadable,
                   'no-permission': ui.libraryFolderFailNoPermission,
@@ -3296,6 +3385,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   unknown: ui.libraryFolderFailUnknown,
                 }}
                 onPick={canPickNativeFolder ? scanWholeDevice : undefined}
+                onRetry={(failure) => void retryFolderFailures([failure.path])}
+                onRetryAll={() => void retryFolderFailures()}
+                busy={isImportingFolder}
                 mutedClass={t.mutedClass}
                 borderClass={t.borderClass}
               />

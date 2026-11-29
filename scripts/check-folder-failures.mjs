@@ -149,6 +149,8 @@ globalThis.fetch = originalFetch;
     'libraryFolderFailDamaged',
     'libraryFolderFailUnknown',
     'libraryFolderPickFailed',
+    'libraryFolderRetry',
+    'libraryFolderRetryAll',
   ];
   for (const key of keys) {
     const count = (source.match(new RegExp(`^\\s+${key}:`, 'gm')) ?? []).length;
@@ -251,6 +253,37 @@ globalThis.fetch = originalFetch;
     'índice: el permiso revocado vuelve sin anotarse',
     /if \(isTransientFailure\(reason\)\) return index;/.test(indexSource) &&
       /return reason === 'no-permission';/.test(indexSource)
+  );
+}
+
+// 9. La lista de fallos deja reintentar uno o todos sin recorrer la carpeta.
+{
+  const view = fs.readFileSync(new URL('../src/components/LibraryView.tsx', import.meta.url), 'utf8');
+  check(
+    'lista: hay un reintento por libro y otro para todos',
+    /onRetry=\{\(failure\) => void retryFolderFailures\(\[failure\.path\]\)\}/.test(view) &&
+      /onRetryAll=\{\(\) => void retryFolderFailures\(\)\}/.test(view) &&
+      (view.match(/onRetryAll=\{/g) ?? []).length === 2,
+    `${(view.match(/onRetryAll=\{/g) ?? []).length} listas`
+  );
+  check(
+    'lista: los botones se apagan mientras se reintenta',
+    /busy=\{isImportingFolder\}/.test(view) &&
+      /disabled=\{busy\}/.test(view)
+  );
+  check(
+    'reintento: no copia la carpeta, sólo los elegidos',
+    /const refs = listed\.filter\(\(book\) => wantedPaths\.has\(book\.path\)\)/.test(view) &&
+      !/retryFolderFailures[\s\S]{0,1500}syncCatalogFolder/.test(view) &&
+      !/retryFolderFailures[\s\S]{0,1500}pendingBooks\(/.test(view)
+  );
+  check(
+    'reintento: es una elección explícita, no se saltea por el índice',
+    /await importFolderFiles\(files, nativeFolder\.name, false, skipped, \{\n\s*incremental: false,/.test(view)
+  );
+  check(
+    'reintento: el fallo vuelve a contar si repite',
+    /rememberReadFailures\(nativeFolder\.name, refs, failures\)/.test(view)
   );
 }
 

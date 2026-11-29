@@ -88,6 +88,8 @@ export interface UIStrings {
   libraryFolderFailDamaged: string;
   libraryFolderFailUnknown: string;
   libraryFolderPickFailed: string;
+  libraryFolderRetry: string;
+  libraryFolderRetryAll: string;
   libraryFolderNoCopyHint: string;
   libraryFolderAppOnly: string;
   diagnosticsTitle: string;
@@ -721,6 +723,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderFailDamaged: 'el archivo está dañado',
     libraryFolderFailUnknown: 'error desconocido',
     libraryFolderPickFailed: 'Elegir estos archivos',
+    libraryFolderRetry: 'Reintentar',
+    libraryFolderRetryAll: 'Reintentar todos',
     libraryFolderNoCopyHint:
       'Este navegador no permite escribir en la carpeta elegida. La carpeta se usa para incorporar libros; los libros nuevos se guardan solo en PapelVivo.',
     libraryFolderAppOnly:
@@ -1363,6 +1367,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderFailDamaged: 'the file is damaged',
     libraryFolderFailUnknown: 'unknown error',
     libraryFolderPickFailed: 'Pick these files',
+    libraryFolderRetry: 'Retry',
+    libraryFolderRetryAll: 'Retry all',
     libraryFolderNoCopyHint:
       'This browser cannot write to the chosen folder. The folder is used to bring books in; new books are saved only in PapelVivo.',
     libraryFolderAppOnly:
@@ -2003,6 +2009,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderFailDamaged: 'die Datei ist beschädigt',
     libraryFolderFailUnknown: 'unbekannter Fehler',
     libraryFolderPickFailed: 'Diese Dateien auswählen',
+    libraryFolderRetry: 'Erneut versuchen',
+    libraryFolderRetryAll: 'Alle erneut versuchen',
     libraryFolderNoCopyHint:
       'Dieser Browser kann nicht in den gewählten Ordner schreiben. Der Ordner dient zum Einlesen von Büchern; neue Bücher werden nur in PapelVivo gespeichert.',
     libraryFolderAppOnly:
@@ -2647,6 +2655,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderFailDamaged: 'le fichier est endommagé',
     libraryFolderFailUnknown: 'erreur inconnue',
     libraryFolderPickFailed: 'Choisir ces fichiers',
+    libraryFolderRetry: 'Réessayer',
+    libraryFolderRetryAll: 'Tout réessayer',
     libraryFolderNoCopyHint:
       'Ce navigateur ne peut pas écrire dans le dossier choisi. Le dossier sert à importer des livres ; les nouveaux livres sont enregistrés uniquement dans PapelVivo.',
     libraryFolderAppOnly:
@@ -3290,6 +3300,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderFailDamaged: 'il file è danneggiato',
     libraryFolderFailUnknown: 'errore sconosciuto',
     libraryFolderPickFailed: 'Scegli questi file',
+    libraryFolderRetry: 'Riprova',
+    libraryFolderRetryAll: 'Riprova tutti',
     libraryFolderNoCopyHint:
       'Questo browser non può scrivere nella cartella scelta. La cartella serve a importare libri; i nuovi libri vengono salvati solo in PapelVivo.',
     libraryFolderAppOnly:
@@ -3933,6 +3945,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderFailDamaged: 'o ficheiro está danificado',
     libraryFolderFailUnknown: 'erro desconhecido',
     libraryFolderPickFailed: 'Escolher estes ficheiros',
+    libraryFolderRetry: 'Tentar de novo',
+    libraryFolderRetryAll: 'Tentar todos',
     libraryFolderNoCopyHint:
       'Este navegador não permite escrever na pasta escolhida. A pasta serve para importar livros; os livros novos ficam guardados apenas no PapelVivo.',
     libraryFolderAppOnly:
