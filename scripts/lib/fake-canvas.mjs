@@ -13,6 +13,16 @@
  * Plus Jakarta Sans y Atkinson Hyperlegible. Alcanzan para anchos y cortes de
  * línea; no modelan kerning ni ligaduras, que el canvas del navegador tampoco le
  * cuenta al paginador.
+ *
+ * Por eso el conteo no da idéntico al navegador, y no hace falta que lo dé: sin
+ * kerning ni ligaduras hay palabras que entran donde Chromium las manda al
+ * renglón siguiente. En la auditoría de `check-pagination` la diferencia es de
+ * una página en 3 de 48 maquetaciones (347 contra 344), **siempre de más**: el
+ * falso corta después, no antes. Esa tolerancia la acota el chequeo —hasta una
+ * página por maquetación, nunca por debajo, como mucho 6 de 48— y falla fuera de
+ * ahí; las tablas no se retocan para igualar, porque cada geometría pediría una
+ * corrección distinta (entre 0,5 % y 3,5 % del avance) y el resultado quedaría
+ * atado a la versión de Chrome con la que se midió.
  */
 
 const ORDER =
