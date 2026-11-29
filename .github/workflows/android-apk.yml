@@ -117,8 +117,32 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Instalar Android SDK
-        uses: android-actions/setup-android@v3
+      # La imagen de ubuntu-latest ya trae el SDK y exporta ANDROID_HOME, así que
+      # no se usa `android-actions/setup-android`: ese action ejecuta
+      # `sdkmanager tools`, un paquete que dejó de publicarse, y el paso entero
+      # falla con exit 1 antes de compilar nada (run 46241488826, 29 nov 2026).
+      # Acá sólo se comprueba que el SDK esté y se deja `sdkmanager` en el PATH,
+      # venga del directorio que venga: la imagen lo pone en cmdline-tools/16.0.
+      - name: Preparar el Android SDK del runner
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$sdk" ]; then
+            echo "El runner no trae el Android SDK en $sdk." >&2
+            echo "Mirá las variables ANDROID_HOME y ANDROID_SDK_ROOT de la imagen." >&2
+            exit 1
+          fi
+          sdkmanager_dir="$(dirname "$(find "$sdk" -maxdepth 4 -name sdkmanager -type f | sort | tail -1)")"
+          if [ ! -x "$sdkmanager_dir/sdkmanager" ]; then
+            echo "No encuentro sdkmanager dentro de $sdk." >&2
+            exit 1
+          fi
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "$sdkmanager_dir" >> "$GITHUB_PATH"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          echo "SDK: $sdk · sdkmanager: $sdkmanager_dir/sdkmanager"
+          "$sdkmanager_dir/sdkmanager" --version
 
       - name: Instalar plataforma y build-tools
         run: |
