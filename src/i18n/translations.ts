@@ -47,6 +47,15 @@ export interface UIStrings {
   backupNotPersisted: string;
   backupPersistAction: string;
   backupStorageUnknown: string;
+  autoBackupTitle: string;
+  autoBackupBody: string;
+  autoBackupEnable: string;
+  autoBackupChoose: string;
+  autoBackupKeep: string;
+  autoBackupLastRun: string;
+  autoBackupFailed: string;
+  autoBackupNow: string;
+  autoBackupNativeOnly: string;
   libraryFolderTitle: string;
   libraryFolderBody: string;
   libraryFolderChoose: string;
@@ -663,6 +672,15 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupNotPersisted: 'El sistema puede borrar estos datos si necesita espacio.',
     backupPersistAction: 'Proteger datos',
     backupStorageUnknown: 'El navegador no informa el espacio usado.',
+    autoBackupTitle: 'Respaldo automático',
+    autoBackupBody: 'Con una carpeta elegida, PapelVivo guarda un respaldo de datos al abrir la biblioteca, una vez por día. Se conservan los archivos más nuevos y los viejos se borran. Si falla, la app avisa con una notificación y deja el motivo acá.',
+    autoBackupEnable: 'Guardar un respaldo al abrir la biblioteca',
+    autoBackupChoose: 'Elegir carpeta del respaldo',
+    autoBackupKeep: 'Se conservan los últimos {count} respaldos; el resto se borra.',
+    autoBackupLastRun: 'Último respaldo: {file}.',
+    autoBackupFailed: 'El respaldo automático falló: {reason}.',
+    autoBackupNow: 'Respaldar ahora',
+    autoBackupNativeOnly: 'El respaldo automático necesita la app de Android y una carpeta del dispositivo.',
     libraryFolderTitle: 'Carpeta de la biblioteca',
     libraryFolderBody:
       'Elige la carpeta donde guardas tu biblioteca. PapelVivo importa los libros compatibles que ya tenga y guarda una copia para leerlos sin conexión.',
@@ -1289,6 +1307,15 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupNotPersisted: 'The system may delete this data if it needs space.',
     backupPersistAction: 'Protect data',
     backupStorageUnknown: 'The browser does not report used space.',
+    autoBackupTitle: 'Automatic backup',
+    autoBackupBody: 'With a folder chosen, PapelVivo writes a data backup when you open the library, once a day. The newest files are kept and the oldest are deleted. If it fails, the app notifies you and leaves the reason here.',
+    autoBackupEnable: 'Save a backup when the library opens',
+    autoBackupChoose: 'Choose backup folder',
+    autoBackupKeep: 'The last {count} backups are kept; the rest are deleted.',
+    autoBackupLastRun: 'Last backup: {file}.',
+    autoBackupFailed: 'Automatic backup failed: {reason}.',
+    autoBackupNow: 'Back up now',
+    autoBackupNativeOnly: 'Automatic backup needs the Android app and a folder on the device.',
     libraryFolderTitle: 'Library folder',
     libraryFolderBody:
       'Choose the folder where you keep your library. PapelVivo imports any compatible books already in it and keeps a copy for offline reading.',
@@ -1913,6 +1940,15 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupNotPersisted: 'Das System kann diese Daten löschen, wenn es Speicher braucht.',
     backupPersistAction: 'Daten schützen',
     backupStorageUnknown: 'Der Browser meldet den belegten Speicher nicht.',
+    autoBackupTitle: 'Automatische Sicherung',
+    autoBackupBody: 'Mit einem gewählten Ordner schreibt PapelVivo beim Öffnen der Bibliothek einmal täglich eine Datensicherung. Die neuesten Dateien bleiben, die ältesten werden gelöscht. Schlägt es fehl, benachrichtigt die App und lässt den Grund hier stehen.',
+    autoBackupEnable: 'Beim Öffnen der Bibliothek sichern',
+    autoBackupChoose: 'Sicherungsordner wählen',
+    autoBackupKeep: 'Die letzten {count} Sicherungen bleiben; der Rest wird gelöscht.',
+    autoBackupLastRun: 'Letzte Sicherung: {file}.',
+    autoBackupFailed: 'Automatische Sicherung fehlgeschlagen: {reason}.',
+    autoBackupNow: 'Jetzt sichern',
+    autoBackupNativeOnly: 'Die automatische Sicherung braucht die Android-App und einen Ordner auf dem Gerät.',
     libraryFolderTitle: 'Bibliotheksordner',
     libraryFolderBody:
       'Wähle den Ordner, in dem deine Bibliothek liegt. PapelVivo importiert bereits vorhandene kompatible Bücher und speichert eine Kopie zum Offline-Lesen.',
@@ -2541,6 +2577,15 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupNotPersisted: 'Le système peut supprimer ces données s’il manque d’espace.',
     backupPersistAction: 'Protéger les données',
     backupStorageUnknown: 'Le navigateur n’indique pas l’espace utilisé.',
+    autoBackupTitle: 'Sauvegarde automatique',
+    autoBackupBody: 'Avec un dossier choisi, PapelVivo écrit une sauvegarde de données à l’ouverture de la bibliothèque, une fois par jour. Les fichiers les plus récents sont conservés et les plus anciens supprimés. En cas d’échec, l’app le notifie et laisse la raison ici.',
+    autoBackupEnable: 'Sauvegarder à l’ouverture de la bibliothèque',
+    autoBackupChoose: 'Choisir le dossier de sauvegarde',
+    autoBackupKeep: 'Les {count} dernières sauvegardes sont conservées ; les autres sont supprimées.',
+    autoBackupLastRun: 'Dernière sauvegarde : {file}.',
+    autoBackupFailed: 'La sauvegarde automatique a échoué : {reason}.',
+    autoBackupNow: 'Sauvegarder maintenant',
+    autoBackupNativeOnly: 'La sauvegarde automatique nécessite l’app Android et un dossier sur l’appareil.',
     libraryFolderTitle: 'Dossier de la bibliothèque',
     libraryFolderBody:
       'Choisissez le dossier où vous gardez votre bibliothèque. PapelVivo importe les livres compatibles déjà présents et en garde une copie pour la lecture hors ligne.',
@@ -3168,6 +3213,15 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupNotPersisted: 'Il sistema può eliminare questi dati se serve spazio.',
     backupPersistAction: 'Proteggi i dati',
     backupStorageUnknown: 'Il browser non indica lo spazio usato.',
+    autoBackupTitle: 'Backup automatico',
+    autoBackupBody: 'Con una cartella scelta, PapelVivo scrive un backup dei dati all’apertura della libreria, una volta al giorno. Restano i file più recenti e i più vecchi vengono eliminati. Se fallisce, l’app avvisa con una notifica e lascia qui il motivo.',
+    autoBackupEnable: 'Salva un backup all’apertura della libreria',
+    autoBackupChoose: 'Scegli la cartella del backup',
+    autoBackupKeep: 'Restano gli ultimi {count} backup; gli altri vengono eliminati.',
+    autoBackupLastRun: 'Ultimo backup: {file}.',
+    autoBackupFailed: 'Backup automatico non riuscito: {reason}.',
+    autoBackupNow: 'Esegui backup ora',
+    autoBackupNativeOnly: 'Il backup automatico richiede l’app Android e una cartella sul dispositivo.',
     libraryFolderTitle: 'Cartella della libreria',
     libraryFolderBody:
       'Scegli la cartella in cui tieni la tua libreria. PapelVivo importa i libri compatibili già presenti e ne conserva una copia per la lettura offline.',
@@ -3795,6 +3849,15 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     backupNotPersisted: 'O sistema pode apagar estes dados se precisar de espaço.',
     backupPersistAction: 'Proteger dados',
     backupStorageUnknown: 'O navegador não informa o espaço usado.',
+    autoBackupTitle: 'Backup automático',
+    autoBackupBody: 'Com uma pasta escolhida, o PapelVivo grava um backup de dados ao abrir a biblioteca, uma vez por dia. Os arquivos mais novos ficam e os mais antigos são apagados. Se falhar, o app avisa com uma notificação e deixa o motivo aqui.',
+    autoBackupEnable: 'Salvar um backup ao abrir a biblioteca',
+    autoBackupChoose: 'Escolher pasta do backup',
+    autoBackupKeep: 'Ficam os últimos {count} backups; os demais são apagados.',
+    autoBackupLastRun: 'Último backup: {file}.',
+    autoBackupFailed: 'O backup automático falhou: {reason}.',
+    autoBackupNow: 'Fazer backup agora',
+    autoBackupNativeOnly: 'O backup automático precisa do app para Android e de uma pasta no aparelho.',
     libraryFolderTitle: 'Pasta da biblioteca',
     libraryFolderBody:
       'Escolhe a pasta onde guardas a tua biblioteca. O PapelVivo importa os livros compatíveis que já existam e guarda uma cópia para leitura offline.',

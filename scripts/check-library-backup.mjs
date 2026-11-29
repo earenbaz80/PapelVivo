@@ -21,6 +21,7 @@ import {
   readStoredBookRecords,
   writeStoredBookRecords,
 } from '../src/utils/bookStorage.ts';
+import { loadCatalogEntries, saveCatalogEntries } from '../src/utils/libraryCatalog.ts';
 import {
   applyBackup,
   BackupTooLargeError,
@@ -218,6 +219,78 @@ check(
   soloDatos.ok ? String(soloDatos.archive.backup.library.books.length) : 'inválido'
 );
 check('no hay imágenes sueltas', soloDatos.ok && soloDatos.archive.images.size === 0);
+
+console.log('Catálogo en el respaldo');
+
+const entradaCatalogo = {
+  id: 'book-1f695d7438a1',
+  folderUri: 'content://tree/primaria',
+  path: 'comics/01.cbz',
+  name: '01.cbz',
+  size: 1024,
+  modified: 1_700_000_000_000,
+  contentId: 'book-1f695d7438a1',
+  inLibrary: true,
+};
+await saveCatalogEntries([entradaCatalogo]);
+
+const conCatalogo = await exportBackup(estadoDatos);
+const manifiesto = JSON.parse((await readZip(await conCatalogo.blob.arrayBuffer())).manifest);
+check(
+  'el respaldo lleva las entradas del catálogo',
+  manifiesto.catalog?.entries?.length === 1,
+  JSON.stringify(manifiesto.catalog)
+);
+check(
+  'la entrada viaja con su id de contenido',
+  manifiesto.catalog?.entries?.[0]?.contentId === entradaCatalogo.contentId
+);
+check(
+  'el catálogo no vuelve pesado el respaldo de datos',
+  conCatalogo.bytes < 8 * 1024,
+  `${conCatalogo.bytes} bytes`
+);
+
+const otroArchivo = {
+  ...entradaCatalogo,
+  id: 'seen-aaaaaaaaaaaa',
+  path: 'novelas/02.epub',
+  name: '02.epub',
+  contentId: null,
+  inLibrary: false,
+};
+const conCatalogoArchivo = await archive(
+  manifest({ catalog: { entries: [entradaCatalogo, otroArchivo] } })
+);
+check(
+  'un respaldo con catálogo se valida',
+  conCatalogoArchivo.ok === true,
+  JSON.stringify(conCatalogoArchivo.errors)
+);
+const aplicadoCatalogo = await applyBackup(conCatalogoArchivo.archive, emptyState());
+check(
+  'el resumen cuenta las entradas del catálogo',
+  aplicadoCatalogo.summary.catalog === 2,
+  String(aplicadoCatalogo.summary.catalog)
+);
+const catalogoGuardado = await loadCatalogEntries();
+check(
+  'las entradas del archivo quedan guardadas',
+  catalogoGuardado.some((entrada) => entrada.path === 'novelas/02.epub')
+);
+check(
+  'lo que ya estaba en el catálogo no se borra',
+  catalogoGuardado.some((entrada) => entrada.path === 'comics/01.cbz')
+);
+
+const catalogoRoto = await archive(
+  manifest({ catalog: { entries: [{ id: 'x', folderUri: 'u', name: 'n' }] } })
+);
+check(
+  'se rechaza una entrada de catálogo sin ruta',
+  catalogoRoto.ok === false,
+  JSON.stringify(catalogoRoto)
+);
 
 const sinLibrosGuardados = await exportBackup(emptyState(), { includeBooks: true });
 check(
@@ -786,10 +859,16 @@ check(
 
 console.log('Formato');
 
-const futuro = await archive(manifest({ formatVersion: 3 }));
+const futuro = await archive(manifest({ formatVersion: 4 }));
 check('se rechaza una versión más nueva', futuro.ok === false, JSON.stringify(futuro));
 const cero = await archive(manifest({ formatVersion: 1 }));
 check('se rechaza una versión anterior', cero.ok === false, JSON.stringify(cero));
+const anterior = await archive(manifest({ formatVersion: 2 }));
+check(
+  'el 2 se sigue leyendo, con el catálogo vacío',
+  anterior.ok === true && anterior.archive.backup.catalog.entries.length === 0,
+  JSON.stringify(anterior)
+);
 const fueraDeRango = await archive(
   manifest({ progress: { libro: { pageIndex: 5, totalPages: 10, percentage: 140 } } })
 );

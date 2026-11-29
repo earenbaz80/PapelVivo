@@ -14,7 +14,10 @@
  * versión, forma de cada sección, rutas de imagen seguras y presentes. Si algo
  * falla se devuelven los motivos y no se toca el equipo.
  *
- * Los libros del catálogo no viajan: vienen con la app y se referencian por id.
+ * Los libros del catálogo no viajan (vienen con la app y se referencian por
+ * id), pero sí sus entradas: `catalog.entries` guarda qué archivos había en la
+ * carpeta elegida y con qué id, que es lo que la biblioteca muestra sin abrir
+ * nada. Pesa kilobytes y ahorra volver a escanear la carpeta al restaurar.
  */
 import type {
   BookHighlight,
@@ -32,6 +35,7 @@ import {
   type StoredBookRecord,
 } from './bookStorage';
 import { assembleBackupZip, readBackupZip } from './backupZipClient';
+import { loadCatalogEntries, saveCatalogEntries, type CatalogEntry } from './libraryCatalog';
 import {
   buildZip,
   isSafeImagePath,
@@ -44,7 +48,12 @@ import {
 } from './backupZip';
 
 export const BACKUP_FORMAT = 'papelvivo-backup';
-export const BACKUP_VERSION = 2;
+/**
+ * 3: el manifiesto lleva también `catalog.entries`. El 2 (sin catálogo) se
+ * sigue leyendo: un respaldo viejo restaura todo lo demás y deja el catálogo
+ * como estaba.
+ */
+export const BACKUP_VERSION = 3;
 export const BACKUP_EXTENSION = 'pvbackup';
 /**
  * Techo del contenedor completo que se acepta al importar. 150 MiB y no 400:
@@ -75,6 +84,7 @@ const MAX_MANIFEST_BYTES = 32 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
 const MAX_FILES = 20_000;
 const MAX_BOOKS = 5000;
+const MAX_CATALOG_ENTRIES = 50_000;
 const MAX_NOTES = 50_000;
 
 export interface BackupBook {
@@ -89,6 +99,7 @@ export interface BackupPayload {
   exportedAt: string;
   appVersion?: string;
   library: { books: BackupBook[] };
+  catalog: { entries: CatalogEntry[] };
   progress: Record<string, ReadingProgress>;
   bookmarks: Bookmark[];
   highlights: BookHighlight[];
@@ -139,6 +150,8 @@ export interface ApplyOptions {
 /** Lo que se aplicó al importar, para contarlo en la interfaz. */
 export interface ImportSummary {
   books: number;
+  /** Entradas de catálogo que traía el archivo. */
+  catalog: number;
   progress: number;
   notes: number;
 }
@@ -265,13 +278,18 @@ export function backupFileName(date = new Date()): string {
 /** Cabeceras por archivo y directorio del ZIP: lo que suma el contenedor. */
 const ZIP_OVERHEAD_BYTES = 320;
 
-function buildPayload(state: BackupState, books: BackupBook[]): BackupPayload {
+function buildPayload(
+  state: BackupState,
+  books: BackupBook[],
+  catalog: CatalogEntry[]
+): BackupPayload {
   return {
     format: BACKUP_FORMAT,
     formatVersion: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
     appVersion: state.appVersion,
     library: { books },
+    catalog: { entries: catalog },
     progress: state.progress,
     bookmarks: state.bookmarks,
     highlights: state.highlights,
@@ -287,8 +305,8 @@ function buildPayload(state: BackupState, books: BackupBook[]): BackupPayload {
  * Con libros hay que agregarles lo que ocupan las imágenes, que no se puede
  * medir sin leerlas.
  */
-function manifestBytes(state: BackupState): number {
-  const manifest = `${JSON.stringify(buildPayload(state, []), null, 2)}\n`;
+function manifestBytes(state: BackupState, catalog: CatalogEntry[] = []): number {
+  const manifest = `${JSON.stringify(buildPayload(state, [], catalog), null, 2)}\n`;
   return new TextEncoder().encode(manifest).length;
 }
 
@@ -313,8 +331,9 @@ export async function exportBackup(
   // cabeceras, así que esa suma es una cota inferior: si ya la pasa, no hay
   // archivo que valga la pena empezar.
   const records = options.includeBooks === true ? await readStoredBookRecords() : [];
+  const catalog = await loadCatalogEntries();
   const imageBytes = records.reduce((total, record) => total + recordImageBytes(record), 0);
-  const projectedBytes = manifestBytes(state) + imageBytes;
+  const projectedBytes = manifestBytes(state, catalog) + imageBytes;
   if (projectedBytes > limit) throw tooBig(projectedBytes);
 
   const books: BackupBook[] = [];
@@ -325,7 +344,7 @@ export async function exportBackup(
     files.push(...recordFiles);
   }
 
-  const payload = buildPayload(state, books);
+  const payload = buildPayload(state, books, catalog);
   const manifestText = `${JSON.stringify(payload, null, 2)}\n`;
   // El armado va al worker: con libros son decenas de megabytes y la pantalla
   // tiene que seguir respondiendo. El `ArrayBuffer` vuelve transferido.
@@ -634,6 +653,54 @@ function validateBooks(
   return books;
 }
 
+/**
+ * Entradas del catálogo: lo justo para volver a dibujar la carpeta sin
+ * escanearla. Un archivo viejo (versión 2) no las trae y se acepta vacío.
+ */
+function validateCatalog(value: unknown, errors: string[]): CatalogEntry[] {
+  if (value === undefined) return [];
+  const raw = isObject(value) ? value.entries : undefined;
+  if (!Array.isArray(raw)) {
+    errors.push('«catalog.entries» no es una lista');
+    return [];
+  }
+  if (raw.length > MAX_CATALOG_ENTRIES) {
+    errors.push(`el catálogo pasa de ${MAX_CATALOG_ENTRIES} entradas`);
+    return [];
+  }
+  const entries: CatalogEntry[] = [];
+  for (const entry of raw) {
+    if (!isObject(entry)) {
+      errors.push('entrada de catálogo con forma inesperada');
+      continue;
+    }
+    const id = entry.id;
+    const folderUri = entry.folderUri;
+    const path = entry.path;
+    const name = entry.name;
+    if (
+      !isString(id) || id === '' ||
+      !isString(folderUri) ||
+      !isString(path) || path === '' ||
+      !isString(name)
+    ) {
+      errors.push('entrada de catálogo sin id, carpeta, ruta o nombre');
+      continue;
+    }
+    entries.push({
+      id,
+      folderUri,
+      path,
+      name,
+      size: isFiniteNumber(entry.size) && entry.size >= -1 ? entry.size : -1,
+      modified: isFiniteNumber(entry.modified) && entry.modified >= 0 ? entry.modified : 0,
+      contentId: isString(entry.contentId) ? entry.contentId : null,
+      inLibrary: entry.inLibrary === true,
+    });
+  }
+  return entries;
+}
+
 /** Valida el manifiesto ya leído; devuelve el respaldo o los motivos. */
 function validateManifest(
   text: string,
@@ -660,11 +727,12 @@ function validateManifest(
       ],
     };
   }
-  if (parsed.formatVersion < BACKUP_VERSION) {
+  // El 2 se sigue leyendo: es el mismo manifiesto sin `catalog`.
+  if (parsed.formatVersion < 2) {
     return {
       ok: false,
       errors: [
-        `el respaldo es de la versión ${parsed.formatVersion} y esta app lee la ${BACKUP_VERSION}`,
+        `el respaldo es de la versión ${parsed.formatVersion} y esta app lee desde la 2`,
       ],
     };
   }
@@ -678,6 +746,7 @@ function validateManifest(
   const collections = validateCollections(parsed.collections, errors);
   const stats = validateStats(parsed.stats, errors);
   const settings = validateSettings(parsed.settings);
+  const catalog = validateCatalog(parsed.catalog, errors);
 
   if (errors.length > 0) return { ok: false, errors };
 
@@ -689,6 +758,7 @@ function validateManifest(
       exportedAt: isString(parsed.exportedAt) ? parsed.exportedAt : '',
       appVersion: isString(parsed.appVersion) ? parsed.appVersion : undefined,
       library: { books },
+      catalog: { entries: catalog },
       progress,
       bookmarks,
       highlights,
@@ -927,6 +997,22 @@ export function previewBackup(archive: BackupArchive, current: BackupState): Imp
   };
 }
 
+/**
+ * Guarda las entradas del archivo sobre las que hay: lo importado gana por id
+ * y lo que no viene se conserva. Devuelve cuántas traía el respaldo.
+ */
+async function writeCatalogEntries(incoming: CatalogEntry[]): Promise<number> {
+  if (incoming.length === 0) return 0;
+  try {
+    const byId = new Map((await loadCatalogEntries()).map((entry) => [entry.id, entry] as const));
+    for (const entry of incoming) byId.set(entry.id, entry);
+    await saveCatalogEntries([...byId.values()]);
+  } catch {
+    return 0;
+  }
+  return incoming.length;
+}
+
 export interface ApplyBackupResult {
   summary: ImportSummary;
   progress: Record<string, ReadingProgress>;
@@ -967,6 +1053,9 @@ export async function applyBackup(
     written = 0;
     importedBooks = [];
   }
+  // El catálogo es una caché: si el almacenamiento falla se pierde el
+  // escaneo, nunca la restauración de lo demás.
+  const catalogWritten = await writeCatalogEntries(backup.catalog.entries);
 
   const collections: LibraryCollectionsState = options.applyCollections
     ? {
@@ -989,6 +1078,7 @@ export async function applyBackup(
   return {
     summary: {
       books: written,
+      catalog: catalogWritten,
       progress: Object.keys(backup.progress).length,
       notes: backup.bookmarks.length + backup.highlights.length,
     },

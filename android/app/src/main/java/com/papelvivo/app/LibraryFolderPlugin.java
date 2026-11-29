@@ -1,7 +1,14 @@
 package com.papelvivo.app;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.ContentResolver;
+import android.content.Context;
+import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
@@ -587,6 +594,238 @@ public class LibraryFolderPlugin extends Plugin {
             ret.put("moved", true);
             ret.put("dir", target.getAbsolutePath());
         }
+        call.resolve(ret);
+    }
+
+    // --- respaldo automático -------------------------------------------------
+
+    private static final String BACKUP_FILE_PREFIX = "papelvivo-respaldo-";
+    private static final String BACKUP_FILE_SUFFIX = ".pvbackup";
+    private static final String BACKUP_CHANNEL_ID = "papelvivo-backup";
+    private static final int BACKUP_NOTIFICATION_ID = 4601;
+
+    /** Documento hijo de la carpeta con ese nombre, o `null` si no está. */
+    private Uri findChild(ContentResolver resolver, Uri tree, String name) {
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(
+            tree, DocumentsContract.getTreeDocumentId(tree)
+        );
+        String[] projection = {
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        };
+        try (Cursor cursor = resolver.query(children, projection, null, null, null)) {
+            if (cursor == null) return null;
+            while (cursor.moveToNext()) {
+                if (name.equals(cursor.getString(1))) {
+                    return DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0));
+                }
+            }
+        } catch (Exception ignored) {
+            return null;
+        }
+        return null;
+    }
+
+    /**
+     * Carpeta del respaldo automático: selector del sistema con permiso de
+     * escritura persistente, para que sirva en las próximas aperturas.
+     */
+    @PluginMethod
+    public void pickBackupFolder(PluginCall call) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+        );
+        getActivity().runOnUiThread(() -> startActivityForResult(call, intent, "backupFolderPicked"));
+    }
+
+    @ActivityCallback
+    private void backupFolderPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        Uri tree = result.getResultCode() == Activity.RESULT_OK && data != null ? data.getData() : null;
+        if (tree == null) {
+            call.resolve(canceled());
+            return;
+        }
+        try {
+            getContext()
+                .getContentResolver()
+                .takePersistableUriPermission(
+                    tree, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                );
+        } catch (SecurityException ignored) {
+            // Sin permiso persistente la carpeta sirve ahora; al reiniciar habrá
+            // que volver a elegirla y el respaldo avisará del fallo.
+        }
+        JSObject folder = new JSObject();
+        folder.put("uri", tree.toString());
+        folder.put("name", displayName(tree));
+        call.resolve(folder);
+    }
+
+    /** Escribe el contenido (base64) como documento dentro de la carpeta. */
+    @PluginMethod
+    public void writeBackupFile(PluginCall call) {
+        String uri = call.getString("uri");
+        String name = call.getString("name");
+        String data = call.getString("data");
+        if (uri == null || uri.isEmpty() || name == null || name.isEmpty() || data == null) {
+            call.reject("Falta la carpeta, el nombre o el contenido", "EMPTY_ARGS");
+            return;
+        }
+        ContentResolver resolver = getContext().getContentResolver();
+        try {
+            Uri tree = Uri.parse(uri);
+            // Repetir el mismo nombre reemplaza: la rotación borra los viejos.
+            Uri existing = findChild(resolver, tree, name);
+            if (existing != null) DocumentsContract.deleteDocument(resolver, existing);
+            Uri parent = DocumentsContract.buildDocumentUriUsingTree(
+                tree, DocumentsContract.getTreeDocumentId(tree)
+            );
+            Uri file = DocumentsContract.createDocument(
+                resolver, parent, "application/octet-stream", name
+            );
+            if (file == null) {
+                call.reject("La carpeta no aceptó el archivo", "CREATE_FAILED");
+                return;
+            }
+            byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+            try (OutputStream out = resolver.openOutputStream(file, "wt")) {
+                if (out == null) {
+                    call.reject("No se pudo escribir el respaldo", "WRITE_FAILED");
+                    return;
+                }
+                out.write(bytes);
+            }
+            JSObject ret = new JSObject();
+            ret.put("name", name);
+            ret.put("bytes", bytes.length);
+            call.resolve(ret);
+        } catch (Exception error) {
+            String reason = error.getMessage() == null ? "error desconocido" : error.getMessage();
+            call.reject("No se pudo escribir el respaldo: " + reason, "WRITE_FAILED");
+        }
+    }
+
+    /** Respaldo que ya están en la carpeta, para decidir la rotación. */
+    @PluginMethod
+    public void listBackupFiles(PluginCall call) {
+        String uri = call.getString("uri");
+        if (uri == null || uri.isEmpty()) {
+            call.reject("Falta la carpeta", "EMPTY_URI");
+            return;
+        }
+        ContentResolver resolver = getContext().getContentResolver();
+        Uri tree = Uri.parse(uri);
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(
+            tree, DocumentsContract.getTreeDocumentId(tree)
+        );
+        String[] projection = {
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        };
+        JSArray files = new JSArray();
+        try (Cursor cursor = resolver.query(children, projection, null, null, null)) {
+            if (cursor != null) {
+                while (cursor.moveToNext()) {
+                    String name = cursor.getString(0);
+                    if (name == null
+                        || !name.startsWith(BACKUP_FILE_PREFIX)
+                        || !name.endsWith(BACKUP_FILE_SUFFIX)) continue;
+                    JSObject file = new JSObject();
+                    file.put("name", name);
+                    file.put("size", cursor.isNull(1) ? 0 : cursor.getLong(1));
+                    file.put("modified", cursor.isNull(2) ? 0 : cursor.getLong(2));
+                    files.put(file);
+                }
+            }
+        } catch (Exception error) {
+            call.reject("No se pudo leer la carpeta", "LIST_FAILED");
+            return;
+        }
+        JSObject ret = new JSObject();
+        ret.put("files", files);
+        call.resolve(ret);
+    }
+
+    /** Borra los respaldos que la rotación dejó fuera. */
+    @PluginMethod
+    public void deleteBackupFiles(PluginCall call) {
+        String uri = call.getString("uri");
+        JSArray names = call.getArray("names");
+        if (uri == null || uri.isEmpty() || names == null) {
+            call.reject("Falta la carpeta o los nombres", "EMPTY_ARGS");
+            return;
+        }
+        ContentResolver resolver = getContext().getContentResolver();
+        Uri tree = Uri.parse(uri);
+        int deleted = 0;
+        for (int index = 0; index < names.length(); index += 1) {
+            try {
+                Uri file = findChild(resolver, tree, names.getString(index));
+                if (file != null && DocumentsContract.deleteDocument(resolver, file)) deleted += 1;
+            } catch (Exception ignored) {
+                // Un archivo que no se puede borrar no invalida el respaldo.
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("deleted", deleted);
+        call.resolve(ret);
+    }
+
+    /**
+     * Aviso del sistema cuando el respaldo automático falla. Sin permiso de
+     * notificaciones devuelve `posted: false`: la app igual guarda el motivo.
+     */
+    @PluginMethod
+    public void notifyBackupFailure(PluginCall call) {
+        String title = call.getString("title", "PapelVivo");
+        String body = call.getString("body", "");
+        Context context = getContext();
+        NotificationManager manager =
+            (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        JSObject ret = new JSObject();
+        boolean allowed = manager != null && manager.areNotificationsEnabled();
+        if (allowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            allowed = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED;
+        }
+        if (!allowed) {
+            ret.put("posted", false);
+            call.resolve(ret);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                BACKUP_CHANNEL_ID,
+                "Respaldo automático",
+                NotificationManager.IMPORTANCE_DEFAULT
+            );
+            channel.setDescription("Avisos cuando el respaldo automático falla");
+            manager.createNotificationChannel(channel);
+        }
+        Intent open = new Intent(context, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent contentIntent = PendingIntent.getActivity(
+            context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? new Notification.Builder(context, BACKUP_CHANNEL_ID)
+            : new Notification.Builder(context);
+        builder
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(new Notification.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent);
+        manager.notify(BACKUP_NOTIFICATION_ID, builder.build());
+        ret.put("posted", true);
         call.resolve(ret);
     }
 

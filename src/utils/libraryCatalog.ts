@@ -234,8 +234,12 @@ async function withCatalog<T>(
   try {
     db = await openLibraryDb();
     const transaction = db.transaction(CATALOG_STORE, mode);
+    // El cierre se escucha antes de correr: una transacción puede terminar
+    // antes de que llegue el resultado de la última petición.
+    const done = transactionDone(transaction);
+    done.catch(() => undefined);
     const value = await run(transaction.objectStore(CATALOG_STORE));
-    await transactionDone(transaction);
+    await done;
     return value;
   } catch {
     return null;
@@ -244,12 +248,12 @@ async function withCatalog<T>(
   }
 }
 
-async function loadCatalogEntries(): Promise<CatalogEntry[]> {
+export async function loadCatalogEntries(): Promise<CatalogEntry[]> {
   const entries = await withCatalog('readonly', (store) => requestResult(store.getAll()));
   return (entries as CatalogEntry[] | null) ?? [];
 }
 
-async function saveCatalogEntries(entries: CatalogEntry[]): Promise<void> {
+export async function saveCatalogEntries(entries: CatalogEntry[]): Promise<void> {
   if (entries.length === 0) return;
   await withCatalog('readwrite', async (store) => {
     for (const entry of entries) store.put(entry);

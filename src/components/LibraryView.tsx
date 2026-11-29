@@ -121,6 +121,13 @@ import {
   type BookFingerprint,
 } from '../utils/libraryIndex';
 import { syncCatalogFolder } from '../utils/libraryCatalog';
+import {
+  loadAutoBackupSettings,
+  saveAutoBackupSettings,
+  type AutoBackupResult,
+  type AutoBackupSettings,
+} from '../utils/autoBackup';
+import { pickBackupFolder, supportsAutoBackupFolder } from '../utils/backupFolderNative';
 import { APP_INFO } from '../config/appInfo';
 import { AboutModal } from './AboutModal';
 import { DiagnosticsView } from './DiagnosticsView';
@@ -174,6 +181,8 @@ interface LibraryViewProps {
   onApplyBackup: () => Promise<ImportSummary>;
   /** Suelta el respaldo parseado que espera confirmación. */
   onDiscardBackup: () => void;
+  /** Respaldo automático en la carpeta elegida, con el estado de la app. */
+  onRunAutoBackup: () => Promise<AutoBackupResult>;
   activeSection: LibrarySection;
   onSelectSection: (section: LibrarySection) => void;
 }
@@ -812,6 +821,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onApplyBackup,
   onEstimateBackup,
   onDiscardBackup,
+  onRunAutoBackup,
   activeSection,
   onSelectSection,
 }) => {
@@ -852,6 +862,51 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   // Porcentaje del worker mientras arma o lee el ZIP; sin dato, texto solo.
   const [backupPercent, setBackupPercent] = useState<number | null>(null);
   const backupFileRef = useRef<HTMLInputElement | null>(null);
+
+  // Respaldo automático: la carpeta vive en sus propios ajustes porque la
+  // configuración del lector no tiene por qué viajar con un permiso del SAF.
+  const [autoBackup, setAutoBackup] = useState<AutoBackupSettings>(() =>
+    loadAutoBackupSettings()
+  );
+  const [autoBackupBusy, setAutoBackupBusy] = useState(false);
+  const [autoBackupMessage, setAutoBackupMessage] = useState<string | null>(null);
+
+  const handleAutoBackupFolder = async () => {
+    if (autoBackupBusy) return;
+    const folder = await pickBackupFolder();
+    if (!folder) return;
+    setAutoBackupMessage(null);
+    setAutoBackup(saveAutoBackupSettings({ folder, enabled: true, lastError: null }));
+  };
+
+  const handleAutoBackupRemove = () => {
+    setAutoBackupMessage(null);
+    setAutoBackup(
+      saveAutoBackupSettings({ folder: null, enabled: false, lastFileName: '', lastError: null })
+    );
+  };
+
+  const handleAutoBackupToggle = (enabled: boolean) => {
+    setAutoBackup(saveAutoBackupSettings({ enabled }));
+  };
+
+  const handleAutoBackupNow = async () => {
+    if (autoBackupBusy) return;
+    setAutoBackupBusy(true);
+    try {
+      const result = await onRunAutoBackup();
+      setAutoBackup(loadAutoBackupSettings());
+      if (result.status === 'done') {
+        setAutoBackupMessage(fill(ui.autoBackupLastRun, { file: result.fileName ?? '—' }));
+      } else if (result.status === 'failed') {
+        setAutoBackupMessage(fill(ui.autoBackupFailed, { reason: result.reason ?? '—' }));
+      } else {
+        setAutoBackupMessage(ui.autoBackupNativeOnly);
+      }
+    } finally {
+      setAutoBackupBusy(false);
+    }
+  };
   const storage = useStorageStatus();
   const storageLine =
     storage.usage !== null && storage.quota !== null
@@ -2931,6 +2986,96 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 </div>
               </div>
             </SettingsDisclosure>
+
+            {/* Respaldo automático: un archivo por día en la carpeta elegida. */}
+            <div className={`p-4 rounded-2xl border ${t.borderClass} ${t.surfaceClass}`}>
+              <div className="flex items-start gap-3">
+                <span
+                  className={`w-9 h-9 rounded-xl border ${t.borderClass} ${t.bgClass} flex items-center justify-center shrink-0`}
+                >
+                  <Download className="w-4 h-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-sm font-semibold">{ui.autoBackupTitle}</h2>
+                  <p className={`text-xs mt-0.5 truncate ${t.mutedClass}`}>
+                    {autoBackup.folder?.name ?? ui.libraryFolderNone}
+                  </p>
+                </div>
+              </div>
+
+              <p className={`text-sm mt-3 leading-relaxed ${t.mutedClass}`}>
+                {ui.autoBackupBody}
+              </p>
+
+              {!supportsAutoBackupFolder() ? (
+                <p className={`text-xs mt-2 leading-relaxed ${t.mutedClass}`}>
+                  {ui.autoBackupNativeOnly}
+                </p>
+              ) : (
+                <>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleAutoBackupFolder()}
+                      disabled={autoBackupBusy}
+                      className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 ${t.accentBgClass}`}
+                    >
+                      <FolderOpen className="w-4 h-4 shrink-0" />
+                      <span>
+                        {autoBackup.folder ? ui.libraryFolderChange : ui.autoBackupChoose}
+                      </span>
+                    </button>
+                    {autoBackup.folder && (
+                      <button
+                        type="button"
+                        onClick={handleAutoBackupRemove}
+                        disabled={autoBackupBusy}
+                        className={`min-h-[44px] px-4 py-2 rounded-xl border ${t.borderClass} text-xs font-semibold inline-flex items-center gap-2 cursor-pointer hover:bg-current/5 disabled:opacity-60`}
+                      >
+                        <Trash2 className="w-4 h-4 shrink-0" />
+                        <span>{ui.libraryFolderRemove}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleAutoBackupNow()}
+                      disabled={autoBackupBusy || !autoBackup.folder}
+                      aria-busy={autoBackupBusy}
+                      className={`min-h-[44px] px-4 py-2 rounded-xl border ${t.borderClass} text-xs font-semibold inline-flex items-center gap-2 cursor-pointer hover:bg-current/5 disabled:opacity-60 disabled:cursor-wait`}
+                    >
+                      <RefreshCw className="w-4 h-4 shrink-0" />
+                      <span>{ui.autoBackupNow}</span>
+                    </button>
+                  </div>
+
+                  <label className="mt-3 flex items-start gap-2.5 min-h-[44px] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={autoBackup.enabled}
+                      onChange={(event) => handleAutoBackupToggle(event.target.checked)}
+                      disabled={!autoBackup.folder || autoBackupBusy}
+                      className="mt-1 h-4 w-4 shrink-0 accent-current"
+                    />
+                    <span className={`text-xs leading-relaxed ${t.mutedClass}`}>
+                      {ui.autoBackupEnable}
+                    </span>
+                  </label>
+
+                  <p className={`text-xs leading-relaxed tabular-nums ${t.mutedClass}`}>
+                    {fill(ui.autoBackupKeep, { count: autoBackup.keep })}
+                  </p>
+
+                  {(autoBackupMessage || autoBackup.lastError || autoBackup.lastFileName) && (
+                    <p role="status" className="mt-2 text-xs leading-relaxed">
+                      {autoBackupMessage ??
+                        (autoBackup.lastError
+                          ? fill(ui.autoBackupFailed, { reason: autoBackup.lastError })
+                          : fill(ui.autoBackupLastRun, { file: autoBackup.lastFileName }))}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
 
             {/* Carpeta de la biblioteca: importación masiva desde el dispositivo. */}
             <div className={`p-4 rounded-2xl border ${t.borderClass} ${t.surfaceClass}`}>

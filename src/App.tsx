@@ -77,8 +77,11 @@ import {
   parseBackupFile,
   previewBackup,
   type BackupArchive,
+  type BackupState,
   type ImportPreview,
 } from './utils/libraryBackup';
+import { runAutoBackup } from './utils/autoBackup';
+import { fill, getUIStrings } from './i18n/translations';
 
 const STORAGE_SETTINGS_KEY = 'papelvivo_settings_v1';
 const STORAGE_PROGRESS_KEY = 'papelvivo_progress_v1';
@@ -576,6 +579,42 @@ export default function App() {
   const handleDiscardBackup = useCallback(() => {
     pendingBackupRef.current = null;
   }, []);
+
+  // Estado de la app tal como lo ve el respaldo: una sola forma de armarlo.
+  const backupState = useMemo<BackupState>(
+    () => ({
+      progress: progressMap,
+      bookmarks,
+      highlights,
+      collections: collectionsState,
+      stats,
+      settings,
+      appVersion: APP_INFO.version,
+    }),
+    [progressMap, bookmarks, highlights, collectionsState, stats, settings]
+  );
+  const backupStateRef = useRef(backupState);
+  backupStateRef.current = backupState;
+
+  const autoBackupNotify = useCallback(() => {
+    const strings = getUIStrings(uiLanguageRef.current);
+    return {
+      title: strings.autoBackupTitle,
+      body: (reason: string) => fill(strings.autoBackupFailed, { reason }),
+    };
+  }, []);
+
+  // Una vez por apertura y sólo si toca por horario: el respaldo automático no
+  // puede demorar el arranque de la biblioteca.
+  useEffect(() => {
+    if (!libraryHydrated) return;
+    void runAutoBackup(backupStateRef.current, { notify: autoBackupNotify() });
+  }, [libraryHydrated, autoBackupNotify]);
+
+  const handleRunAutoBackup = useCallback(
+    () => runAutoBackup(backupState, { force: true, notify: autoBackupNotify() }),
+    [backupState, autoBackupNotify]
+  );
 
   useEffect(() => {
     try {
@@ -1237,6 +1276,7 @@ export default function App() {
         onApplyBackup={handleApplyBackup}
         onEstimateBackup={handleEstimateBackup}
         onDiscardBackup={handleDiscardBackup}
+        onRunAutoBackup={handleRunAutoBackup}
           activeSection={activeSection}
           onSelectSection={setActiveSection}
         />
