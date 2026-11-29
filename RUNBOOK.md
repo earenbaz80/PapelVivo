@@ -315,7 +315,7 @@ Qué dispara cada parte, y qué se pide después:
 | Acción | Workflow | Qué deja |
 |---|---|---|
 | `git push` de `main` | ninguno | nada: ningún workflow escucha la rama |
-| `git push` del tag | `tag-release.yml` (~30 s) | el release en borrador, con las notas y sin adjuntos |
+| `git push` del tag | `tag-release.yml` (~10 s) | el release en borrador, con las notas y sin adjuntos |
 | `gh workflow run android-apk.yml -f tag=v1.0.2` | `android-apk.yml` | el APK adjunto y el release publicado |
 | `gh workflow run ios-ipa.yml -f tag=v1.0.2` | `ios-ipa.yml` | el IPA adjunto, si hay con qué firmarlo |
 
@@ -341,12 +341,14 @@ git push --force origin v1.0.2  # sólo si difieren
 
 ## 3. Qué mirar mientras corre
 
-### Release en borrador (~30 s, al empujar el tag)
+### Release en borrador (~10 s, al empujar el tag)
 
 1. `Tag y versión: 1.0.2`.
 2. `✔ Notas del release: notas-release-v1.0.2.md (v1.0.2, … líneas, … secciones, igual al tag v1.0.2)`.
 3. `Release v1.0.2 creado en borrador con las notas de notas-release-v1.0.2.md.` Si el tag ya se había empujado y se reempujó con `--force`, en cambio dice `ya existía: notas actualizadas`.
 4. En el resumen del run quedan los dos `gh workflow run …` listos para copiar.
+
+Medido: los dos runs del 29 nov tardaron **9 s** (`46243124140`) y **12 s** (`46236958888`). Si tarda bastante más, está esperando un runner, no trabajando.
 
 Es el único workflow que corre por el tag, y no usa secretos: si este job falla, el problema es la versión o las notas, nunca la firma.
 
@@ -364,16 +366,18 @@ En orden, en el log:
 
 El run completo del 29 nov (`46243126995`) tardó **2 min 07 s**, con `BUILD SUCCESSFUL in 1m 37s`: el SDK y las dependencias ya vienen en la imagen. Los primeros runs de cada serie, con todo frío, tardan unos minutos más.
 
-### IPA, al pedirlo (~20–35 min)
+### IPA, al pedirlo (estimación sin medir)
 
 1. `Secretos completos (método de exportación: ad-hoc).`
 2. `1 identidad(es) de firma disponibles en el llavero.`
 3. `Perfil ad-hoc con dispositivos registrados.` y `Perfil instalado: <nombre> (<uuid>)`.
 4. `xcodebuild archive` sin errores de firma y el export generando el `.ipa`.
 
+**No hay duración medida.** Ninguna corrida de iOS pasó del paso de los secretos: las dos del 28 nov (`46127188951` y `46186928716`) terminaron en 10–15 s, sin llegar a compilar. Los 20–35 minutos que decía antes esta sección eran una estimación de lo que suele tardar un `xcodebuild archive` con dependencias frías, no una medición de este repo; el primer IPA real dirá cuánto es.
+
 ## 4. Si el APK termina antes que el IPA
 
-Es lo esperado: el APK tarda unos 2–4 minutos y el IPA 20–35. **No hay nada que arreglar y no hay que publicar nada a mano.**
+Es lo esperado: el APK tarda unos 2–4 minutos y el IPA, cuando el workflow llega a compilar, bastante más —todavía sin medición (ver la sección 3)—. **No hay nada que arreglar y no hay que publicar nada a mano.**
 
 El APK completa el borrador —lo crea si no existe, por ejemplo si el release nunca se armó—, sube `papelvivo-1.0.2.apk` y su `.sha256`, y lo publica en el mismo paso: el IPA es opcional. En el log se lee `Release v1.0.2 publicado con el APK (sin IPA).`
 
