@@ -526,6 +526,41 @@ function extractFb2SectionBlocks(sectionEl: Element, out: ContentBlock[]): void 
   });
 }
 
+/**
+ * Portada de un FB2: la imagen en base64 que referencia `coverpage`. Sólo se
+ * aceptan formatos raster conocidos; si el base64 está roto, no hay portada.
+ */
+function coverUrlFromFb2(doc: Document): string | null {
+  const coverImageEl = doc.querySelector('description title-info coverpage image');
+  const coverHref =
+    coverImageEl?.getAttribute('l:href') ??
+    coverImageEl?.getAttribute('xlink:href') ??
+    coverImageEl?.getAttribute('href');
+  if (!coverHref) return null;
+  const cleanId = coverHref.replace(/^#/, '');
+  const binaryEl = Array.from(doc.getElementsByTagName('binary')).find(
+    (b) => b.getAttribute('id') === cleanId
+  );
+  const base64 = binaryEl?.textContent?.replace(/[^A-Za-z0-9+/=]/g, '');
+  if (!base64) return null;
+  const rawMime = (binaryEl?.getAttribute('content-type') || 'image/jpeg').toLowerCase().trim();
+  const safeMime = /^image\/(jpeg|jpg|png|webp|gif)$/.test(rawMime)
+    ? rawMime === 'image/jpg'
+      ? 'image/jpeg'
+      : rawMime
+    : 'image/jpeg';
+  try {
+    const binaryString = atob(base64);
+    const bytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+    return URL.createObjectURL(new Blob([bytes], {type: safeMime}));
+  } catch {
+    return null;
+  }
+}
+
 async function importFb2(file: File, ui: UIStrings): Promise<BookItem> {
   assertFitsMemory(file.size, 'FB2');
   const xmlText = await decodeXmlWithDeclaredEncoding(file);
@@ -546,39 +581,7 @@ async function importFb2(file: File, ui: UIStrings): Promise<BookItem> {
   const langCode = doc.querySelector('description title-info lang')?.textContent?.trim().toUpperCase();
   const annotation = doc.querySelector('description title-info annotation')?.textContent?.replace(/\s+/g, ' ').trim();
 
-  // Extract embedded cover binary if available (safe raster MIME -> Blob object URL)
-  let coverUrl = DEFAULT_COVER_URL;
-  const coverImageEl = doc.querySelector('description title-info coverpage image');
-  const coverHref =
-    coverImageEl?.getAttribute('l:href') ??
-    coverImageEl?.getAttribute('xlink:href') ??
-    coverImageEl?.getAttribute('href');
-  if (coverHref) {
-    const cleanId = coverHref.replace(/^#/, '');
-    const binaryEl = Array.from(doc.getElementsByTagName('binary')).find(
-      (b) => b.getAttribute('id') === cleanId
-    );
-    const base64 = binaryEl?.textContent?.replace(/[^A-Za-z0-9+/=]/g, '');
-    const rawMime = (binaryEl?.getAttribute('content-type') || 'image/jpeg').toLowerCase().trim();
-    const safeMime = /^image\/(jpeg|jpg|png|webp|gif)$/.test(rawMime)
-      ? rawMime === 'image/jpg'
-        ? 'image/jpeg'
-        : rawMime
-      : 'image/jpeg';
-    if (base64 && base64.length > 0) {
-      try {
-        const binaryString = atob(base64);
-        const bytes = new Uint8Array(binaryString.length);
-        for (let i = 0; i < binaryString.length; i++) {
-          bytes[i] = binaryString.charCodeAt(i);
-        }
-        const coverBlob = new Blob([bytes], { type: safeMime });
-        coverUrl = URL.createObjectURL(coverBlob);
-      } catch {
-        // Ignore malformed base64 cover binary
-      }
-    }
-  }
+  const coverUrl = coverUrlFromFb2(doc) ?? DEFAULT_COVER_URL;
 
   const chapters: BookChapter[] = [];
   const bodies = Array.from(doc.getElementsByTagName('body'));
@@ -892,6 +895,82 @@ async function importPlainText(file: File, ui: UIStrings): Promise<BookItem> {
     ],
     isUserImported: true,
   };
+}
+
+/**
+ * Portada de un archivo, sin parsear el libro entero.
+ *
+ * Sirve para rehacer la tapa de un libro que quedó con el marcador sin volver a
+ * pasar por el contenido: en un cómic de cientos de MB eso sería descomprimir
+ * todas las páginas otra vez. Devuelve una URL de blob, o `null` si el archivo
+ * no trae portada utilizable (o no tiene portada, como TXT y Markdown).
+ */
+export async function extractBookCover(file: File): Promise<string | null> {
+  const name = file.name.toLowerCase();
+  try {
+    if (name.endsWith('.epub')) return await epubCoverOnly(file);
+    if (name.endsWith('.cbz')) return await cbzCoverOnly(file);
+    if (name.endsWith('.pdf')) return await pdfCoverOnly(file);
+    if (name.endsWith('.fb2')) return await fb2CoverOnly(file);
+    return null;
+  } catch {
+    // Una portada no justifica romper la relectura de la carpeta.
+    return null;
+  }
+}
+
+async function epubCoverOnly(file: File): Promise<string | null> {
+  const JSZip = await loadJSZip();
+  const zip = await JSZip.loadAsync(file);
+  const containerEntry = zip.file('META-INF/container.xml');
+  if (!containerEntry) return null;
+  const containerDoc = new DOMParser().parseFromString(
+    await containerEntry.async('string'),
+    'application/xml'
+  );
+  const opfPath = containerDoc.querySelector('rootfile')?.getAttribute('full-path') ?? '';
+  const opfEntry = opfPath ? zip.file(opfPath) : null;
+  if (!opfEntry) return null;
+  const opfDoc = new DOMParser().parseFromString(await opfEntry.async('string'), 'application/xml');
+  const opfDir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
+  return extractEpubCover(zip, opfDoc, opfDir);
+}
+
+async function cbzCoverOnly(file: File): Promise<string | null> {
+  const JSZip = await loadJSZip();
+  const zip = await JSZip.loadAsync(file);
+  const first = Object.keys(zip.files)
+    .filter((name) => !zip.files[name].dir && /\.(jpe?g|png|webp|gif)$/i.test(name))
+    .sort((a, b) => a.localeCompare(b, undefined, {numeric: true}))[0];
+  return first ? coverUrlFromZip(zip, first) : null;
+}
+
+async function pdfCoverOnly(file: File): Promise<string | null> {
+  const pdfjsLib = await loadPdfJs();
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const loadingTask = pdfjsLib.getDocument({data: bytes});
+  const pdf = await loadingTask.promise;
+  try {
+    const blob = await renderPdfPageBlob(
+      await pdf.getPage(1),
+      1,
+      0.82,
+      PDF_COVER_TIMEOUT_MS
+    );
+    return blob ? URL.createObjectURL(blob) : null;
+  } finally {
+    await pdf.cleanup();
+    await loadingTask.destroy();
+  }
+}
+
+async function fb2CoverOnly(file: File): Promise<string | null> {
+  const doc = new DOMParser().parseFromString(
+    await decodeXmlWithDeclaredEncoding(file),
+    'application/xml'
+  );
+  if (doc.querySelector('parsererror')) return null;
+  return coverUrlFromFb2(doc);
 }
 
 export async function importFilesToLibrary(

@@ -62,6 +62,7 @@ export interface UIStrings {
   libraryFolderScanDevice: string;
   libraryFolderSkipped: string;
   libraryFolderUnchanged: string;
+  libraryFolderCovers: string;
   libraryFolderFailedTitle: string;
   libraryFolderFailMemory: string;
   libraryFolderFailUnreadable: string;
@@ -655,6 +656,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderScanDevice: 'Buscar en todo el dispositivo',
     libraryFolderSkipped: 'No se pudieron importar: {count}.',
     libraryFolderUnchanged: 'Ya estaban al día: {count}.',
+    libraryFolderCovers: 'Portadas recuperadas: {count}.',
     libraryFolderFailedTitle: 'No se pudieron importar:',
     libraryFolderFailMemory: 'no entra en la memoria del teléfono',
     libraryFolderFailUnreadable: 'no se pudo leer',
@@ -1256,6 +1258,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderScanDevice: 'Search the whole device',
     libraryFolderSkipped: 'Could not be imported: {count}.',
     libraryFolderUnchanged: 'Already up to date: {count}.',
+    libraryFolderCovers: 'Covers recovered: {count}.',
     libraryFolderFailedTitle: 'Could not be imported:',
     libraryFolderFailMemory: 'does not fit in the phone memory',
     libraryFolderFailUnreadable: 'could not be read',
@@ -1855,6 +1858,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderScanDevice: 'Gesamtes Gerät durchsuchen',
     libraryFolderSkipped: 'Nicht importiert: {count}.',
     libraryFolderUnchanged: 'Bereits aktuell: {count}.',
+    libraryFolderCovers: 'Wiederhergestellte Cover: {count}.',
     libraryFolderFailedTitle: 'Nicht importiert:',
     libraryFolderFailMemory: 'passt nicht in den Speicher des Telefons',
     libraryFolderFailUnreadable: 'konnte nicht gelesen werden',
@@ -2458,6 +2462,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderScanDevice: 'Chercher sur tout l’appareil',
     libraryFolderSkipped: 'Non importés : {count}.',
     libraryFolderUnchanged: 'Déjà à jour : {count}.',
+    libraryFolderCovers: 'Couvertures récupérées : {count}.',
     libraryFolderFailedTitle: 'Non importés :',
     libraryFolderFailMemory: 'ne tient pas dans la mémoire du téléphone',
     libraryFolderFailUnreadable: 'n’a pas pu être lu',
@@ -3060,6 +3065,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderScanDevice: 'Cerca in tutto il dispositivo',
     libraryFolderSkipped: 'Non importati: {count}.',
     libraryFolderUnchanged: 'Già aggiornati: {count}.',
+    libraryFolderCovers: 'Copertine recuperate: {count}.',
     libraryFolderFailedTitle: 'Non importati:',
     libraryFolderFailMemory: 'non entra nella memoria del telefono',
     libraryFolderFailUnreadable: 'non è stato possibile leggerlo',
@@ -3662,6 +3668,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderScanDevice: 'Procurar em todo o dispositivo',
     libraryFolderSkipped: 'Não importados: {count}.',
     libraryFolderUnchanged: 'Já estavam atualizados: {count}.',
+    libraryFolderCovers: 'Capas recuperadas: {count}.',
     libraryFolderFailedTitle: 'Não importados:',
     libraryFolderFailMemory: 'não cabe na memória do telefone',
     libraryFolderFailUnreadable: 'não foi possível ler',

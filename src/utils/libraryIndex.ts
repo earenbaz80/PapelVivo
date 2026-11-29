@@ -23,6 +23,11 @@ export interface FolderIndexEntry {
   modified: number;
   /** Id con el que quedó en la biblioteca. */
   bookId: string;
+  /**
+   * Ya se intentó rehacer la portada de este libro. Se marca aunque el archivo
+   * no tenga portada, para no volver a leerlo en cada pasada de la carpeta.
+   */
+  coverRetried?: boolean;
 }
 
 export type FolderIndex = Record<string, FolderIndexEntry>;

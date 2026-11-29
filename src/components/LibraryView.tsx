@@ -60,7 +60,7 @@ import { BackupTooLargeError } from '../utils/libraryBackup';
 import type { ImportPreview, ImportSummary } from '../utils/libraryBackup';
 import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
-import { importFilesToLibrary } from '../utils/bookImporter';
+import { extractBookCover, importFilesToLibrary } from '../utils/bookImporter';
 import {
   clearLibraryDirectoryHandle,
   collectLibraryBookFiles,
@@ -1420,6 +1420,59 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     input.click();
   };
 
+  /**
+   * Libros de la carpeta que quedaron con el marcador de portada y que todavía
+   * no se reintentaron: mira el índice de la carpeta y la copia de la biblioteca.
+   */
+  const booksWithMissingCover = <T extends { path: string }>(
+    folderName: string,
+    candidates: T[],
+    index: ReturnType<typeof loadFolderIndex>
+  ): T[] =>
+    candidates.filter((book) => {
+      const entry = index[indexKey(folderName, book.path)];
+      if (!entry || entry.coverRetried) return false;
+      const libraryBook = books.find((item) => item.id === folderBookId(book.path));
+      return Boolean(libraryBook) && !libraryBook?.coverUrl?.startsWith('blob:');
+    });
+
+  /**
+   * Rehace la portada de los libros que quedaron con el marcador, una vez por
+   * libro: la marca queda en el índice de la carpeta. No reimporta el contenido
+   * ni toca el progreso de lectura.
+   */
+  const recoverFolderCovers = async (
+    folderName: string,
+    files: File[]
+  ): Promise<number> => {
+    const index = loadFolderIndex();
+    let nextIndex = index;
+    let recovered = 0;
+    for (const file of files) {
+      const path = file.webkitRelativePath || file.name;
+      const key = indexKey(folderName, path);
+      const entry = index[key];
+      if (!entry || entry.coverRetried) continue;
+      const libraryBook = books.find((item) => item.id === folderBookId(path));
+      if (!libraryBook || libraryBook.coverUrl?.startsWith('blob:')) continue;
+      // Se marca antes de intentar: un libro sin portada no se relee cada vez.
+      nextIndex = {...nextIndex, [key]: {...entry, coverRetried: true}};
+      const coverUrl = await extractBookCover(file);
+      if (!coverUrl) continue;
+      onImportBook({...libraryBook, coverUrl});
+      recovered += 1;
+    }
+    if (nextIndex !== index) saveFolderIndex(nextIndex);
+    return recovered;
+  };
+
+  /** Suma al mensaje de la carpeta las portadas recuperadas en esta pasada. */
+  const noteRecoveredCovers = (recovered: number) => {
+    if (recovered <= 0) return;
+    const note = fill(ui.libraryFolderCovers, {count: recovered});
+    setFolderMessage((prev) => (prev ? `${prev} ${note}` : note));
+  };
+
   const refreshLibraryFolder = async () => {
     if (isImportingFolder) return;
     setFolderMessage(null);
@@ -1433,15 +1486,23 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       setIsImportingFolder(true);
       setFolderMessage(ui.importing);
       try {
-        const books = await listNativeLibraryBooks(nativeFolder.uri);
+        const listed = await listNativeLibraryBooks(nativeFolder.uri);
         const index = loadFolderIndex();
-        const pending = pendingBooks(nativeFolder.name, books, index);
+        const pending = pendingBooks(nativeFolder.name, listed, index);
         const {files, skipped, failures} = await readNativeBooks(pending);
         await importFolderFiles(files, nativeFolder.name, false, skipped, {
-          unchanged: books.length - pending.length,
-          fingerprint: nativeFingerprint(books),
+          unchanged: listed.length - pending.length,
+          fingerprint: nativeFingerprint(listed),
           failures,
         });
+        // Sólo se copian otra vez los libros sin portada que aún no se reintentaron.
+        const coverBooks = booksWithMissingCover(nativeFolder.name, listed, index);
+        if (coverBooks.length > 0) {
+          const read = await readNativeBooks(coverBooks);
+          noteRecoveredCovers(
+            await recoverFolderCovers(nativeFolder.name, read.files)
+          );
+        }
       } catch {
         setFolderMessage(ui.libraryFolderCopyFailed);
       } finally {
@@ -1469,6 +1530,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       }
       const files = await collectLibraryBookFiles(libraryDirectory);
       await importFolderFiles(files, libraryDirectory.name);
+      noteRecoveredCovers(await recoverFolderCovers(libraryDirectory.name, files));
     } catch {
       setFolderMessage(ui.libraryFolderCopyFailed);
     } finally {
