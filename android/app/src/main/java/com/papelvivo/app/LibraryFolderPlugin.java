@@ -19,11 +19,16 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import android.content.res.AssetFileDescriptor;
+
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.util.Arrays;
 import java.util.Locale;
 
@@ -274,24 +279,18 @@ public class LibraryFolderPlugin extends Plugin {
      */
     private byte[] readWindow(Uri uri, boolean fromEnd, int max, long size)
         throws Exception {
+        // La cola se busca con el canal del descriptor: un salto real, sin
+        // recorrer el archivo. `skip()` del proveedor puede devolver 0 y leer
+        // 100 MB de a un byte tarda una eternidad.
+        if (fromEnd && size > max) {
+            byte[] tail = readTailByChannel(uri, max);
+            if (tail != null) return tail;
+        }
         try (
             InputStream input = getContext().getContentResolver().openInputStream(uri)
         ) {
             if (input == null) throw new IllegalStateException("No se pudo abrir");
-            if (fromEnd && size > max) {
-                long target = size - max;
-                long skipped = 0;
-                while (skipped < target) {
-                    long step = input.skip(target - skipped);
-                    if (step > 0) {
-                        skipped += step;
-                        continue;
-                    }
-                    // Algunos proveedores devuelven 0 en skip(): se avanza leyendo.
-                    if (input.read() == -1) break;
-                    skipped += 1;
-                }
-            }
+            if (fromEnd && size > max) skipWithBuffer(input, size - max);
             if (fromEnd && size < 0) return readLastBytes(input, max);
             byte[] buffer = new byte[max];
             int total = 0;
@@ -301,6 +300,43 @@ public class LibraryFolderPlugin extends Plugin {
                 total += read;
             }
             return Arrays.copyOf(buffer, total);
+        }
+    }
+
+    /** Cola por el canal del descriptor; `null` si el proveedor no lo ofrece. */
+    private byte[] readTailByChannel(Uri uri, int max) {
+        try (
+            AssetFileDescriptor descriptor =
+                getContext().getContentResolver().openAssetFileDescriptor(uri, "r")
+        ) {
+            if (descriptor == null) return null;
+            long length = descriptor.getLength();
+            if (length <= 0) return null;
+            try (
+                FileInputStream input = descriptor.createInputStream();
+                FileChannel channel = input.getChannel()
+            ) {
+                channel.position(Math.max(0, length - max));
+                ByteBuffer buffer = ByteBuffer.allocate(max);
+                while (buffer.hasRemaining()) {
+                    if (channel.read(buffer) <= 0) break;
+                }
+                return Arrays.copyOf(buffer.array(), buffer.position());
+            }
+        } catch (Exception ignored) {
+            // Sin acceso aleatorio se cae al avance por bloques.
+            return null;
+        }
+    }
+
+    /** Avanza descartando bloques de 64 KB, nunca de a un byte. */
+    private void skipWithBuffer(InputStream input, long bytes) throws Exception {
+        byte[] scratch = new byte[64 * 1024];
+        long remaining = bytes;
+        while (remaining > 0) {
+            int read = input.read(scratch, 0, (int) Math.min(scratch.length, remaining));
+            if (read == -1) return;
+            remaining -= read;
         }
     }
 
