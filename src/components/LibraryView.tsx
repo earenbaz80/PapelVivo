@@ -843,9 +843,13 @@ const HomeBookRail: React.FC<HomeBookRailProps> = ({
                   </CoverChip>
                 ) : null}
               </span>
-              <span className="mt-2 block min-h-10 text-sm font-semibold leading-snug line-clamp-2 group-hover:underline">
-                {book.title}
-              </span>
+              {/* Con carátula el nombre ya se lee en la lámina: la etiqueta
+                  queda sólo para los libros que no traen imagen. */}
+              {!book.coverUrl && (
+                <span className="mt-2 block min-h-10 text-sm font-semibold leading-snug line-clamp-2 group-hover:underline">
+                  {book.title}
+                </span>
+              )}
               <span className={`mt-0.5 block truncate text-xs ${t.mutedClass}`}>
                 {book.author}
               </span>
@@ -2457,9 +2461,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             {featuredBook ? (
               <section aria-labelledby="continuar-heading">
                 <div
-                  className={`rounded-2xl border ${t.borderClass} ${t.surfaceClass} p-5 sm:p-8 grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8 items-stretch`}
+                  className={`rounded-2xl border ${t.borderClass} ${t.surfaceClass} p-2.5 sm:p-4 grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5 items-stretch`}
                 >
-                  <div className="md:col-span-6 lg:col-span-4 flex justify-center md:justify-start">
+                  <div className="md:col-span-6 lg:col-span-5 flex justify-center md:justify-start">
                     <button
                       type="button"
                       onClick={() => openBookWithHaptic(featuredBook)}
@@ -2479,7 +2483,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     </button>
                   </div>
 
-                  <div className="md:col-span-6 lg:col-span-8 flex flex-col justify-between gap-6">
+                  <div className="md:col-span-6 lg:col-span-7 flex flex-col justify-between gap-5 px-1 sm:px-0">
                     <div className="space-y-3">
                       <p className={`text-xs font-medium ${t.mutedClass}`}>
                         {featuredStatusLabel} · {featuredBook.formatLabel}
