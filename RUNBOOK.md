@@ -375,21 +375,21 @@ El run completo del 29 nov (`46243126995`) tardó **2 min 07 s**, con `BUILD SUC
 
 Es lo esperado: el APK tarda unos 2–4 minutos y el IPA 20–35. **No hay nada que arreglar y no hay que publicar nada a mano.**
 
-El APK completa el borrador —lo crea si no existe, por ejemplo si el release nunca se armó—, sube `papelvivo-1.0.1.apk` y su `.sha256`, y lo publica en el mismo paso: el IPA es opcional. En el log se lee `Release v1.0.1 publicado con el APK (sin IPA).`
+El APK completa el borrador —lo crea si no existe, por ejemplo si el release nunca se armó—, sube `papelvivo-1.0.2.apk` y su `.sha256`, y lo publica en el mismo paso: el IPA es opcional. En el log se lee `Release v1.0.2 publicado con el APK (sin IPA).`
 
 Para confirmarlo:
 
 ```bash
-gh release view v1.0.1 --json isDraft,assets -q '{draft: .isDraft, assets: [.assets[].name]}'
-# {draft: false, assets: ["papelvivo-1.0.1.apk", "papelvivo-1.0.1.apk.sha256"]}
+gh release view v1.0.2 --json isDraft,assets -q '{draft: .isDraft, assets: [.assets[].name]}'
+# {draft: false, assets: ["papelvivo-1.0.2.apk", "papelvivo-1.0.2.apk.sha256"]}
 ```
 
-Cuando el IPA termina, su paso de publicación sube el archivo al mismo release y el log lo dice: `Release v1.0.1 ya estaba publicado; sólo se actualizaron los archivos.`
+Cuando el IPA termina, su paso de publicación sube el archivo al mismo release y el log lo dice: `Release v1.0.2 ya estaba publicado; sólo se actualizaron los archivos.`
 
 Si el IPA falla, no hay nada roto: el release ya está público con el APK y sirve. Para reintentarlo:
 
 ```bash
-gh workflow run ios-ipa.yml -f tag=v1.0.1   # arreglar el secreto y reintentar sobre el tag
+gh workflow run ios-ipa.yml -f tag=v1.0.2   # arreglar el secreto y reintentar sobre el tag
 ```
 
 Eso también se hace desde la UI: *Actions → IPA de iOS → Re-run failed jobs*.
@@ -397,11 +397,11 @@ Eso también se hace desde la UI: *Actions → IPA de iOS → Re-run failed jobs
 ## 5. Verificación final
 
 ```bash
-gh release view v1.0.1 --json isDraft,assets -q '{draft: .isDraft, assets: [.assets[].name]}'
-# {draft: false, assets: ["papelvivo-1.0.1.apk", "papelvivo-1.0.1.apk.sha256", "papelvivo-1.0.1.ipa"]}
+gh release view v1.0.2 --json isDraft,assets -q '{draft: .isDraft, assets: [.assets[].name]}'
+# {draft: false, assets: ["papelvivo-1.0.2.apk", "papelvivo-1.0.2.apk.sha256", "papelvivo-1.0.2.ipa"]}
 
-gh release download v1.0.1 --pattern 'papelvivo-1.0.1.apk*'
-sha256sum -c papelvivo-1.0.1.apk.sha256     # tiene que decir OK
+gh release download v1.0.2 --pattern 'papelvivo-1.0.2.apk*'
+sha256sum -c papelvivo-1.0.2.apk.sha256     # tiene que decir OK
 ```
 
 Queda fuera del log, y por lo tanto hay que probarlo a mano: instalar el APK en un teléfono y el IPA en un dispositivo con UDID registrado.
@@ -427,9 +427,9 @@ Queda fuera del log, y por lo tanto hay que probarlo a mano: instalar el APK en 
 Rehacer un tag mal puesto:
 
 ```bash
-git tag -d v1.0.1
-git tag -a v1.0.1 -m "PapelVivo 1.0.1 (versionCode 10001)" main
-git push --force origin v1.0.1     # sólo si el tag ya estaba en GitHub
+git tag -d v1.0.2
+git tag -a v1.0.2 -m "PapelVivo 1.0.2 (versionCode 10002)" main
+git push --force origin v1.0.2     # sólo si el tag ya estaba en GitHub
 ```
 
 Si el tag todavía no está en GitHub, terminá en el segundo comando: no hay nada que forzar. Ya publicado, el `--force` es obligatorio —un tag no avanza solo— y vuelve a correr `tag-release.yml`, que actualiza las notas del mismo release en vez de duplicarlo. Los workflows de firma no se disparan solos: si ya se habían pedido los binarios, hay que pedirlos de nuevo con `-f tag=…` para que compilen el árbol nuevo.
@@ -441,7 +441,7 @@ Se repite desde el paso 1 con el número nuevo. Antes hay que subir `version` en
 que se le pasa con `-f tag=…` no coincide con esa versión; el `versionCode` sale
 de ella. Después del push, el APK se pide con `gh workflow run android-apk.yml -f tag=v1.0.3`; sin eso el release queda en borrador, que es lo que se ve como «no hay release».
 
-El tag se crea cuando el commit ya es el definitivo. Si después entra un commit de mantenimiento, hay que recrearlo antes de empujar —`git tag -d v1.0.1` y `git tag -a v1.0.1 -m "PapelVivo 1.0.1 (versionCode 10001)" main`—; si ya estaba publicado, además con `--force`, según la sección 6.
+El tag se crea cuando el commit ya es el definitivo. Si después entra un commit de mantenimiento, hay que recrearlo antes de empujar —`git tag -d v1.0.2` y `git tag -a v1.0.2 -m "PapelVivo 1.0.2 (versionCode 10002)" main`—; si ya estaba publicado, además con `--force`, según la sección 6.
 
 ## 8. Compilar el APK firmado en esta máquina
 
@@ -462,7 +462,7 @@ pass=$(grep -E '^storePassword=' android/keystore.properties | cut -d= -f2-)
   -alias papelvivo -storepass "$pass" | grep SHA256
 
 # 2. Compilar, validar y dejar la copia con el nombre que se publica
-bun scripts/build-apk.mjs --copy=dist/papelvivo-1.0.1.apk
+bun scripts/build-apk.mjs --copy=dist/papelvivo-1.0.2.apk
 ```
 
 - **JDK 21, no 17**: `.tools/` tiene los dos —el 17 es el pedido original, el 21 lo
@@ -492,7 +492,7 @@ BT="$PWD/.tools/android-sdk/build-tools/37.0.0"
 
 "$BT/apksigner" verify --print-certs "$APK"   # firmante y esquema v2
 "$BT/aapt2" dump badging "$APK" | head -1     # versionCode y versionName
-sha256sum "$APK" dist/papelvivo-1.0.1.apk     # mismo hash en las dos copias
+sha256sum "$APK" dist/papelvivo-1.0.2.apk     # mismo hash en las dos copias
 ```
 
 El SHA-256 cambia en cada compilación —los ZIP internos llevan fecha—, así que el
@@ -503,8 +503,8 @@ en la misma carpeta:
 
 ```bash
 cd dist
-sha256sum papelvivo-1.0.1.apk > papelvivo-1.0.1.apk.sha256
-sha256sum -c papelvivo-1.0.1.apk.sha256      # papelvivo-1.0.1.apk: OK
+sha256sum papelvivo-1.0.2.apk > papelvivo-1.0.2.apk.sha256
+sha256sum -c papelvivo-1.0.2.apk.sha256      # papelvivo-1.0.2.apk: OK
 cd ..
 ```
 
@@ -512,8 +512,8 @@ Con eso el par queda listo para el release, que recibe los dos archivos como
 argumentos:
 
 ```bash
-bash scripts/publish-release.sh v1.0.1 \
-  dist/papelvivo-1.0.1.apk dist/papelvivo-1.0.1.apk.sha256
+bash scripts/publish-release.sh v1.0.2 \
+  dist/papelvivo-1.0.2.apk dist/papelvivo-1.0.2.apk.sha256
 ```
 
 El script crea el release en borrador, sube los dos archivos y **lo publica en el mismo paso**: no hace falta `gh release edit --draft=false`. El IPA es opcional; si existiera, se sumaría al mismo release.

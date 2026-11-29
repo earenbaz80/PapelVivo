@@ -239,7 +239,7 @@ detalle; al final muestra ruta, fecha, tamaño, SHA-256 y versión.
 ```bash
 bun run apk                                     # compila y valida
 bun scripts/build-apk.mjs --no-build            # valida el APK que ya está en disco
-bun scripts/build-apk.mjs --copy=dist/papelvivo-1.0.1.apk  # deja una copia con otro nombre
+bun scripts/build-apk.mjs --copy=dist/papelvivo-1.0.2.apk  # deja una copia con otro nombre
 bun scripts/build-apk.mjs --print-tools         # SDK y build-tools que usará la validación
 ```
 
@@ -302,14 +302,14 @@ secreto trae otra clave el trabajo falla en vez de publicar un APK firmado
 distinto.
 
 Antes de compilar verifica que el tag del input coincida con `package.json`
-(`v1.0.1` ↔ `1.0.1`) y aborta si no; después deja el APK como artefacto de la
+(`v1.0.2` ↔ `1.0.2`) y aborta si no; después deja el APK como artefacto de la
 corrida durante 14 días, además de adjuntarlo al release.
 
 ```bash
-gh workflow run android-apk.yml -f tag=v1.0.1   # compila, adjunta y publica
+gh workflow run android-apk.yml -f tag=v1.0.2   # compila, adjunta y publica
 ```
 
-El input acepta `v1.0.1` o `1.0.1`. Antes del checkout el workflow le quita los
+El input acepta `v1.0.2` o `1.0.2`. Antes del checkout el workflow le quita los
 espacios, le agrega la `v` si falta y valida la forma `vX.Y.Z`: un valor como
 `main` o `latest` falla ahí con un mensaje propio, no con el error de git del
 checkout.
@@ -369,8 +369,8 @@ Cada release adjunta `papelvivo-<versión>.apk` y su `papelvivo-<versión>.apk.s
   misma carpeta:
 
 ```bash
-sha256sum -c papelvivo-1.0.1.apk.sha256       # Linux
-shasum -a 256 -c papelvivo-1.0.1.apk.sha256   # macOS
+sha256sum -c papelvivo-1.0.2.apk.sha256       # Linux
+shasum -a 256 -c papelvivo-1.0.2.apk.sha256   # macOS
 ```
 
 El comando tiene que decir `OK`. Si no coincide, el archivo llegó incompleto o
@@ -379,7 +379,7 @@ el mismo release, así que alcanza con esos dos archivos.
 
 Para instalar: abrí el `.apk` en el teléfono (permitiendo «instalar apps
 desconocidas» para el navegador o el gestor de archivos) o `adb install
-papelvivo-1.0.1.apk`.
+papelvivo-1.0.2.apk`.
 
 ### Publicar un release sin CI ni CLI
 
@@ -388,10 +388,10 @@ entero desde el navegador: hace falta una cuenta con permiso de escritura sobre
 el repo y nada más.
 
 1. En el repo, abrí **Releases** → *Draft a new release*.
-2. En *Choose a tag* elegí el tag que **ya existe** (`v1.0.1`). No lo crees de
+2. En *Choose a tag* elegí el tag que **ya existe** (`v1.0.2`). No lo crees de
    nuevo: el release cuelga del tag, y recrearlo mueve el commit al que apunta.
-3. Título `PapelVivo 1.0.1`, y en la descripción los requisitos y cómo instalar.
-4. Arrastrá `dist/papelvivo-1.0.1.apk` y `dist/papelvivo-1.0.1.apk.sha256` a la
+3. Título `PapelVivo 1.0.2`, y en la descripción los requisitos y cómo instalar.
+4. Arrastrá `dist/papelvivo-1.0.2.apk` y `dist/papelvivo-1.0.2.apk.sha256` a la
    caja de adjuntos. Los dos van al mismo release: el `.sha256` es lo que verifica
    quien lo descarga.
 5. *Publish release*.
