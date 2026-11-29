@@ -136,8 +136,9 @@ integrado, búsqueda online del diccionario, sitios externos que abras).
   texto usan la primera página, y CBZ/FB2 ya la extraían; si no hay ninguna
   queda la tapa de reemplazo del proyecto.
 - **Tipografías empaquetadas**: Atkinson Hyperlegible, Fraunces, Lora y Plus
-  Jakarta Sans viven en `public/fonts/` (`fonts.css` + 20 `.woff2`, ~605 KB con
-  los mismos subconjuntos y `unicode-range` que servía Google Fonts. `index.html`
+  Jakarta Sans viven en `public/fonts/` (`fonts.css` + 20 `.woff2`, 496.585 B
+  —unos 485 KB—, y 490 KB con el `OFL.txt`), con los mismos subconjuntos y
+  `unicode-range` que servía Google Fonts. `index.html`
   enlaza `/fonts/fonts.css`: no quedan peticiones a `fonts.googleapis.com` ni a
   `fonts.gstatic.com`, tampoco en la web. Las cuatro son **SIL Open Font License
   1.1 y no están cubiertas por el MIT del repositorio**: los avisos de copyright
