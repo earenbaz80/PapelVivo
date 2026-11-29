@@ -167,7 +167,6 @@ function seed() {
       const db = open.result;
       if (!db.objectStoreNames.contains('books')) db.createObjectStore('books', {keyPath: 'id'});
       if (!db.objectStoreNames.contains('catalog')) db.createObjectStore('catalog', {keyPath: 'id'});
-      if (!db.objectStoreNames.contains('catalog-covers')) db.createObjectStore('catalog-covers', {keyPath: 'id'});
     };
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {

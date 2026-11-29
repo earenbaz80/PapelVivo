@@ -4,7 +4,7 @@ import { nativePathOfUrl } from './nativePaths';
 
 const DB_NAME = 'papelvivo_library_db';
 /**
- * 2: catálogo de la carpeta y su caché de portadas.
+ * 2: catálogo de la carpeta (metadatos, sin abrir archivos).
  * 3: el contenido (capítulos y páginas) sale del catálogo a su propio store.
  */
 const DB_VERSION = 3;
@@ -14,8 +14,6 @@ const STORE_BOOKS = 'books';
 export const CONTENT_STORE = 'contents';
 /** Metadatos de los libros de la carpeta, sin copia ni parseo. */
 export const CATALOG_STORE = 'catalog';
-/** Portadas generadas a demanda, una por libro. */
-export const CATALOG_COVER_STORE = 'catalog-covers';
 const LEGACY_STORAGE_KEY = 'papelvivo_user_books_v1';
 const BLOB_PREFIX = 'idb-blob://';
 
@@ -68,9 +66,6 @@ export function openLibraryDb(): Promise<IDBDatabase> {
       // comparado con el texto de un solo libro.
       if (!db.objectStoreNames.contains(CATALOG_STORE)) {
         db.createObjectStore(CATALOG_STORE, { keyPath: 'id' });
-      }
-      if (!db.objectStoreNames.contains(CATALOG_COVER_STORE)) {
-        db.createObjectStore(CATALOG_COVER_STORE, { keyPath: 'id' });
       }
       if (!db.objectStoreNames.contains(CONTENT_STORE)) {
         db.createObjectStore(CONTENT_STORE, { keyPath: 'id' });
