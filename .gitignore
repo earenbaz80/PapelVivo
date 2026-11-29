@@ -32,6 +32,11 @@ play-store/ficha/
 # tipografía que salieron de docs/.
 capturas-revision/
 
+# Capturas sueltas de vista previa (escritorio y 360, libros y datos): salen de
+# mirar la app en el navegador, se tiran y no las enlaza nada del repo. Las que
+# se publican son las de play-store/, que genera play-store/capture.mjs.
+capturas/
+
 # Bajo docs/ no van capturas: Pages publica los documentos que se enlazan desde
 # fuera (la portada y la política). Las comparativas de tipografía vivían acá y
 # nadie las referenciaba; si alguna vez hace falta una imagen ahí, sacala de esta
