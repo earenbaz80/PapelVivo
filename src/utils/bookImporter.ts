@@ -624,7 +624,7 @@ async function importFb2(file: File, ui: UIStrings): Promise<BookItem> {
 }
 
 /** Espera máxima por la tapa de un PDF antes de seguir sin ella. */
-const PDF_COVER_TIMEOUT_MS = 8000;
+const PDF_RENDER_TIMEOUT_MS = 8000;
 
 /**
  * Pinta una página del PDF como JPEG y libera el lienzo. La usan tanto la tapa
@@ -710,7 +710,7 @@ async function importPdf(file: File, ui: UIStrings): Promise<BookItem> {
         await pdf.getPage(1),
         1,
         0.82,
-        PDF_COVER_TIMEOUT_MS
+        PDF_RENDER_TIMEOUT_MS
       );
       if (coverBlob) coverUrl = URL.createObjectURL(coverBlob);
     } catch {
@@ -824,7 +824,20 @@ async function importPdf(file: File, ui: UIStrings): Promise<BookItem> {
     const maxScannedPages = Math.min(pdf.numPages, 60);
     const comicPages: ComicPage[] = [];
     for (let p = 1; p <= maxScannedPages; p++) {
-      const blob = await renderPdfPageBlob(await pdf.getPage(p), 1.5, 0.86);
+      // Mismo tope que la tapa: si el motor no completa el pintado, se corta en
+      // vez de esperar para siempre. El libro queda con las páginas que sí se
+      // pintaron y, si no se pintó ninguna, el error de abajo lo avisa.
+      let blob: Blob | null = null;
+      try {
+        blob = await renderPdfPageBlob(
+          await pdf.getPage(p),
+          1.5,
+          0.86,
+          PDF_RENDER_TIMEOUT_MS
+        );
+      } catch {
+        break;
+      }
       if (blob) {
         comicPages.push({
           id: `pdf-img-${p}`,
@@ -955,7 +968,7 @@ async function pdfCoverOnly(file: File): Promise<string | null> {
       await pdf.getPage(1),
       1,
       0.82,
-      PDF_COVER_TIMEOUT_MS
+      PDF_RENDER_TIMEOUT_MS
     );
     return blob ? URL.createObjectURL(blob) : null;
   } finally {
