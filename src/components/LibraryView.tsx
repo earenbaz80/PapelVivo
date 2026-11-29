@@ -198,6 +198,13 @@ interface LibraryViewProps {
 
 const BUILTIN_COLLECTIONS = ['all', 'reading', 'wishlist', 'completed', 'favorites'] as const;
 
+/**
+ * Cómics que se pasan a disco por pasada. Un CBZ grande tarda y no hay razón
+ * para descomprimir la biblioteca entera de una vez: lo que sobra queda para
+ * las relecturas siguientes, sin frenar la importación de libros nuevos.
+ */
+const MAX_PAGE_RESTORES_PER_PASS = 3;
+
 interface NavItem {
   id: LibrarySection;
   labelKey: keyof UIStrings;
@@ -1382,26 +1389,41 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   ) => {
     const uriOf = new Map(listed.map((book) => [book.path, book.uri] as const));
     let repairedCount = 0;
+    let pendingCount = 0;
     for (const entry of Object.values(loadFolderIndex())) {
       if (entry.folder !== folderName || entry.duplicateOf) continue;
       const book = booksByPath.get(entry.path);
       const uri = uriOf.get(entry.path);
       if (!book || !uri || book.category !== 'comic') continue;
       if (!needsDiskPages(book)) continue;
+      // El tope es por pasada: lo que no entra se queda con las páginas en
+      // memoria y vuelve en la próxima relectura.
+      if (repairedCount >= MAX_PAGE_RESTORES_PER_PASS) {
+        pendingCount += 1;
+        continue;
+      }
       const repaired = await restoreNativeCbzPages({...book, id: entry.bookId}, uri);
       if (repaired) {
         onImportBook(repaired);
         repairedCount += 1;
       }
     }
-    return repairedCount;
+    return {repaired: repairedCount, pending: pendingCount};
   };
 
-  /** Suma al mensaje de la carpeta los cómics que pasaron a disco. */
-  const noteRestoredPages = (repaired: number, base: string) => {
-    setFolderMessage(
-      repaired > 0 ? `${base} ${fill(ui.libraryFolderPages, {count: repaired})}` : base
-    );
+  /** Suma al mensaje de la carpeta los cómics que pasaron a disco y los que quedan. */
+  const noteRestoredPages = (
+    restored: {repaired: number; pending: number},
+    base: string
+  ) => {
+    const notes: string[] = [];
+    if (restored.repaired > 0) {
+      notes.push(fill(ui.libraryFolderPages, {count: restored.repaired}));
+    }
+    if (restored.pending > 0) {
+      notes.push(fill(ui.libraryFolderPagesPending, {count: restored.pending}));
+    }
+    setFolderMessage(notes.length > 0 ? `${base} ${notes.join(' ')}` : base);
   };
 
   /**
@@ -1730,8 +1752,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         // Los cómics grandes se descomprimen con el aviso en pantalla, dentro
         // del mismo estado de importación.
         setFolderMessage(ui.libraryFolderPagesWorking);
-        const repaired = await restoreFolderCbzPages(folder.name, books, booksByPath);
-        noteRestoredPages(repaired, summary.message);
+        const restored = await restoreFolderCbzPages(folder.name, books, booksByPath);
+        noteRestoredPages(restored, summary.message);
       } catch {
         setFolderMessage(ui.libraryFolderCopyFailed);
       } finally {
@@ -1854,8 +1876,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         // Sigue encendido el estado porque esto tarda y la pantalla no debe
         // apagarse en medio.
         setFolderMessage(ui.libraryFolderPagesWorking);
-        const repaired = await restoreFolderCbzPages(nativeFolder.name, listed, booksByPath);
-        noteRestoredPages(repaired, summary.message);
+        const restored = await restoreFolderCbzPages(nativeFolder.name, listed, booksByPath);
+        noteRestoredPages(restored, summary.message);
         // Sólo se copian otra vez los libros sin portada que aún no se reintentaron.
         const coverBooks = booksWithMissingCover(nativeFolder.name, listed, index);
         if (coverBooks.length > 0) {

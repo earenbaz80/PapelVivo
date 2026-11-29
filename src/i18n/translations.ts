@@ -80,6 +80,7 @@ export interface UIStrings {
   libraryFolderCovers: string;
   libraryFolderPagesWorking: string;
   libraryFolderPages: string;
+  libraryFolderPagesPending: string;
   libraryFolderFailedTitle: string;
   libraryFolderFailMemory: string;
   libraryFolderFailUnreadable: string;
@@ -712,6 +713,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderCovers: 'Portadas recuperadas: {count}.',
     libraryFolderPagesWorking: 'Descomprimiendo las páginas de los cómics…',
     libraryFolderPages: 'Cómics con páginas en disco: {count}.',
+    libraryFolderPagesPending: 'Quedan {count} para la próxima relectura.',
     libraryFolderFailedTitle: 'No se pudieron importar:',
     libraryFolderFailMemory: 'no entra en la memoria del teléfono',
     libraryFolderFailUnreadable: 'no se pudo leer',
@@ -1353,6 +1355,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderCovers: 'Covers recovered: {count}.',
     libraryFolderPagesWorking: 'Unpacking comic pages…',
     libraryFolderPages: 'Comics with pages on disk: {count}.',
+    libraryFolderPagesPending: '{count} left for the next re-read.',
     libraryFolderFailedTitle: 'Could not be imported:',
     libraryFolderFailMemory: 'does not fit in the phone memory',
     libraryFolderFailUnreadable: 'could not be read',
@@ -1992,6 +1995,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderCovers: 'Wiederhergestellte Cover: {count}.',
     libraryFolderPagesWorking: 'Comic-Seiten werden entpackt…',
     libraryFolderPages: 'Comics mit Seiten auf dem Gerät: {count}.',
+    libraryFolderPagesPending: '{count} bleiben für den nächsten Abgleich.',
     libraryFolderFailedTitle: 'Nicht importiert:',
     libraryFolderFailMemory: 'passt nicht in den Speicher des Telefons',
     libraryFolderFailUnreadable: 'konnte nicht gelesen werden',
@@ -2635,6 +2639,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderCovers: 'Couvertures récupérées : {count}.',
     libraryFolderPagesWorking: 'Extraction des pages de BD…',
     libraryFolderPages: 'BD avec pages sur l’appareil : {count}.',
+    libraryFolderPagesPending: '{count} restent pour la prochaine relecture.',
     libraryFolderFailedTitle: 'Non importés :',
     libraryFolderFailMemory: 'ne tient pas dans la mémoire du téléphone',
     libraryFolderFailUnreadable: 'n’a pas pu être lu',
@@ -3277,6 +3282,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderCovers: 'Copertine recuperate: {count}.',
     libraryFolderPagesWorking: 'Estrazione delle pagine dei fumetti…',
     libraryFolderPages: 'Fumetti con pagine sul dispositivo: {count}.',
+    libraryFolderPagesPending: 'Ne restano {count} per la prossima rilettura.',
     libraryFolderFailedTitle: 'Non importati:',
     libraryFolderFailMemory: 'non entra nella memoria del telefono',
     libraryFolderFailUnreadable: 'non è stato possibile leggerlo',
@@ -3919,6 +3925,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderCovers: 'Capas recuperadas: {count}.',
     libraryFolderPagesWorking: 'Extraindo as páginas dos quadrinhos…',
     libraryFolderPages: 'Quadrinhos com páginas no aparelho: {count}.',
+    libraryFolderPagesPending: 'Ficam {count} para a próxima releitura.',
     libraryFolderFailedTitle: 'Não importados:',
     libraryFolderFailMemory: 'não cabe na memória do telefone',
     libraryFolderFailUnreadable: 'não foi possível ler',

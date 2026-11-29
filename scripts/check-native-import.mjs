@@ -372,10 +372,29 @@ const book = (name, path) => ({name, path, uri: `content://tree/${path}`});
   );
   check(
     'relectura: el mensaje cuenta los cómics que pasaron a disco',
-    (view.match(/noteRestoredPages\(repaired, summary\.message\)/g) ?? []).length === 2 &&
-      /repaired \> 0 \? `\$\{base\} \$\{fill\(ui\.libraryFolderPages, \{count: repaired\}\)\}` : base/.test(
-        view
-      )
+    (view.match(/noteRestoredPages\(restored, summary\.message\)/g) ?? []).length === 2 &&
+      /fill\(ui\.libraryFolderPages, \{count: restored\.repaired\}\)/.test(view)
+  );
+  // Un tope por pasada: decenas de CBZ no se descomprimen de una vez.
+  const restoreStart = view.indexOf('const restoreFolderCbzPages');
+  const restoreBody = view.slice(restoreStart, view.indexOf('const blockedImportFailures'));
+  check(
+    'reparación: hay un tope por pasada',
+    /const MAX_PAGE_RESTORES_PER_PASS = \d+;/.test(view) &&
+      /if \(repairedCount >= MAX_PAGE_RESTORES_PER_PASS\)/.test(restoreBody),
+    (view.match(/MAX_PAGE_RESTORES_PER_PASS = (\d+);/) ?? [])[1] ?? 'sin tope'
+  );
+  check(
+    'reparación: el resto queda para la próxima relectura',
+    /pendingCount \+= 1;/.test(restoreBody) &&
+      /return \{repaired: repairedCount, pending: pendingCount\};/.test(restoreBody) &&
+      /fill\(ui\.libraryFolderPagesPending, \{count: restored\.pending\}\)/.test(view)
+  );
+  check(
+    'reparación: el tope no toca la importación normal',
+    restoreBody.includes('restoreNativeCbzPages') &&
+      !restoreBody.includes('importFilesToLibrary') &&
+      /for \(const file of pending\)/.test(view)
   );
 }
 
