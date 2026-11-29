@@ -456,6 +456,40 @@ globalThis.fetch = originalFetch;
   );
 }
 
+// 15. Dos pasadas a la vez sobre el mismo libro. Con una sola ruta de destino
+// la segunda copia truncaba la primera y la lectura terminaba en READ_FAILED;
+// con nombre por copia cada pasada lee su archivo.
+{
+  const item = book('libros/repetido.cbz');
+  let copias = 0;
+  const plugin = {
+    async copyToCache({relativePath}) {
+      copias += 1;
+      return {
+        path: `/cache/${String(copias).padStart(8, '0')}_${relativePath.replace(/\//g, '_')}`,
+        relativePath,
+      };
+    },
+    async readCachedChunk({offset}) {
+      return {data: Buffer.from('ok').toString('base64'), nextOffset: offset + 2, done: true};
+    },
+    async deleteCachedBook() {},
+  };
+  const [uno, dos] = await Promise.all([
+    readNativeBooks([item], plugin),
+    readNativeBooks([item], plugin),
+  ]);
+  check(
+    'copiar: dos pasadas del mismo libro a la vez no se invalidan',
+    uno.files.length === 1 &&
+      dos.files.length === 1 &&
+      uno.failures.length === 0 &&
+      dos.failures.length === 0 &&
+      copias === 2,
+    `${uno.failures.length + dos.failures.length} fallos con ${copias} copias`
+  );
+}
+
 if (problems.length > 0) {
   console.error(`\n${problems.length} comprobación(es) fallida(s):`);
   for (const problem of problems) console.error(`  ✖ ${problem}`);
