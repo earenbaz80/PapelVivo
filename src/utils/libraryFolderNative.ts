@@ -166,7 +166,6 @@ async function readNativeBook(
 }
 
 export type ImportFailureReason =
-  | 'too-large'
   | 'unreadable'
   | 'no-permission'
   | 'damaged'
@@ -183,8 +182,6 @@ export interface ImportFailure {
 export function failureReason(error: unknown): ImportFailureReason {
   const code = (error as {code?: string} | null)?.code;
   switch (code) {
-    case 'TOO_LARGE':
-      return 'too-large';
     case 'NO_PERMISSION':
       return 'no-permission';
     case 'READ_FAILED':
@@ -198,14 +195,14 @@ export function failureReason(error: unknown): ImportFailureReason {
 
 interface NativeReadResult {
   files: File[];
-  /** Libros que no se pudieron leer (tope de tamaño, error del proveedor…). */
+  /** Libros que no se pudieron leer (permiso, error del proveedor…). */
   skipped: number;
   failures: ImportFailure[];
 }
 
 /**
- * Lee los libros uno por uno. Un archivo ilegible o demasiado grande no frena
- * al resto, pero se cuenta para poder avisarlo en el mensaje de la carpeta.
+ * Lee los libros uno por uno. Un archivo ilegible no frena al resto, pero se
+ * cuenta para poder avisarlo en el mensaje de la carpeta.
  */
 export async function readNativeBooks(
   books: NativeBookRef[],

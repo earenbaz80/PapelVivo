@@ -2219,7 +2219,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 labels={{
                   title: ui.libraryFolderFailedTitle,
                   pick: ui.libraryFolderPickFailed,
-                  'too-large': ui.libraryFolderFailTooLarge,
                   unreadable: ui.libraryFolderFailUnreadable,
                   'no-permission': ui.libraryFolderFailNoPermission,
                   damaged: ui.libraryFolderFailDamaged,
@@ -2735,7 +2734,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 labels={{
                   title: ui.libraryFolderFailedTitle,
                   pick: ui.libraryFolderPickFailed,
-                  'too-large': ui.libraryFolderFailTooLarge,
                   unreadable: ui.libraryFolderFailUnreadable,
                   'no-permission': ui.libraryFolderFailNoPermission,
                   damaged: ui.libraryFolderFailDamaged,

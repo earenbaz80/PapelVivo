@@ -63,7 +63,6 @@ export interface UIStrings {
   libraryFolderSkipped: string;
   libraryFolderUnchanged: string;
   libraryFolderFailedTitle: string;
-  libraryFolderFailTooLarge: string;
   libraryFolderFailUnreadable: string;
   libraryFolderFailNoPermission: string;
   libraryFolderFailDamaged: string;
@@ -655,7 +654,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderSkipped: 'No se pudieron importar: {count}.',
     libraryFolderUnchanged: 'Ya estaban al día: {count}.',
     libraryFolderFailedTitle: 'No se pudieron importar:',
-    libraryFolderFailTooLarge: 'no se pudo leer por su tamaño',
     libraryFolderFailUnreadable: 'no se pudo leer',
     libraryFolderFailNoPermission: 'sin permiso de lectura',
     libraryFolderFailDamaged: 'el archivo está dañado',
@@ -1255,7 +1253,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderSkipped: 'Could not be imported: {count}.',
     libraryFolderUnchanged: 'Already up to date: {count}.',
     libraryFolderFailedTitle: 'Could not be imported:',
-    libraryFolderFailTooLarge: 'could not be read because of its size',
     libraryFolderFailUnreadable: 'could not be read',
     libraryFolderFailNoPermission: 'no read permission',
     libraryFolderFailDamaged: 'the file is damaged',
@@ -1853,7 +1850,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderSkipped: 'Nicht importiert: {count}.',
     libraryFolderUnchanged: 'Bereits aktuell: {count}.',
     libraryFolderFailedTitle: 'Nicht importiert:',
-    libraryFolderFailTooLarge: 'konnte wegen seiner Größe nicht gelesen werden',
     libraryFolderFailUnreadable: 'konnte nicht gelesen werden',
     libraryFolderFailNoPermission: 'keine Leseberechtigung',
     libraryFolderFailDamaged: 'die Datei ist beschädigt',
@@ -2455,7 +2451,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderSkipped: 'Non importés : {count}.',
     libraryFolderUnchanged: 'Déjà à jour : {count}.',
     libraryFolderFailedTitle: 'Non importés :',
-    libraryFolderFailTooLarge: "impossible à lire à cause de sa taille",
     libraryFolderFailUnreadable: 'n’a pas pu être lu',
     libraryFolderFailNoPermission: 'pas d’autorisation de lecture',
     libraryFolderFailDamaged: 'le fichier est endommagé',
@@ -3056,7 +3051,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderSkipped: 'Non importati: {count}.',
     libraryFolderUnchanged: 'Già aggiornati: {count}.',
     libraryFolderFailedTitle: 'Non importati:',
-    libraryFolderFailTooLarge: 'non è stato possibile leggerlo per la dimensione',
     libraryFolderFailUnreadable: 'non è stato possibile leggerlo',
     libraryFolderFailNoPermission: 'nessun permesso di lettura',
     libraryFolderFailDamaged: 'il file è danneggiato',
@@ -3657,7 +3651,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderSkipped: 'Não importados: {count}.',
     libraryFolderUnchanged: 'Já estavam atualizados: {count}.',
     libraryFolderFailedTitle: 'Não importados:',
-    libraryFolderFailTooLarge: 'não foi possível lê-lo pelo tamanho',
     libraryFolderFailUnreadable: 'não foi possível ler',
     libraryFolderFailNoPermission: 'sem permissão de leitura',
     libraryFolderFailDamaged: 'o ficheiro está danificado',

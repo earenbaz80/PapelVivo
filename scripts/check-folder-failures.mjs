@@ -5,7 +5,7 @@
  *   bun scripts/check-folder-failures.mjs
  *
  * Antes sólo se contaban. Ahora cada libro que falla viaja con su nombre y su
- * motivo (supera el tope, no se pudo leer, sin permiso, dañado), para poder
+ * motivo (no se pudo leer, sin permiso, dañado), para poder
  * mostrarlo y ofrecer el selector de archivos sueltos. Aquí se ejercita el
  * mapeo de los códigos del plugin y que un fallo no frene al resto.
  */
@@ -57,7 +57,6 @@ globalThis.fetch = async () => {
 // 1. Cada código del plugin tiene su motivo.
 {
   const cases = [
-    ['TOO_LARGE', 'too-large'],
     ['NO_PERMISSION', 'no-permission'],
     ['READ_FAILED', 'unreadable'],
     ['COPY_FAILED', 'unreadable'],
@@ -79,29 +78,29 @@ globalThis.fetch = async () => {
 
 // 2. Se informan nombre y ruta, no sólo el motivo.
 {
-  const item = book('comics/enorme.cbz');
-  const {plugin} = bridge({fails: {[item.uri]: 'TOO_LARGE'}});
+  const item = book('comics/roto.cbz');
+  const {plugin} = bridge({fails: {[item.uri]: 'COPY_FAILED'}});
   const {failures} = await readNativeBooks([item], plugin);
-  check('el fallo lleva el nombre', failures[0]?.name === 'enorme.cbz', failures[0]?.name);
-  check('el fallo lleva la ruta', failures[0]?.path === 'comics/enorme.cbz', failures[0]?.path);
+  check('el fallo lleva el nombre', failures[0]?.name === 'roto.cbz', failures[0]?.name);
+  check('el fallo lleva la ruta', failures[0]?.path === 'comics/roto.cbz', failures[0]?.path);
 }
 
 // 3. Un fallo no frena al resto, y los conteos cuadran.
 {
   const ok1 = book('comics/01.cbz');
-  const big = book('comics/enorme.cbz');
+  const unreadable = book('comics/enorme.cbz');
   const broken = book('libros/roto.epub');
   const denied = book('libros/ajeno.pdf');
   const {plugin, copied} = bridge({
-    fails: {[big.uri]: 'TOO_LARGE', [broken.uri]: 'READ_FAILED', [denied.uri]: 'NO_PERMISSION'},
+    fails: {[unreadable.uri]: 'COPY_FAILED', [broken.uri]: 'READ_FAILED', [denied.uri]: 'NO_PERMISSION'},
   });
-  const {files, skipped, failures} = await readNativeBooks([ok1, big, broken, denied], plugin);
+  const {files, skipped, failures} = await readNativeBooks([ok1, unreadable, broken, denied], plugin);
   check('se importa el que sí se puede', files.length === 1 && copied.length === 1);
   check('el conteo de omitidos sigue existiendo', skipped === 3, `${skipped}`);
   check('se detallan los tres fallos', failures.length === 3, `${failures.length}`);
   check(
     'cada fallo conserva su motivo',
-    failures.map((item) => item.reason).join(',') === 'too-large,unreadable,no-permission',
+    failures.map((item) => item.reason).join(',') === 'unreadable,unreadable,no-permission',
     failures.map((item) => item.reason).join(',')
   );
   check(
@@ -130,12 +129,11 @@ globalThis.fetch = originalFetch;
   );
 }
 
-// 6. Los siete textos nuevos están en los seis idiomas.
+// 6. Los seis textos de los fallos están en los seis idiomas.
 {
   const source = fs.readFileSync(TRANSLATIONS, 'utf8');
   const keys = [
     'libraryFolderFailedTitle',
-    'libraryFolderFailTooLarge',
     'libraryFolderFailUnreadable',
     'libraryFolderFailNoPermission',
     'libraryFolderFailDamaged',
