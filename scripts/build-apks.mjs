@@ -366,7 +366,10 @@ function main() {
         const target = path.join(splitDir, split);
         extractZipEntry(options.output, `splits/${split}`, target, env);
         const output = runCapture(apksigner, ['verify', '--print-certs', target], env, `apksigner ${split}`);
-        const digest = output.match(/Signer #1 certificate SHA-256 digest:\s*([0-9a-f]+)/i)?.[1]?.toLowerCase();
+        // Igual que en `build-apk.mjs`: build-tools 36 dice «Signer #1
+        // certificate SHA-256 digest» y la 37, «V2 Signer: certificate SHA-256
+        // digest». Se busca la parte común y se exige la huella completa.
+        const digest = output.match(/certificate SHA-256 digest:\s*([0-9a-f]{64})/i)?.[1]?.toLowerCase();
         verified += 1;
         if (digest !== expectedHex) {
           bad += 1;

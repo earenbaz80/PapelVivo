@@ -185,19 +185,6 @@ jobs:
             -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null
           echo "Keystore listo (alias $ANDROID_KEY_ALIAS)."
 
-      # `scripts/build-apk.mjs` corre `capacitor copy`, que no genera
-      # `android/capacitor-cordova-android-plugins/` (está en `android/.gitignore`,
-      # la crea `sync`). En un checkout limpio Gradle falla en
-      # `capacitor.build.gradle:10` porque no encuentra `cordova.variables.gradle`
-      # (run 46241629168). Como el script se toma del tag y ese tag ya está
-      # publicado, el `sync` se adelanta acá: necesita `dist/` compilado, y el
-      # script lo vuelve a compilar después, lo que cuesta unos segundos.
-      - name: Generar el proyecto nativo de Capacitor
-        run: |
-          set -euo pipefail
-          bun run --bun build:store
-          bun node_modules/@capacitor/cli/bin/capacitor sync android
-
       - name: Compilar y validar el APK universal
         env:
           TAG: ${{ steps.tag.outputs.tag }}

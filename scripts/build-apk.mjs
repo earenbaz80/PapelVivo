@@ -190,8 +190,12 @@ function main() {
   if (options.build) {
     console.log('→ bun run --bun build:store');
     runInherit('bun', ['run', '--bun', 'build:store'], env, 'build:store');
-    console.log('→ capacitor copy android');
-    runInherit('bun', [CAPACITOR_CLI, 'copy', 'android'], env, 'capacitor copy android');
+    // `sync` (copy + update) y no `copy`: `android/capacitor-cordova-android-plugins/`
+    // está en `android/.gitignore` y sólo la genera `update`, así que en un
+    // checkout limpio Gradle fallaba en `capacitor.build.gradle:10` porque no
+    // encontraba `cordova.variables.gradle`.
+    console.log('→ capacitor sync android');
+    runInherit('bun', [CAPACITOR_CLI, 'sync', 'android'], env, 'capacitor sync android');
     console.log('→ ./gradlew assembleRelease');
     // `--rerun-tasks` igual que en `build-apks.mjs`: sin eso Gradle puede dar la
     // tarea por actualizada aunque la web recién copiada tenga otra fecha, y
@@ -256,7 +260,12 @@ function main() {
   const signature = runCapture(apksigner, ['verify', '--verbose', '--print-certs', APK], env, 'apksigner verify');
   if (/Verified using v2 scheme \(APK Signature Scheme v2\): true/.test(signature)) pass('firma v2', 'válida');
   else fail('firma v2', 'no verificada');
-  const digest = signature.match(/Signer #1 certificate SHA-256 digest:\s*([0-9a-f]+)/i)?.[1]?.toUpperCase() ?? '';
+  // apksigner cambió el prefijo según la versión de build-tools: la 36 imprime
+  // «Signer #1 certificate SHA-256 digest» y la 37, «V2 Signer: certificate
+  // SHA-256 digest». Se busca la parte que no cambia; exigir «certificate »
+  // evita quedarse con la huella de la clave pública, que viene después.
+  const digest =
+    signature.match(/certificate SHA-256 digest:\s*([0-9a-f]{64})/i)?.[1]?.toUpperCase() ?? '';
   const expectedHex = EXPECTED_FINGERPRINT.replace(/:/g, '');
   if (digest === expectedHex) pass('huella del certificado', EXPECTED_FINGERPRINT);
   else fail('huella del certificado', `esperado ${EXPECTED_FINGERPRINT}, obtenido ${digest || 'sin huella'}`);
