@@ -184,9 +184,17 @@ check(
 );
 check(
   'biblioteca: LibraryView atiende el gesto desde la sección abierta',
-  (library.match(/useBackHandler\(/g) ?? []).length === 1 &&
-    /if \(!leavesSection\(activeSection\)\) return false;/.test(library) &&
-    /selectSectionWithHaptic\(SHELF_SECTION\);/.test(library)
+  /useBackHandler\(\(\) => \{[\s\S]{0,120}if \(!leavesSection\(activeSection\)\) return false;[\s\S]{0,120}selectSectionWithHaptic\(SHELF_SECTION\);/.test(
+    library
+  )
+);
+// La hoja del libro se abre por encima de la sección: el gesto la cierra a ella
+// antes de mover la pestaña, así que necesita su propio manejador.
+check(
+  'biblioteca: el detalle del libro se cierra con el gesto antes que la sección',
+  /useBackHandler\(\(\) => \{\s*setBookSheetId\(null\);\s*return true;\s*\}, bookSheetId !== null\);/.test(
+    library
+  )
 );
 check('dependencia: @capacitor/app instalado', Boolean(pkg.dependencies?.['@capacitor/app']));
 

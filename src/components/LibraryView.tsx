@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  EllipsisVertical,
   EyeOff,
   FolderHeart,
   FolderOpen,
@@ -909,6 +910,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [folderMessage, setFolderMessage] = useState<string | null>(null);
   const [folderFailures, setFolderFailures] = useState<ImportFailure[]>([]);
   const [addBooksOpen, setAddBooksOpen] = useState(false);
+  // Libro cuyo detalle se está mirando desde el menú de su tapa.
+  const [bookSheetId, setBookSheetId] = useState<string | null>(null);
   const [dictManagerOpen, setDictManagerOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
@@ -1130,6 +1133,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const deleteDialogRef = useModalA11y(pendingDeletion !== null, () =>
     setPendingDeletion(null)
   );
+  const bookSheetRef = useModalA11y(bookSheetId !== null, () => setBookSheetId(null));
   const ui = getUIStrings(settings.uiLanguage ?? 'en');
 
   // Mientras el worker trabaja se muestra el porcentaje; sin dato, sólo el texto.
@@ -1218,6 +1222,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     selectSectionWithHaptic(SHELF_SECTION);
     return true;
   });
+
+  // El detalle abierto se cierra con el gesto antes que la sección.
+  useBackHandler(() => {
+    setBookSheetId(null);
+    return true;
+  }, bookSheetId !== null);
 
   const openBookWithHaptic = (book: BookItem) => {
     triggerHaptic('tap', hapticsEnabled);
@@ -1309,6 +1319,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   // La estantería suma lo que está en la carpeta sin importar: misma tarjeta,
   // misma búsqueda y mismos filtros, y al abrirlo se importa en ese momento.
   const allBooks = React.useMemo(() => [...books, ...shelfBooks], [books, shelfBooks]);
+
+  // Detalle de un libro: lo abre el menú de la esquina de la tapa.
+  const bookSheetBook = allBooks.find((item) => item.id === bookSheetId) ?? null;
+  const bookSheetProgress = bookSheetBook ? progressMap[bookSheetBook.id] : undefined;
+  const bookSheetCollections = bookSheetBook
+    ? collectionsState.assignments[bookSheetBook.id] ?? []
+    : [];
+  const bookSheetCollectionOptions = [
+    { id: 'favorites', label: ui.collectionFavorites },
+    { id: 'wishlist', label: ui.collectionWishlist },
+    { id: 'reading', label: ui.collectionReading },
+    { id: 'completed', label: ui.collectionCompleted },
+    ...collectionsState.customNames.map((name) => ({ id: name, label: name })),
+  ];
 
   const filteredBooks = React.useMemo(() => {
     const bySection =
@@ -2848,8 +2872,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     const prog = progressMap[book.id];
                     const showColorPreview =
                       book.category === 'comic' || settings.theme === 'color';
-                    const bookCols = collectionsState.assignments[book.id] ?? [];
-                    const isAssigning = assigningBookId === book.id;
                     return (
                       <article key={book.id} className="group flex flex-col gap-2.5 relative">
                         <div className="relative">
@@ -2869,92 +2891,41 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                             />
                           </button>
 
+                          {/* Un menú por tapa, como en un lector dedicado:
+                              abre el detalle del libro y sus opciones. Los
+                              estantes se marcan en la ficha, no acá: un solo
+                              control por cosa. */}
                           <CoverChip
                             t={t}
-                            corner="top-left"
+                            corner="top-right"
                             action={{
-                              label: fill(ui.organizeBook, { title: book.title }),
-                              title: ui.addToCollection,
-                              accent: bookCols.length > 0,
-                              popover: true,
+                              label: fill(ui.bookOptions, { title: book.title }),
+                              title: ui.bookDetails,
                               onClick: () => {
                                 triggerHaptic('tap', hapticsEnabled);
-                                setAssigningBookId((curr) => (curr === book.id ? null : book.id));
+                                setBookSheetId(book.id);
                               },
                             }}
                           >
-                            <FolderHeart className="w-4 h-4" />
+                            <EllipsisVertical className="w-4 h-4" />
                           </CoverChip>
 
-                          {book.isUserImported && (
-                            <CoverChip
-                              t={t}
-                              corner="top-right"
-                              action={{
-                                label: fill(ui.removeBook, { title: book.title }),
-                                onClick: () => requestDeleteBook(book),
-                              }}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </CoverChip>
-                          )}
-
-                          {isAssigning && (
-                            <div
-                              data-collection-popover="true"
-                              onClick={(e) => e.stopPropagation()}
-                              className={`absolute top-12 left-2 right-2 z-20 p-2.5 rounded-xl border ${t.borderClass} ${t.bgClass} shadow-xl space-y-1.5`}
-                            >
-                              <div className="flex items-center justify-between gap-1 pb-1 border-b border-current/10">
-                                <span className="text-[11px] font-semibold">{ui.shelves}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => setAssigningBookId(null)}
-                                  aria-label={ui.closeSelector}
-                                  className="p-0.5 rounded hover:bg-current/10 cursor-pointer"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                              {[
-                                { id: 'favorites', label: ui.collectionFavorites },
-                                { id: 'wishlist', label: ui.collectionWishlist },
-                                { id: 'reading', label: ui.collectionReading },
-                                { id: 'completed', label: ui.collectionCompleted },
-                                ...collectionsState.customNames.map((n) => ({ id: n, label: n })),
-                              ].map((opt) => {
-                                const checked = bookCols.includes(opt.id);
-                                return (
-                                  <button
-                                    key={opt.id}
-                                    type="button"
-                                    onClick={() => {
-                                      triggerHaptic('toggle', hapticsEnabled);
-                                      onToggleBookCollection(book.id, opt.id);
-                                    }}
-                                    className={`w-full min-h-[32px] px-2 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
-                                      checked ? t.accentBgClass : 'hover:bg-current/5'
-                                    }`}
-                                  >
-                                    <span className="truncate">{opt.label}</span>
-                                    {checked && <Check className="w-3.5 h-3.5 shrink-0" />}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
                         </div>
 
                         <div className="space-y-1">
-                          <button
-                            type="button"
-                            onClick={() => openBookWithHaptic(book)}
-                            className="text-left w-full cursor-pointer"
-                          >
-                            <h3 className="text-sm sm:text-base font-semibold leading-snug line-clamp-2 group-hover:underline">
-                              {book.title}
-                            </h3>
-                          </button>
+                          {/* Con portada el nombre ya se lee en la lámina, así
+                              que la etiqueta queda para los libros sin imagen. */}
+                          {!book.coverUrl && (
+                            <button
+                              type="button"
+                              onClick={() => openBookWithHaptic(book)}
+                              className="text-left w-full cursor-pointer"
+                            >
+                              <h3 className="text-sm sm:text-base font-semibold leading-snug line-clamp-2 group-hover:underline">
+                                {book.title}
+                              </h3>
+                            </button>
+                          )}
                           <p className={`text-xs truncate ${t.mutedClass}`}>{book.author}</p>
                           <p className={`text-xs tabular-nums ${t.mutedClass}`}>
                             {book.formatLabel}
@@ -3967,6 +3938,138 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 >
                   {deletionCopy.action}
                 </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+
+      {bookSheetBook && (
+        <ModalPortal>
+          <div
+            ref={bookSheetRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="book-sheet-title"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-xs p-3 sm:items-center sm:p-4 focus:outline-none"
+            onClick={() => setBookSheetId(null)}
+          >
+            <div
+              onClick={(event) => event.stopPropagation()}
+              className={`w-full max-w-md max-h-[calc(100svh-1.5rem)] overflow-y-auto rounded-2xl border ${t.borderClass} ${t.bgClass} ${t.inkClass} shadow-2xl`}
+            >
+              <div
+                className={`px-5 py-4 border-b ${t.borderClass} flex items-center justify-between gap-3`}
+              >
+                <h2 id="book-sheet-title" className="text-base font-semibold truncate">
+                  {ui.bookDetails}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setBookSheetId(null)}
+                  aria-label={ui.close}
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-current/5 cursor-pointer shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="px-5 py-5 space-y-4">
+                <div className="flex items-start gap-4">
+                  <span className="w-20 shrink-0 aspect-[3/4] rounded-lg overflow-hidden bg-current/5">
+                    <BookCoverImage
+                      src={bookSheetBook.coverUrl}
+                      alt={bookSheetBook.title}
+                      title={bookSheetBook.title}
+                      filterStyle={
+                        bookSheetBook.category === 'comic' || settings.theme === 'color'
+                          ? THEME_TOKENS.color.imageFilter
+                          : t.imageFilter
+                      }
+                      className="size-full object-contain"
+                    />
+                  </span>
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="text-lg font-semibold leading-snug text-balance">
+                      {bookSheetBook.title}
+                    </h3>
+                    <p className={`text-sm truncate ${t.mutedClass}`}>
+                      {bookSheetBook.author}
+                    </p>
+                    <p className={`text-xs tabular-nums ${t.mutedClass}`}>
+                      {bookSheetBook.formatLabel}
+                      {bookSheetProgress ? ` · ${bookSheetProgress.percentage}%` : ''}
+                    </p>
+                    {bookSheetBook.catalogPath && (
+                      <p className="text-[11px] font-semibold leading-snug">
+                        {bookSheetBook.duplicateOfId
+                          ? ui.catalogDuplicate
+                          : ui.catalogNotImported}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {bookSheetBook.synopsis && (
+                  <p className="text-sm leading-relaxed opacity-90">
+                    {bookSheetBook.synopsis}
+                  </p>
+                )}
+
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold">{ui.shelves}</p>
+                  {bookSheetCollectionOptions.map((option) => {
+                    const checked = bookSheetCollections.includes(option.id);
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('toggle', hapticsEnabled);
+                          onToggleBookCollection(bookSheetBook.id, option.id);
+                        }}
+                        className={`w-full min-h-[40px] px-2.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
+                          checked ? t.accentBgClass : 'hover:bg-current/5'
+                        }`}
+                      >
+                        <span className="truncate">{option.label}</span>
+                        {checked && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div
+                className={`px-5 py-4 border-t ${t.borderClass} flex flex-wrap items-center gap-2.5`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBookSheetId(null);
+                    openBookWithHaptic(bookSheetBook);
+                  }}
+                  className={`min-h-[46px] flex-1 px-5 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer ${t.accentBgClass}`}
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span>
+                    {bookSheetProgress ? ui.continueReading : ui.openBook}
+                  </span>
+                </button>
+                {bookSheetBook.isUserImported && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBookSheetId(null);
+                      requestDeleteBook(bookSheetBook);
+                    }}
+                    className={`min-h-[46px] px-4 rounded-xl border ${t.borderClass} text-sm font-semibold inline-flex items-center gap-2 cursor-pointer hover:bg-current/5`}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>{ui.removeBookAction}</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

@@ -185,6 +185,8 @@ export interface UIStrings {
   addToCollection: string;
   removeBook: string;
   removeBookAction: string;
+  bookOptions: string;
+  bookDetails: string;
   deleteCollectionAction: string;
   confirmDeleteBookTitle: string;
   confirmDeleteBookBody: string;
@@ -828,6 +830,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     organizeBook: 'Organizar {title} en colecciones',
     addToCollection: 'Añadir a colección',
     removeBook: 'Quitar {title}',
+    bookOptions: 'Opciones de «{title}»',
+    bookDetails: 'Detalles del libro',
     removeBookAction: 'Quitar libro',
     deleteCollectionAction: 'Eliminar colección',
     confirmDeleteBookTitle: '¿Quitar este libro?',
@@ -1472,6 +1476,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     organizeBook: 'Organize {title} into collections',
     addToCollection: 'Add to collection',
     removeBook: 'Remove {title}',
+    bookOptions: 'Options for “{title}”',
+    bookDetails: 'Book details',
     removeBookAction: 'Remove book',
     deleteCollectionAction: 'Delete collection',
     confirmDeleteBookTitle: 'Remove this book?',
@@ -2114,6 +2120,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     organizeBook: '{title} in Sammlungen einsortieren',
     addToCollection: 'Zu Sammlung hinzufügen',
     removeBook: '{title} entfernen',
+    bookOptions: 'Optionen für „{title}“',
+    bookDetails: 'Buchdetails',
     removeBookAction: 'Buch entfernen',
     deleteCollectionAction: 'Sammlung löschen',
     confirmDeleteBookTitle: 'Dieses Buch entfernen?',
@@ -2760,6 +2768,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     organizeBook: 'Classer {title} dans des collections',
     addToCollection: 'Ajouter à une collection',
     removeBook: 'Retirer {title}',
+    bookOptions: 'Options pour « {title} »',
+    bookDetails: 'Détails du livre',
     removeBookAction: 'Retirer le livre',
     deleteCollectionAction: 'Supprimer la collection',
     confirmDeleteBookTitle: 'Retirer ce livre ?',
@@ -3405,6 +3415,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     organizeBook: 'Organizza {title} nelle raccolte',
     addToCollection: 'Aggiungi a raccolta',
     removeBook: 'Rimuovi {title}',
+    bookOptions: 'Opzioni per «{title}»',
+    bookDetails: 'Dettagli del libro',
     removeBookAction: 'Rimuovi libro',
     deleteCollectionAction: 'Elimina raccolta',
     confirmDeleteBookTitle: 'Rimuovere questo libro?',
@@ -4050,6 +4062,8 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     organizeBook: 'Organizar {title} em coleções',
     addToCollection: 'Adicionar à coleção',
     removeBook: 'Remover {title}',
+    bookOptions: 'Opções de «{title}»',
+    bookDetails: 'Detalhes do livro',
     removeBookAction: 'Remover livro',
     deleteCollectionAction: 'Eliminar coleção',
     confirmDeleteBookTitle: 'Remover este livro?',
