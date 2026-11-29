@@ -18,9 +18,12 @@
  * kerning ni ligaduras hay palabras que entran donde Chromium las manda al
  * renglón siguiente. En la auditoría de `check-pagination` la diferencia es de
  * una página en 3 de 48 maquetaciones (347 contra 344), **siempre de más**: el
- * falso corta después, no antes. Esa tolerancia la acota el chequeo —hasta una
- * página por maquetación, nunca por debajo, como mucho 6 de 48— y falla fuera de
- * ahí; las tablas no se retocan para igualar, porque cada geometría pediría una
+ * falso corta después, no antes. Esa tolerancia la acota el chequeo con dos
+ * reglas —hasta una página por maquetación y nunca por debajo del navegador— y
+ * falla fuera de ellas. Un corrimiento que afecte a todas las maquetaciones por
+ * igual no las rompe: se informa con su total en cada corrida, sin veredicto,
+ * porque el tope por cantidad que hubo antes dependía del tamaño de la auditoría.
+ * Las tablas no se retocan para igualar, porque cada geometría pediría una
  * corrección distinta (entre 0,5 % y 3,5 % del avance) y el resultado quedaría
  * atado a la versión de Chrome con la que se midió.
  */

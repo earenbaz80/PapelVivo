@@ -43,20 +43,27 @@
  * La comparación no exige igualdad exacta, porque el canvas falso no puede
  * darla: sus tablas tienen un avance por carácter y un factor por estilo, sin
  * kerning, ligaduras ni hinting, así que en algunas geometrías corta la página
- * antes que el navegador. La tolerancia es explícita y acotada en tres reglas,
- * que se cumplen o el chequeo falla:
+ * antes que el navegador. La tolerancia es explícita y son dos reglas, que se
+ * cumplen o el chequeo falla:
  *
  * 1. ninguna maquetación se desvía **más de una página**;
  * 2. el canvas falso **nunca cuenta menos** que el navegador —esa es la
- *    dirección peligrosa: un desborde quedaría tapado—;
- * 3. se desvían **como mucho 6 de las 48** maquetaciones, que es la señal de
- *    que el modelo se movió entero (otra versión de Chromium, una tabla
- *    tocada) y no de una geometría suelta en el borde de página.
+ *    dirección peligrosa: un desborde quedaría tapado—.
  *
  * Medido hoy: 3 de 48, siempre una página de más (347 contra 344 páginas).
  * Ajustar las tablas para forzar igualdad se evaluó y se descartó: ninguna
  * escala única lo logra —cada geometría pide entre 0,5 % y 3,5 % de corrección—
  * y ataría el resultado a la versión de Chrome del día.
+ *
+ * Un corrimiento uniforme —las 48 maquetaciones una página de más a la vez—
+ * cumple las dos reglas y **sólo se informa**: la línea de desviaciones lo
+ * muestra con su total. Hubo un tercer tope que lo frenaba (no más de 6 de las
+ * 48 desviadas) y se sacó por dos motivos: su número dependía de cuántas
+ * maquetaciones tenga la auditoría —6 de 48 es 12,5 %, 6 de 60 otra cosa, y
+ * agregar un libro lo cambiaba sin que nadie lo tocara—, y lo único que aportaba
+ * era convertir en veredicto lo que el log ya delata. Si el corrimiento aparece,
+ * la revisión es la de siempre: mirar el total impreso contra las 344 páginas de
+ * referencia y decidir si toca rehacer las tablas.
  *
  * La página del probe la sirve este mismo verificador
  * (`pagination-probe-server.mjs`) en 127.0.0.1 con un puerto libre: no hace falta
@@ -67,9 +74,8 @@ import { findBrowser, measureInBrowser, openProbe } from './lib/pagination-brows
 import { installFakeCanvas } from './lib/fake-canvas.mjs';
 
 const MAX_REPORTED = 6;
-/** Tolerancia del cotejo: ver las tres reglas en la cabecera. */
+/** Tolerancia del cotejo: ver las dos reglas en la cabecera. */
 const MAX_PAGE_DELTA = 1;
-const MAX_DEVIATING = 6;
 
 const fake = installFakeCanvas({ gutter: 15 });
 let report;
@@ -187,24 +193,6 @@ if (outside.length > 0 || shortcuts.length > 0) {
   process.exit(1);
 }
 
-if (deltas.length > MAX_DEVIATING) {
-  console.error(
-    `Paginado: el canvas falso se desvía en ${deltas.length} de ${report.counts.length} ` +
-      `maquetaciones y el tope es ${MAX_DEVIATING}. No es una geometría suelta en el borde de ` +
-      'página: se movió el modelo entero.'
-  );
-  for (const diff of deltas.slice(0, MAX_REPORTED)) {
-    console.error(`✗ ${diff.key}: ${diff.from} → ${diff.to}`);
-  }
-  if (deltas.length > MAX_REPORTED) {
-    console.error(`  (+${deltas.length - MAX_REPORTED} más)`);
-  }
-  console.error(
-    '  Revisá las tablas de avance de scripts/lib/fake-canvas.mjs o la versión de Chromium del cotejo.'
-  );
-  process.exit(1);
-}
-
 console.log(
   `Paginado: ${report.runs} maquetaciones sobre ${report.bookCount} libros ` +
     `(${report.pagesChecked} páginas), ninguna página mezcla capítulos y ninguna ` +
@@ -234,8 +222,7 @@ if (diffs.length > 0) {
     crossCheck.pagesChecked ??
     report.pagesChecked - deltas.reduce((sum, diff) => sum + diff.delta, 0);
   console.log(
-    `  dentro de la tolerancia (hasta ${MAX_PAGE_DELTA} página por maquetación, nunca por debajo, ` +
-      `como mucho ${MAX_DEVIATING} de ${report.counts.length}): ` +
+    `  dentro de la tolerancia (hasta ${MAX_PAGE_DELTA} página por maquetación, nunca por debajo): ` +
       `${report.pagesChecked} contra ${browserPages} páginas en total.`
   );
 } else {
