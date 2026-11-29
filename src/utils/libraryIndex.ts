@@ -11,14 +11,13 @@
  */
 import type {BookIdRename} from './bookIdMigration';
 import type {ImportFailureReason} from './libraryFolderNative';
-import {folderBookId} from './libraryFolder';
+import {bookIdFor} from './libraryFolder';
 
 export interface FolderIndexEntry {
   /** Carpeta de la que salió el libro: dos carpetas pueden tener homónimos. */
   folder: string;
   /** Ruta relativa dentro de la carpeta. */
   path: string;
-  name: string;
   /** -1 cuando el proveedor no informa el tamaño. */
   size: number;
   /** Milisegundos; 0 cuando el proveedor no informa la fecha. */
@@ -50,10 +49,6 @@ export interface FolderIndexEntry {
 
 export interface RecordedFailure {
   reason: ImportFailureReason;
-  /** Tamaño del archivo que falló; -1 si el proveedor no lo informa. */
-  size: number;
-  /** Fecha del archivo que falló; 0 si el proveedor no la informa. */
-  modified: number;
   /** Cuántas veces falló con esta huella; ver `MAX_IMPORT_ATTEMPTS`. */
   attempts: number;
 }
@@ -74,30 +69,41 @@ function isTransientFailure(reason: ImportFailureReason): boolean {
   return reason === 'no-permission';
 }
 
-/** La fecha coincide, o falta en alguno de los dos lados (0 = sin fecha). */
-function sameDate(failed: number, book?: number): boolean {
-  const left = typeof failed === 'number' ? failed : 0;
-  const right = typeof book === 'number' ? book : 0;
-  return !(left > 0 && right > 0) || left === right;
+/** Tamaño tal como lo informa el proveedor: -1 si no lo sabe. */
+export function sizeOf(value?: number): number {
+  return typeof value === 'number' && value >= 0 ? value : -1;
+}
+
+/** Fecha tal como la informa el proveedor: 0 si no la sabe. */
+export function modifiedOf(value?: number): number {
+  return typeof value === 'number' && value > 0 ? value : 0;
+}
+
+/** Con qué se compara un archivo entre dos listados. */
+export interface FileStamp {
+  size: number;
+  modified: number;
 }
 
 /**
- * ¿El fallo anotado es de este mismo archivo?
+ * ¿Los dos sellos son del mismo archivo?
  *
- * Con tamaño de los dos lados manda la huella completa. Muchos proveedores SAF
- * no informan tamaño, y atarse sólo a él dejaba esos archivos reintentándose
- * enteros para siempre: sin tamaño alcanza la fecha y, si tampoco la hay, la
- * ruta (el fallo está guardado por ruta). El archivo que cambia se reintenta.
+ * Con tamaño de los dos lados manda él; sin tamaño —muchos proveedores SAF no
+ * lo informan— alcanza la fecha, y sin fecha tampoco no hay con qué distinguir:
+ * se dan por iguales. Quien necesite exigir tamaño lo pide aparte.
  */
-function sameFailedFile(
-  failure: RecordedFailure,
-  book: BookFingerprint
-): boolean {
-  const bookSize = typeof book.size === 'number' ? book.size : -1;
-  if (failure.size >= 0 && bookSize >= 0 && failure.size !== bookSize) {
-    return false;
-  }
-  return sameDate(failure.modified, book.modified);
+export function sameFile(a: FileStamp, b: FileStamp): boolean {
+  if (a.size >= 0 && b.size >= 0 && a.size !== b.size) return false;
+  return !(a.modified > 0 && b.modified > 0) || a.modified === b.modified;
+}
+
+/**
+ * Como `sameFile`, pero exigiendo tamaño de los dos lados: sin él no se puede
+ * afirmar que sea el mismo archivo. Es la regla de «ya está importado» y la del
+ * catálogo, que necesita tamaño para reusar un id.
+ */
+export function sameKnownFile(a: FileStamp, b: FileStamp): boolean {
+  return a.size >= 0 && b.size >= 0 && sameFile(a, b);
 }
 
 export type FolderIndex = Record<string, FolderIndexEntry>;
@@ -138,24 +144,6 @@ export function saveFolderIndex(index: FolderIndex): void {
 }
 
 /**
- * Misma huella que el archivo: mismo tamaño y misma fecha.
- *
- * Sin tamaño informado no hay coincidencia: es la única señal que siempre está.
- * Sin fecha (0), alcanza con que el tamaño coincida.
- */
-function sameFingerprint(
-  size: number,
-  modified: number,
-  book: BookFingerprint
-): boolean {
-  const bookSize = typeof book.size === 'number' ? book.size : -1;
-  if (bookSize < 0 || size < 0 || size !== bookSize) return false;
-  const bookModified = typeof book.modified === 'number' ? book.modified : 0;
-  if (bookModified > 0 && modified > 0) return modified === bookModified;
-  return true;
-}
-
-/**
  * El libro ya está en la biblioteca con el mismo tamaño y la misma fecha.
  *
  * Una entrada con fallo no cuenta: el archivo no está importado, así que hay
@@ -166,7 +154,7 @@ export function isUnchanged(
   book: BookFingerprint
 ): boolean {
   if (!entry || entry.failure) return false;
-  return sameFingerprint(entry.size, entry.modified, book);
+  return sameKnownFile(entry, {size: sizeOf(book.size), modified: modifiedOf(book.modified)});
 }
 
 /**
@@ -181,10 +169,9 @@ export function fingerprintOf(
   return {
     folder,
     path: book.path,
-    name: book.name,
-    size: typeof book.size === 'number' ? book.size : -1,
-    modified: typeof book.modified === 'number' ? book.modified : 0,
-    bookId: contentId ?? folderBookId(book.path),
+    size: sizeOf(book.size),
+    modified: modifiedOf(book.modified),
+    bookId: bookIdFor(book.path, contentId),
     ...(contentId ? {contentId} : {}),
   };
 }
@@ -300,12 +287,11 @@ export function recordImportFailure(
     ...index,
     [key]: {
       ...entry,
-      failure: {
-        reason,
-        size: typeof book.size === 'number' ? book.size : -1,
-        modified: typeof book.modified === 'number' ? book.modified : 0,
-        attempts,
-      },
+      // La huella vive en la entrada, no en el fallo: es contra la que se
+      // decide si el archivo cambió, y así el índice no la guarda dos veces.
+      size: sizeOf(book.size),
+      modified: modifiedOf(book.modified),
+      failure: {reason, attempts},
     },
   };
 }
@@ -323,10 +309,10 @@ export function isImportBlocked(
   entry: FolderIndexEntry | undefined,
   book: BookFingerprint
 ): boolean {
-  const failure = entry?.failure;
-  if (!failure) return false;
-  if (failure.attempts < MAX_IMPORT_ATTEMPTS) return false;
-  return sameFailedFile(failure, book);
+  if (!entry?.failure || entry.failure.attempts < MAX_IMPORT_ATTEMPTS) {
+    return false;
+  }
+  return sameFile(entry, {size: sizeOf(book.size), modified: modifiedOf(book.modified)});
 }
 
 /** Libros de la carpeta que hay que volver a copiar y parsear. */

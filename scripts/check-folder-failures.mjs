@@ -174,7 +174,7 @@ globalThis.fetch = originalFetch;
   check('índice: guarda el motivo', saved?.failure?.reason === 'memory', saved?.failure?.reason);
   check(
     'índice: guarda la huella del archivo (tamaño y fecha)',
-    saved?.failure?.size === huge.size && saved?.failure?.modified === huge.modified
+    saved?.size === huge.size && saved?.modified === huge.modified
   );
   check(
     'índice: el primer fallo se reintenta',

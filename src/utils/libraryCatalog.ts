@@ -20,7 +20,8 @@
  * sigue siendo el camino de importación de siempre.
  */
 import type { BookItem } from '../types/reader';
-import { indexKey, type FolderIndex } from './libraryIndex';
+import { indexKey, modifiedOf, sameKnownFile, sizeOf, type FolderIndex } from './libraryIndex';
+import { isLibraryBook } from './libraryFolder';
 import type { NativeBookRef } from './libraryFolderNative';
 import { CATALOG_STORE, openLibraryDb } from './bookStorage';
 
@@ -52,8 +53,6 @@ export interface CatalogFolder {
 /** Prefijo de los ids provisorios: no es un id de contenido y no colisiona. */
 const SEEN_ID_PREFIX = 'seen-';
 
-const BOOK_EXTENSIONS = ['epub', 'cbz', 'pdf', 'fb2', 'txt', 'md'];
-
 function fnv1a64(text: string): bigint {
   let hash = 0xcbf29ce484222325n;
   const prime = 0x100000001b3n;
@@ -70,26 +69,14 @@ function catalogSeenId(folderUri: string, path: string): string {
   return SEEN_ID_PREFIX + hex.slice(0, 12);
 }
 
-const isBookName = (name: string): boolean => {
-  const lower = name.toLowerCase();
-  return BOOK_EXTENSIONS.some((extension) => lower.endsWith(`.${extension}`));
-};
-
-const clampSize = (value: number | undefined): number =>
-  typeof value === 'number' && value >= 0 ? value : -1;
-const clampModified = (value: number | undefined): number =>
-  typeof value === 'number' && value > 0 ? value : 0;
-
 /** ¿El archivo cambió desde la última vez que se lo miró? */
 function changedSince(
   entry: Pick<CatalogEntry, 'size' | 'modified'>,
   size: number,
   modified: number
 ): boolean {
-  if (entry.size < 0 || size < 0) return true;
-  if (entry.size !== size) return true;
-  if (entry.modified > 0 && modified > 0) return entry.modified !== modified;
-  return false;
+  // Sin tamaño no hay forma de saber que sea el mismo: se lo trata como nuevo.
+  return !sameKnownFile(entry, {size, modified});
 }
 
 /**
@@ -107,9 +94,9 @@ export function catalogEntriesFromListing(
   const ownerByContentId = new Map<string, string>();
 
   for (const book of listed) {
-    if (!isBookName(book.name)) continue;
-    const size = clampSize(book.size);
-    const modified = clampModified(book.modified);
+    if (!isLibraryBook(book.name)) continue;
+    const size = sizeOf(book.size);
+    const modified = modifiedOf(book.modified);
 
     const known = index[indexKey(folder.name, book.path)];
     // El id de contenido vale sólo para la huella con la que se calculó: si el

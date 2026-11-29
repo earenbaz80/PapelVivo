@@ -178,7 +178,7 @@ check('relectura: los sin cambios se cuentan', rescan.length - pending.length ==
   );
   check(
     'fallo: el intento guarda la huella del archivo',
-    saved?.failure?.size === huge.size && saved?.failure?.modified === huge.modified
+    saved?.size === huge.size && saved?.modified === huge.modified
   );
   check(
     'fallo: un fallo todavía se reintenta',
