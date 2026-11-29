@@ -30,8 +30,11 @@ renombrados) · 3. apertura del ZIP · 4. número de entradas y tamaño descompr
 `META-INF/encryption.xml` (DRM) · 7. `container.xml` y el `.opf` · 8. spine con
 capítulos · 9. texto legible en algún capítulo.
 
-Límites en `EPUB_LIMITS`: **100 MB** de archivo, **5.000** entradas, **60 MB**
-por entrada y **500 MB** de total descomprimido. Las rutas del manifiesto se
+Sin tope de tamaño de archivo: lo que queda en `EPUB_LIMITS` son guardas del
+ZIP —**5.000** entradas, **60 MB** por entrada y **500 MB** de total
+descomprimido—, que es lo que evita que un archivo pequeño agote la memoria al
+descomprimirse. Lo mismo vale para la carpeta del teléfono: el plugin copia por
+bloques y ya no rechaza ningún libro por peso. Las rutas del manifiesto se
 buscan con y sin `%20`.
 - **Diccionario offline multilingüe**: diez paquetes incluidos (ES, EN, DE, FR,
   IT, PT, CA, LA, JA, RU) que viajan dentro de la app, con búsqueda por lema y
@@ -128,6 +131,10 @@ integrado, búsqueda online del diccionario, sitios externos que abras).
   tiene instalada la voz del idioma. La web sigue usando la Web Speech API tal
   cual, y el plugin se carga con `import()` dinámico sólo en nativo. El idioma
   se infiere del libro, con repliegue a su idioma base y a `es-ES`/`en-US`.
+- **Portadas de lo que importas**: los EPUB traen la suya (`cover-image` de
+  EPUB 3, `<meta name="cover">` de EPUB 2 o la página de la guía), los PDF de
+  texto usan la primera página, y CBZ/FB2 ya la extraían; si no hay ninguna
+  queda la tapa de reemplazo del proyecto.
 - **Tipografías empaquetadas**: Atkinson Hyperlegible, Fraunces, Lora y Plus
   Jakarta Sans viven en `public/fonts/` (`fonts.css` + 20 `.woff2`, ~605 KB con
   los mismos subconjuntos y `unicode-range` que servía Google Fonts. `index.html`

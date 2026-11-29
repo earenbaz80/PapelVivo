@@ -26,10 +26,12 @@ export class ImportError extends Error {
   }
 }
 
-/** Límites de los importadores ZIP (EPUB/CBZ): se comprueban antes de descomprimir nada. */
+/**
+ * Guardas de los importadores ZIP (EPUB/CBZ): se comprueban antes de descomprimir
+ * nada. No hay tope por archivo: los libros grandes entran igual y lo único que se
+ * limita es la descompresión, que es lo que puede agotar la memoria del teléfono.
+ */
 export const EPUB_LIMITS = {
-  /** Tamaño máximo del archivo tal como está en disco. */
-  maxFileBytes: 100 * 1024 * 1024,
   /** Tope de entradas del ZIP (un EPUB normal ronda 200-600). */
   maxEntries: 5000,
   /** Tope de una sola entrada ya descomprimida. */
@@ -39,19 +41,6 @@ export const EPUB_LIMITS = {
 } as const;
 
 export type ImportZipKind = 'EPUB' | 'CBZ';
-
-/** Tamaño del archivo tal cual, antes de leerlo o descomprimirlo. */
-export function assertImportFileSize(file: File, kind: ImportZipKind): void {
-  if (file.size > EPUB_LIMITS.maxFileBytes) {
-    throw new ImportError(
-      'too-large',
-      `El ${kind} pesa ${describeBytes(file.size)} y el límite es ${formatMegabytes(
-        EPUB_LIMITS.maxFileBytes
-      )} MB. Comprime las imágenes o divide el libro y vuelve a intentarlo.`,
-      `file.size=${file.size}`
-    );
-  }
-}
 
 /** Comprueba la firma ZIP sin cargar el archivo completo en memoria. */
 export async function hasZipSignature(file: File): Promise<boolean> {

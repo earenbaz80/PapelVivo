@@ -2,7 +2,6 @@ import type { AppLanguage, BookChapter, BookItem, ComicPage, ContentBlock } from
 import { fill, getUIStrings, type UIStrings } from '../i18n/translations';
 import {
   ImportError,
-  assertImportFileSize,
   assertZipWithinLimits,
   hasZipSignature,
 } from './importErrors';
@@ -139,9 +138,118 @@ function findZipEntry(
   return null;
 }
 
+/** La misma búsqueda, pero para leer la entrada como binario (portadas). */
+function findZipEntryBlob(
+  zip: { file: (path: string) => unknown },
+  candidates: string[]
+): { async: (type: 'blob') => Promise<Blob> } | null {
+  const seen = new Set<string>();
+  for (const candidate of candidates) {
+    if (!candidate || seen.has(candidate)) continue;
+    seen.add(candidate);
+    const entry = zip.file(candidate) as { async: (type: 'blob') => Promise<Blob> } | null;
+    if (entry) return entry;
+  }
+  return null;
+}
+
+/** Formatos que se aceptan como portada: raster conocidos, nunca SVG ajeno. */
+const COVER_MIME_BY_EXTENSION: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  avif: 'image/avif',
+};
+
+/** Una portada no justifica cargar decenas de MB: pasado este punto se omite. */
+const COVER_MAX_BYTES = 12 * 1024 * 1024;
+
+/** Variantes de una ruta del ZIP: tal cual, decodificada y sin barra inicial. */
+function zipCandidates(path: string): string[] {
+  const trimmed = path.replace(/^\//, '');
+  return [path, decodePath(path), trimmed, decodePath(trimmed)];
+}
+
+/** Portada a partir de una entrada de imagen del ZIP, o `null` si no sirve. */
+async function coverUrlFromZip(
+  zip: { file: (path: string) => unknown },
+  imagePath: string
+): Promise<string | null> {
+  const extension = imagePath.split('.').pop()?.toLowerCase() ?? '';
+  const mime = COVER_MIME_BY_EXTENSION[extension];
+  if (!mime) return null;
+  const entry = findZipEntryBlob(zip, zipCandidates(imagePath));
+  if (!entry) return null;
+  try {
+    const blob = await entry.async('blob');
+    if (blob.size === 0 || blob.size > COVER_MAX_BYTES) return null;
+    return URL.createObjectURL(new Blob([blob], {type: mime}));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Portada de un EPUB: primero `properties="cover-image"` (EPUB 3), después
+ * `<meta name="cover">` (EPUB 2) y por último la página `type="cover"` de la
+ * guía, que suele ser un XHTML con la imagen adentro. Sin esto todos los EPUB
+ * importados mostraban la tapa de reemplazo aunque trajeran la suya.
+ */
+async function extractEpubCover(
+  zip: { file: (path: string) => unknown },
+  opfDoc: Document,
+  opfDir: string
+): Promise<string | null> {
+  const items = Array.from(opfDoc.getElementsByTagName('item'));
+  const hrefOf = (item: Element | undefined) => item?.getAttribute('href') ?? '';
+
+  const coverImageItem = items.find((item) =>
+    /(^|\s)cover-image(\s|$)/.test(item.getAttribute('properties') ?? '')
+  );
+  let coverHref = hrefOf(coverImageItem);
+
+  if (!coverHref) {
+    const metaCoverId = Array.from(opfDoc.getElementsByTagName('meta'))
+      .find((meta) => (meta.getAttribute('name') ?? '').toLowerCase() === 'cover')
+      ?.getAttribute('content');
+    if (metaCoverId) {
+      coverHref = hrefOf(items.find((item) => item.getAttribute('id') === metaCoverId));
+    }
+  }
+
+  if (coverHref) {
+    const fromImage = await coverUrlFromZip(zip, resolveZipPath(opfDir, coverHref));
+    if (fromImage) return fromImage;
+  }
+
+  // Guía de EPUB 2: la portada es una página; la imagen real está dentro.
+  const coverPageHref =
+    Array.from(opfDoc.getElementsByTagName('reference')).find(
+      (reference) => (reference.getAttribute('type') ?? '').toLowerCase() === 'cover'
+    )?.getAttribute('href') ?? '';
+  if (!coverPageHref) return null;
+
+  const pagePath = resolveZipPath(opfDir, coverPageHref);
+  const pageEntry = findZipEntry(zip, zipCandidates(pagePath));
+  if (!pageEntry) return null;
+  const markup = await pageEntry.async('string').catch(() => '');
+  if (!markup) return null;
+  const pageDoc = new DOMParser().parseFromString(markup, 'text/html');
+  const imageEl = pageDoc.querySelector('img[src], image');
+  const imageHref =
+    imageEl?.getAttribute('src') ??
+    imageEl?.getAttribute('xlink:href') ??
+    imageEl?.getAttribute('href') ??
+    '';
+  if (!imageHref) return null;
+  const pageDir = pagePath.includes('/') ? pagePath.slice(0, pagePath.lastIndexOf('/') + 1) : '';
+  return coverUrlFromZip(zip, resolveZipPath(pageDir, imageHref));
+}
+
 async function importEpub(file: File, ui: UIStrings): Promise<BookItem> {
-  // 1) Límite de tamaño sobre el archivo tal cual, antes de leerlo entero.
-  assertImportFileSize(file, 'EPUB');
+  // 1) Un archivo vacío no es un libro: no hay nada que descomprimir.
   if (file.size === 0) {
     throw new ImportError('corrupt', 'El archivo está vacío (0 bytes). Vuelve a descargarlo o expórtalo de nuevo.');
   }
@@ -206,6 +314,7 @@ async function importEpub(file: File, ui: UIStrings): Promise<BookItem> {
   let title = file.name.replace(/\.epub$/i, '');
   let author = ui.impUnknownAuthor;
   let epubLang = '';
+  let coverUrl = DEFAULT_COVER_URL;
   const chapters: BookChapter[] = [];
 
   if (!zip.file(opfPath)) {
@@ -239,6 +348,12 @@ async function importEpub(file: File, ui: UIStrings): Promise<BookItem> {
       if (dcTitle) title = dcTitle;
       if (dcCreator) author = dcCreator;
       if (dcLanguage) epubLang = dcLanguage.split(/[-_]/)[0].toUpperCase();
+
+      try {
+        coverUrl = (await extractEpubCover(zip, opfDoc, opfDir)) ?? DEFAULT_COVER_URL;
+      } catch {
+        // Sin portada legible se sigue con la tapa de reemplazo.
+      }
 
       const manifestMap = new Map<string, string>();
       Array.from(opfDoc.getElementsByTagName('item')).forEach((item) => {
@@ -307,7 +422,7 @@ async function importEpub(file: File, ui: UIStrings): Promise<BookItem> {
     author,
     category: 'novel',
     formatLabel: epubLang ? `EPUB · ${epubLang}` : `EPUB · ${ui.impImported}`,
-    coverUrl: DEFAULT_COVER_URL,
+    coverUrl,
     synopsis: fill(ui.impSynopsisEpub, { count: chapters.length }),
     preferredTheme: 'eink',
     chapters,
@@ -316,9 +431,8 @@ async function importEpub(file: File, ui: UIStrings): Promise<BookItem> {
 }
 
 async function importCbz(file: File, ui: UIStrings): Promise<BookItem> {
-  // Mismos límites que el EPUB antes de descomprimir una sola página: tamaño
-  // del archivo, firma ZIP, cantidad de entradas y suma declarada.
-  assertImportFileSize(file, 'CBZ');
+  // Mismas guardas que el EPUB antes de descomprimir una sola página: firma
+  // ZIP, cantidad de entradas y suma declarada.
   if (file.size === 0) {
     throw new Error('El archivo CBZ está vacío (0 bytes). Vuelve a descargarlo.');
   }
@@ -608,13 +722,44 @@ async function importPdf(file: File, ui: UIStrings): Promise<BookItem> {
         });
       }
 
+      // La tapa de un PDF de texto es su primera página: sin esto quedaba el
+      // marcador genérico aunque el archivo trajera portada propia.
+      let pdfCoverUrl = DEFAULT_COVER_URL;
+      try {
+        const coverPage = await pdf.getPage(1);
+        const coverCanvas = document.createElement('canvas');
+        try {
+          const coverViewport = coverPage.getViewport({ scale: 1 });
+          coverCanvas.width = Math.round(coverViewport.width);
+          coverCanvas.height = Math.round(coverViewport.height);
+          const coverContext = coverCanvas.getContext('2d');
+          if (coverContext) {
+            await coverPage.render({
+              canvasContext: coverContext,
+              viewport: coverViewport,
+              canvas: coverCanvas,
+            }).promise;
+            const coverBlob = await new Promise<Blob | null>((resolve) =>
+              coverCanvas.toBlob(resolve, 'image/jpeg', 0.82)
+            );
+            if (coverBlob) pdfCoverUrl = URL.createObjectURL(coverBlob);
+          }
+        } finally {
+          coverCanvas.width = 0;
+          coverCanvas.height = 0;
+          coverPage.cleanup();
+        }
+      } catch {
+        // Si la primera página no se puede pintar queda la tapa de reemplazo.
+      }
+
       return {
         id: `imported-pdf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         title,
         author,
         category: 'novel',
         formatLabel: fill(ui.impPdfPagesFormat, { count: pdf.numPages }),
-        coverUrl: DEFAULT_COVER_URL,
+        coverUrl: pdfCoverUrl,
         synopsis: fill(ui.impSynopsisPdfText, { count: pdf.numPages }),
         preferredTheme: 'eink',
         chapters,

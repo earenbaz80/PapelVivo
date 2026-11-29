@@ -8,11 +8,11 @@
  *
  *  1. lectura por `convertFileSrc` (la vía normal, sin pasar por el puente),
  *  2. respaldo por bloques cuando esa vía falla,
- *  3. tope de 64 MB: el plugin rechaza, el libro se omite,
+ *  3. rechazo del plugin: el libro se omite y se guarda el motivo,
  *  4. conteo de omitidos, sin que un fallo frene a los demás libros.
  *
- * El tope vive en el plugin de Android, así que además se comprueba en su
- * fuente que siga declarado y aplicado al copiar y al leer por bloques.
+ * No hay tope de tamaño por libro, así que además se comprueba en la fuente del
+ * plugin que no quede ninguno y que la copia siga yendo por bloques.
  */
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -48,7 +48,12 @@ function makeBridge({urlBody = null, chunkText = '', chunkSize = 4, stuck = fals
       throw new Error('no se usa');
     },
     async copyToCache({uri, relativePath}) {
-      if (refuse[uri]) throw new Error(refuse[uri]);
+      if (refuse[uri]) {
+        // El plugin rechaza con un código estable en `error.code`.
+        const error = new Error(refuse[uri]);
+        error.code = refuse[uri];
+        throw error;
+      }
       calls.copied.push(relativePath);
       return {path: `/cache/${relativePath.replace('/', '_')}`, relativePath};
     },
@@ -108,31 +113,36 @@ const book = (name, path) => ({name, path, uri: `content://tree/${path}`});
   check('respaldo: se borró la copia en caché', calls.deleted.length === 1);
 }
 
-// 3. Tope: el plugin rechaza por tamaño y el libro cuenta como omitido.
+// 3. Rechazo del plugin: el libro cuenta como omitido y se guarda el motivo.
 {
-  const big = book('enorme.cbz', 'comics/enorme.cbz');
-  const {plugin, calls} = makeBridge({refuse: {[big.uri]: 'TOO_LARGE'}});
+  const denied = book('negado.cbz', 'comics/negado.cbz');
+  const {plugin, calls} = makeBridge({refuse: {[denied.uri]: 'COPY_FAILED'}});
   const restore = stubFetch('x');
-  const {files, skipped} = await readNativeBooks([big], plugin);
+  const {files, skipped, failures} = await readNativeBooks([denied], plugin);
   restore();
-  check('tope: no se importa nada', files.length === 0, `${files.length} libros`);
-  check('tope: cuenta como omitido', skipped === 1, `${skipped} omitidos`);
-  check('tope: no se pide ningún bloque', calls.chunks.length === 0);
-  check('tope: no hay copia que borrar', calls.deleted.length === 0);
+  check('rechazo: no se importa nada', files.length === 0, `${files.length} libros`);
+  check('rechazo: cuenta como omitido', skipped === 1, `${skipped} omitidos`);
+  check(
+    'rechazo: el motivo es ilegible',
+    failures[0]?.reason === 'unreadable',
+    String(failures[0]?.reason)
+  );
+  check('rechazo: no se pide ningún bloque', calls.chunks.length === 0);
+  check('rechazo: no hay copia que borrar', calls.deleted.length === 0);
 }
 
 // 4. Un libro que falla no frena al resto, y los omitidos se suman.
 {
   const ok1 = book('01.cbz', 'comics/01.cbz');
   const ok2 = book('01.cbz', 'novelas/01.cbz');
-  const big = book('enorme.cbz', 'comics/enorme.cbz');
+  const denied = book('negado.cbz', 'comics/negado.cbz');
   const broken = book('roto.epub', 'libros/roto.epub');
   const {plugin, calls} = makeBridge({
     chunkText: 'abc',
-    refuse: {[big.uri]: 'TOO_LARGE', [broken.uri]: 'READ_FAILED'},
+    refuse: {[denied.uri]: 'COPY_FAILED', [broken.uri]: 'READ_FAILED'},
   });
   const restore = stubFetch(null);
-  const {files, skipped} = await readNativeBooks([ok1, big, ok2, broken], plugin);
+  const {files, skipped} = await readNativeBooks([ok1, denied, ok2, broken], plugin);
   restore();
   check('mezcla: se importan los dos buenos', files.length === 2, `${files.length} libros`);
   check('mezcla: los dos omitidos se cuentan', skipped === 2, `${skipped} omitidos`);
@@ -154,15 +164,15 @@ const book = (name, path) => ({name, path, uri: `content://tree/${path}`});
   check('bloque atascado: cuenta como omitido', skipped === 1, `${skipped}`);
 }
 
-// 6. El tope sigue en la fuente del plugin: declarado y aplicado en los dos caminos.
+// 6. Sin tope de tamaño en la fuente del plugin, y la copia sigue por bloques.
 {
   const source = fs.readFileSync(PLUGIN_SOURCE, 'utf8');
+  check('plugin: no queda tope por libro', !/MAX_BOOK_BYTES/.test(source));
+  check('plugin: no rechaza nada por tamaño', !/TOO_LARGE/.test(source));
   check(
-    'plugin: el tope declarado es 64 MB',
-    /MAX_BOOK_BYTES = 64L \* 1024 \* 1024/.test(source)
+    'plugin: la copia sigue yendo por bloques de 64 KB',
+    /byte\[\] buffer = new byte\[64 \* 1024\]/.test(source)
   );
-  check('plugin: el tope se aplica al copiar', /copied > MAX_BOOK_BYTES/.test(source));
-  check('plugin: el tope se aplica al leer por bloques', /size > MAX_BOOK_BYTES/.test(source));
 }
 
 if (problems.length > 0) {
@@ -171,4 +181,4 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
-console.log('\nImportación nativa: URL, respaldo por bloques, tope y omitidos en orden.');
+console.log('\nImportación nativa: URL, respaldo por bloques, rechazos y omitidos en orden.');

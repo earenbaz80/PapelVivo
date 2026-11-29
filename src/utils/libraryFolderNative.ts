@@ -116,7 +116,7 @@ async function readCachedByUrl(path: string): Promise<Blob | null> {
 
 /**
  * Respaldo si la ruta local no responde: el plugin entrega la copia por bloques
- * de 1 MB y aquí se arma el archivo. El tope de 64 MB lo aplica el plugin.
+ * de 1 MB y aquí se arma el archivo. No hay tope de tamaño por libro.
  */
 async function readCachedByChunks(
   path: string,

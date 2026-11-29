@@ -47,8 +47,8 @@ public class LibraryFolderPlugin extends Plugin {
     private static final String[] BOOK_EXTENSIONS = {".epub", ".cbz", ".fb2", ".pdf", ".txt", ".md"};
     private static final int MAX_FILES = 250;
     private static final int MAX_DEPTH = 6;
-    /** Tope por libro: por encima no se copia y se avisa, en vez de arriesgar el WebView. */
-    private static final long MAX_BOOK_BYTES = 64L * 1024 * 1024;
+    // No hay tope de tamaño por libro: la copia va en bloques a disco y el
+    // archivo nunca se carga entero en memoria acá.
     private static final String CACHE_DIR = "library-import";
     /** Bloque del respaldo: 1 MB en base64 son ~1,4 MB de cadena, sin riesgo. */
     private static final int CHUNK_BYTES = 1024 * 1024;
@@ -176,7 +176,6 @@ public class LibraryFolderPlugin extends Plugin {
         // La ruta relativa también separa las copias de dos libros homónimos.
         File target = new File(directory, safeFileName(relativePath.replace('/', '_')));
 
-        long copied = 0;
         try (
             InputStream input = resolver.openInputStream(uri);
             OutputStream output = new FileOutputStream(target)
@@ -189,13 +188,6 @@ public class LibraryFolderPlugin extends Plugin {
             byte[] buffer = new byte[64 * 1024];
             int read;
             while ((read = input.read(buffer)) != -1) {
-                copied += read;
-                if (copied > MAX_BOOK_BYTES) {
-                    output.close();
-                    target.delete();
-                    call.reject("El archivo supera el límite de 64 MB", "TOO_LARGE");
-                    return;
-                }
                 output.write(buffer, 0, read);
             }
         } catch (SecurityException error) {
@@ -230,10 +222,6 @@ public class LibraryFolderPlugin extends Plugin {
             return;
         }
         long size = file.length();
-        if (size > MAX_BOOK_BYTES) {
-            call.reject("El archivo supera el límite de 64 MB", "TOO_LARGE");
-            return;
-        }
         Long requested = call.getLong("offset", 0L);
         long offset = requested == null ? 0 : Math.max(0, requested);
         if (offset >= size) {
