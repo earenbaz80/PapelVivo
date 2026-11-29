@@ -36,6 +36,14 @@ descomprimido—, que es lo que evita que un archivo pequeño agote la memoria a
 descomprimirse. Lo mismo vale para la carpeta del teléfono: el plugin copia por
 bloques y ya no rechaza ningún libro por peso. Las rutas del manifiesto se
 buscan con y sin `%20`.
+
+Antes de descomprimir nada, `src/utils/importMemory.ts` compara el peso del
+archivo con la memoria que el WebView declara libre (`performance.memory`): si
+abrirlo pide más de lo que hay, el libro se rechaza con un aviso que dice cuánto
+pesa, cuánto necesita y cuánto queda. Sigue sin haber un tope en bytes —el mismo
+libro entra en un teléfono con más memoria—; el pico se estima en tres veces el
+archivo para EPUB y CBZ (el ZIP y lo descomprimido viven a la vez) y en dos para
+PDF y FB2. Si el motor no declara memoria, no hay guarda: se intenta abrir.
 - **Diccionario offline multilingüe**: diez paquetes incluidos (ES, EN, DE, FR,
   IT, PT, CA, LA, JA, RU) que viajan dentro de la app, con búsqueda por lema y
   notas personales; ninguna consulta sale del dispositivo.

@@ -63,6 +63,7 @@ export interface UIStrings {
   libraryFolderSkipped: string;
   libraryFolderUnchanged: string;
   libraryFolderFailedTitle: string;
+  libraryFolderFailMemory: string;
   libraryFolderFailUnreadable: string;
   libraryFolderFailNoPermission: string;
   libraryFolderFailDamaged: string;
@@ -106,6 +107,7 @@ export interface UIStrings {
   bottomNavLabel: string;
   importErrorGeneric: string;
   importErrTooLarge: string;
+  importErrMemory: string;
   importErrNotZip: string;
   importErrNotEpub: string;
   importErrDrm: string;
@@ -654,6 +656,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderSkipped: 'No se pudieron importar: {count}.',
     libraryFolderUnchanged: 'Ya estaban al día: {count}.',
     libraryFolderFailedTitle: 'No se pudieron importar:',
+    libraryFolderFailMemory: 'no entra en la memoria del teléfono',
     libraryFolderFailUnreadable: 'no se pudo leer',
     libraryFolderFailNoPermission: 'sin permiso de lectura',
     libraryFolderFailDamaged: 'el archivo está dañado',
@@ -704,6 +707,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     bottomNavLabel: 'Navegación inferior',
     importErrorGeneric: 'No se pudo procesar el archivo seleccionado.',
     importErrTooLarge: 'El archivo es demasiado grande para abrirlo aquí: al descomprimirse pasaría de la memoria disponible. Divide el libro o reduce las imágenes.',
+    importErrMemory: 'Este libro pesa {size} y al abrirlo necesita unos {needed} de memoria; ahora hay {limit} disponibles. Dividilo en partes más chicas o importá las páginas como imágenes.',
     importErrNotZip: 'El archivo no es un EPUB válido: parece una descarga incompleta o un archivo renombrado. Vuelve a descargarlo.',
     importErrNotEpub: 'El ZIP no es un EPUB (falta el tipo application/epub+zip). Expórtalo de nuevo como EPUB 2 o 3.',
     importErrDrm: 'El EPUB tiene DRM y no se puede abrir aquí. Usa una copia sin protección.',
@@ -1253,6 +1257,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderSkipped: 'Could not be imported: {count}.',
     libraryFolderUnchanged: 'Already up to date: {count}.',
     libraryFolderFailedTitle: 'Could not be imported:',
+    libraryFolderFailMemory: 'does not fit in the phone memory',
     libraryFolderFailUnreadable: 'could not be read',
     libraryFolderFailNoPermission: 'no read permission',
     libraryFolderFailDamaged: 'the file is damaged',
@@ -1303,6 +1308,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     bottomNavLabel: 'Bottom navigation',
     importErrorGeneric: 'The selected file could not be processed.',
     importErrTooLarge: 'The file is too large to open here: decompressing it would exceed the available memory. Split the book or reduce the images.',
+    importErrMemory: 'This book weighs {size} and needs about {needed} of memory to open; {limit} is available right now. Split it into smaller parts or import the pages as images.',
     importErrNotZip: 'This file is not a valid EPUB: it looks like an incomplete download or a renamed file. Download it again.',
     importErrNotEpub: 'The ZIP is not an EPUB (missing application/epub+zip). Export it again as EPUB 2 or 3.',
     importErrDrm: 'This EPUB has DRM and cannot be opened here. Use a copy without protection.',
@@ -1850,6 +1856,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderSkipped: 'Nicht importiert: {count}.',
     libraryFolderUnchanged: 'Bereits aktuell: {count}.',
     libraryFolderFailedTitle: 'Nicht importiert:',
+    libraryFolderFailMemory: 'passt nicht in den Speicher des Telefons',
     libraryFolderFailUnreadable: 'konnte nicht gelesen werden',
     libraryFolderFailNoPermission: 'keine Leseberechtigung',
     libraryFolderFailDamaged: 'die Datei ist beschädigt',
@@ -1900,6 +1907,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     bottomNavLabel: 'Untere Navigation',
     importErrorGeneric: 'Die ausgewählte Datei konnte nicht verarbeitet werden.',
     importErrTooLarge: 'Die Datei ist zu groß, um sie hier zu öffnen: beim Entpacken würde sie den verfügbaren Speicher überschreiten. Teile das Buch auf oder reduziere die Bilder.',
+    importErrMemory: 'Dieses Buch wiegt {size} und braucht zum Öffnen etwa {needed} Speicher; verfügbar sind gerade {limit}. Teile es in kleinere Teile auf oder importiere die Seiten als Bilder.',
     importErrNotZip: 'Die Datei ist kein gültiges EPUB: vermutlich ein unvollständiger Download oder eine umbenannte Datei. Lade sie erneut herunter.',
     importErrNotEpub: 'Das ZIP ist kein EPUB (application/epub+zip fehlt). Exportiere es erneut als EPUB 2 oder 3.',
     importErrDrm: 'Dieses EPUB hat DRM und lässt sich hier nicht öffnen. Verwende eine ungeschützte Kopie.',
@@ -2451,6 +2459,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderSkipped: 'Non importés : {count}.',
     libraryFolderUnchanged: 'Déjà à jour : {count}.',
     libraryFolderFailedTitle: 'Non importés :',
+    libraryFolderFailMemory: 'ne tient pas dans la mémoire du téléphone',
     libraryFolderFailUnreadable: 'n’a pas pu être lu',
     libraryFolderFailNoPermission: 'pas d’autorisation de lecture',
     libraryFolderFailDamaged: 'le fichier est endommagé',
@@ -2501,6 +2510,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     bottomNavLabel: 'Navigation inférieure',
     importErrorGeneric: 'Impossible de traiter le fichier sélectionné.',
     importErrTooLarge: "Le fichier est trop volumineux pour être ouvert ici : le décompresser dépasserait la mémoire disponible. Divisez le livre ou réduisez les images.",
+    importErrMemory: "Ce livre pèse {size} et demande environ {needed} de mémoire à l’ouverture ; il y a {limit} disponible en ce moment. Divisez-le en parties plus petites ou importez les pages comme images.",
     importErrNotZip: 'Ce fichier n’est pas un EPUB valide : téléchargement incomplet ou fichier renommé. Téléchargez-le à nouveau.',
     importErrNotEpub: 'Le ZIP n’est pas un EPUB (type application/epub+zip absent). Exportez-le à nouveau en EPUB 2 ou 3.',
     importErrDrm: 'Cet EPUB est protégé par DRM et ne peut pas être ouvert ici. Utilisez une copie sans protection.',
@@ -3051,6 +3061,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderSkipped: 'Non importati: {count}.',
     libraryFolderUnchanged: 'Già aggiornati: {count}.',
     libraryFolderFailedTitle: 'Non importati:',
+    libraryFolderFailMemory: 'non entra nella memoria del telefono',
     libraryFolderFailUnreadable: 'non è stato possibile leggerlo',
     libraryFolderFailNoPermission: 'nessun permesso di lettura',
     libraryFolderFailDamaged: 'il file è danneggiato',
@@ -3101,6 +3112,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     bottomNavLabel: 'Navigazione inferiore',
     importErrorGeneric: 'Impossibile elaborare il file selezionato.',
     importErrTooLarge: 'Il file è troppo grande per essere aperto qui: decomprimerlo supererebbe la memoria disponibile. Dividi il libro o riduci le immagini.',
+    importErrMemory: 'Questo libro pesa {size} e per aprirlo servono circa {needed} di memoria; al momento ce ne sono {limit} disponibili. Dividilo in parti più piccole o importa le pagine come immagini.',
     importErrNotZip: 'Il file non è un EPUB valido: download incompleto o file rinominato. Scaricalo di nuovo.',
     importErrNotEpub: 'Lo ZIP non è un EPUB (manca application/epub+zip). Esportalo di nuovo come EPUB 2 o 3.',
     importErrDrm: 'Questo EPUB ha il DRM e non può essere aperto qui. Usa una copia senza protezione.',
@@ -3651,6 +3663,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     libraryFolderSkipped: 'Não importados: {count}.',
     libraryFolderUnchanged: 'Já estavam atualizados: {count}.',
     libraryFolderFailedTitle: 'Não importados:',
+    libraryFolderFailMemory: 'não cabe na memória do telefone',
     libraryFolderFailUnreadable: 'não foi possível ler',
     libraryFolderFailNoPermission: 'sem permissão de leitura',
     libraryFolderFailDamaged: 'o ficheiro está danificado',
@@ -3701,6 +3714,7 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     bottomNavLabel: 'Navegação inferior',
     importErrorGeneric: 'Não foi possível processar o ficheiro selecionado.',
     importErrTooLarge: 'O ficheiro é demasiado grande para o abrir aqui: ao descomprimir passaria da memória disponível. Divide o livro ou reduz as imagens.',
+    importErrMemory: 'Este livro pesa {size} e, para o abrir, precisa de cerca de {needed} de memória; neste momento há {limit} disponíveis. Divide-o em partes mais pequenas ou importa as páginas como imagens.',
     importErrNotZip: 'O ficheiro não é um EPUB válido: descarregamento incompleto ou ficheiro renomeado. Transfere-o novamente.',
     importErrNotEpub: 'O ZIP não é um EPUB (falta application/epub+zip). Exporta-o novamente como EPUB 2 ou 3.',
     importErrDrm: 'Este EPUB tem DRM e não pode ser aberto aqui. Usa uma cópia sem proteção.',

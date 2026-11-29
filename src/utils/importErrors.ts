@@ -11,18 +11,27 @@ export type ImportErrorCode =
   | 'corrupt'
   | 'empty'
   | 'no-text'
+  | 'memory'
   | 'unsupported';
 
 export class ImportError extends Error {
   readonly code: ImportErrorCode;
   /** Dato técnico corto (nombre de la entrada que falló, tamaño real, etc.). */
   readonly detail?: string;
+  /** Valores para los marcadores `{size}`, `{needed}`… del texto traducido. */
+  readonly params?: Record<string, string>;
 
-  constructor(code: ImportErrorCode, message: string, detail?: string) {
+  constructor(
+    code: ImportErrorCode,
+    message: string,
+    detail?: string,
+    params?: Record<string, string>
+  ) {
     super(message);
     this.name = 'ImportError';
     this.code = code;
     this.detail = detail;
+    this.params = params;
   }
 }
 

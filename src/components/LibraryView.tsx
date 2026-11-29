@@ -198,6 +198,7 @@ const IMPORT_ERROR_KEYS: Record<ImportErrorCode, keyof UIStrings> = {
   corrupt: 'importErrCorrupt',
   empty: 'importErrEmpty',
   'no-text': 'importErrNoText',
+  memory: 'importErrMemory',
   unsupported: 'importErrUnsupported',
 };
 
@@ -1232,7 +1233,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     } catch (err) {
       setImportError(
         err instanceof ImportError
-          ? ui[IMPORT_ERROR_KEYS[err.code]]
+          ? fill(ui[IMPORT_ERROR_KEYS[err.code]], err.params ?? {})
           : err instanceof Error
           ? err.message
           : ui.importErrorGeneric
@@ -1334,9 +1335,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         nextIndex = rememberBooks(nextIndex, [
           fingerprintOf(folderName, fingerprint(path, file)),
         ]);
-      } catch {
-        // Un archivo dañado no debe impedir los demás de la carpeta.
-        failures.push({name: file.name, path, reason: 'damaged'});
+      } catch (error) {
+        // Un archivo dañado no debe impedir los demás de la carpeta, y el que no
+        // entra en memoria se informa como tal, no como dañado.
+        const memory =
+          error instanceof ImportError && error.code === 'memory' ? 'memory' : 'damaged';
+        failures.push({name: file.name, path, reason: memory});
       }
     }
     saveFolderIndex(nextIndex);
@@ -2219,6 +2223,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 labels={{
                   title: ui.libraryFolderFailedTitle,
                   pick: ui.libraryFolderPickFailed,
+                  memory: ui.libraryFolderFailMemory,
                   unreadable: ui.libraryFolderFailUnreadable,
                   'no-permission': ui.libraryFolderFailNoPermission,
                   damaged: ui.libraryFolderFailDamaged,
@@ -2734,6 +2739,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 labels={{
                   title: ui.libraryFolderFailedTitle,
                   pick: ui.libraryFolderPickFailed,
+                  memory: ui.libraryFolderFailMemory,
                   unreadable: ui.libraryFolderFailUnreadable,
                   'no-permission': ui.libraryFolderFailNoPermission,
                   damaged: ui.libraryFolderFailDamaged,

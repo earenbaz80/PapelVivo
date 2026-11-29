@@ -5,7 +5,7 @@
  *   bun scripts/check-folder-failures.mjs
  *
  * Antes sólo se contaban. Ahora cada libro que falla viaja con su nombre y su
- * motivo (no se pudo leer, sin permiso, dañado), para poder
+ * motivo (no cabe en memoria, no se pudo leer, sin permiso, dañado), para poder
  * mostrarlo y ofrecer el selector de archivos sueltos. Aquí se ejercita el
  * mapeo de los códigos del plugin y que un fallo no frene al resto.
  */
@@ -129,11 +129,12 @@ globalThis.fetch = originalFetch;
   );
 }
 
-// 6. Los seis textos de los fallos están en los seis idiomas.
+// 6. Los siete textos de los fallos están en los seis idiomas.
 {
   const source = fs.readFileSync(TRANSLATIONS, 'utf8');
   const keys = [
     'libraryFolderFailedTitle',
+    'libraryFolderFailMemory',
     'libraryFolderFailUnreadable',
     'libraryFolderFailNoPermission',
     'libraryFolderFailDamaged',

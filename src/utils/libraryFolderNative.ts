@@ -166,6 +166,8 @@ async function readNativeBook(
 }
 
 export type ImportFailureReason =
+  /** El libro no entra en la memoria del WebView (ver `importMemory`). */
+  | 'memory'
   | 'unreadable'
   | 'no-permission'
   | 'damaged'

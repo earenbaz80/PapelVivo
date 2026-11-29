@@ -5,6 +5,7 @@ import {
   assertZipWithinLimits,
   hasZipSignature,
 } from './importErrors';
+import { assertFitsMemory } from './importMemory';
 
 /**
  * Tapa de reemplazo para libros importados sin portada. Es un SVG propio del
@@ -249,12 +250,15 @@ async function extractEpubCover(
 }
 
 async function importEpub(file: File, ui: UIStrings): Promise<BookItem> {
-  // 1) Un archivo vacío no es un libro: no hay nada que descomprimir.
+  // 1) Si no entra en la memoria del teléfono, se corta acá y se avisa: un
+  //    EPUB que el WebView no puede tener abierto cierra la app sin mensaje.
+  assertFitsMemory(file.size, 'EPUB');
+  // 2) Un archivo vacío no es un libro: no hay nada que descomprimir.
   if (file.size === 0) {
     throw new ImportError('corrupt', 'El archivo está vacío (0 bytes). Vuelve a descargarlo o expórtalo de nuevo.');
   }
 
-  // 2) Firma ZIP: un EPUB es un ZIP. Esto descarta .epub renombrados o descargas
+  // 3) Firma ZIP: un EPUB es un ZIP. Esto descarta .epub renombrados o descargas
   //    incompletas (HTML de error, PDF, etc.) sin intentar descomprimir.
   if (!(await hasZipSignature(file))) {
     throw new ImportError(
@@ -275,10 +279,10 @@ async function importEpub(file: File, ui: UIStrings): Promise<BookItem> {
     );
   }
 
-  // 3) Límites del contenedor: entradas y tamaño declarado (anti zip-bomb).
+  // 4) Límites del contenedor: entradas y tamaño declarado (anti zip-bomb).
   assertZipWithinLimits(zip, 'EPUB');
 
-  // 4) Metadatos mínimos: tipo MIME y contenedor.
+  // 5) Metadatos mínimos: tipo MIME y contenedor.
   const mimeType = (await zip.file('mimetype')?.async('string'))?.trim();
   if (!mimeType || !mimeType.startsWith('application/epub+zip')) {
     throw new ImportError(
@@ -431,8 +435,9 @@ async function importEpub(file: File, ui: UIStrings): Promise<BookItem> {
 }
 
 async function importCbz(file: File, ui: UIStrings): Promise<BookItem> {
-  // Mismas guardas que el EPUB antes de descomprimir una sola página: firma
-  // ZIP, cantidad de entradas y suma declarada.
+  // Mismas guardas que el EPUB antes de descomprimir una sola página: memoria,
+  // firma ZIP, cantidad de entradas y suma declarada.
+  assertFitsMemory(file.size, 'CBZ');
   if (file.size === 0) {
     throw new Error('El archivo CBZ está vacío (0 bytes). Vuelve a descargarlo.');
   }
@@ -519,6 +524,7 @@ function extractFb2SectionBlocks(sectionEl: Element, out: ContentBlock[]): void 
 }
 
 async function importFb2(file: File, ui: UIStrings): Promise<BookItem> {
+  assertFitsMemory(file.size, 'FB2');
   const xmlText = await decodeXmlWithDeclaredEncoding(file);
   const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
   if (doc.querySelector('parsererror')) {
@@ -612,6 +618,7 @@ async function importFb2(file: File, ui: UIStrings): Promise<BookItem> {
 }
 
 async function importPdf(file: File, ui: UIStrings): Promise<BookItem> {
+  assertFitsMemory(file.size, 'PDF');
   const pdfjsLib = await loadPdfJs();
   const bytes = new Uint8Array(await file.arrayBuffer());
   const loadingTask = pdfjsLib.getDocument({ data: bytes });
