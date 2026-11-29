@@ -12,6 +12,15 @@
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {readNativeBooks} from '../src/utils/libraryFolderNative.ts';
+import {
+  fingerprintOf,
+  indexKey,
+  isImportBlocked,
+  isUnchanged,
+  pendingBooks,
+  recordImportFailure,
+  rememberBooks,
+} from '../src/utils/libraryIndex.ts';
 
 const PLUGIN_SOURCE = fileURLToPath(
   new URL('../android/app/src/main/java/com/papelvivo/app/LibraryFolderPlugin.java', import.meta.url)
@@ -146,6 +155,72 @@ globalThis.fetch = originalFetch;
     // Una en la interfaz de tipos y una por idioma.
     check(`${key}: declarada y traducida a seis idiomas`, count === 7, `${count} apariciones`);
   }
+}
+
+// 7. El índice recuerda el fallo con su huella y su motivo, y deja de copiarlo.
+{
+  const folder = 'Biblioteca';
+  const huge = {
+    path: 'pdfs/enorme.pdf',
+    name: 'enorme.pdf',
+    size: 200 * 1024 * 1024,
+    modified: 1_700_000_300_000,
+  };
+  const index = recordImportFailure({}, folder, huge, 'memory');
+  const saved = index[indexKey(folder, huge.path)];
+  check('índice: guarda el motivo', saved?.failure?.reason === 'memory', saved?.failure?.reason);
+  check(
+    'índice: guarda la huella del archivo (tamaño y fecha)',
+    saved?.failure?.size === huge.size && saved?.failure?.modified === huge.modified
+  );
+  check(
+    'índice: un solo fallo alcanza para no copiarlo otra vez',
+    isImportBlocked(saved, huge) && pendingBooks(folder, [huge], index).length === 0,
+    `${saved?.failure?.attempts} intento(s)`
+  );
+  check('índice: un fallo no cuenta como importado', !isUnchanged(saved, huge));
+  const roundTrip = JSON.parse(JSON.stringify(index));
+  check(
+    'índice: el motivo y la huella sobreviven a guardarse',
+    isImportBlocked(roundTrip[indexKey(folder, huge.path)], huge)
+  );
+  check(
+    'índice: si el archivo cambia de tamaño o fecha se reintenta',
+    pendingBooks(folder, [{...huge, size: huge.size + 1}], index).length === 1 &&
+      pendingBooks(folder, [{...huge, modified: huge.modified + 1}], index).length === 1
+  );
+  check(
+    'índice: sin tamaño informado nunca se bloquea',
+    pendingBooks(folder, [{...huge, size: -1}], index).length === 1
+  );
+  check(
+    'índice: el fallo no pisa el id ni la portada',
+    recordImportFailure(
+      rememberBooks({}, [{...fingerprintOf(folder, huge, 'book-abc'), coverRetried: true}]),
+      folder,
+      huge,
+      'damaged'
+    )[indexKey(folder, huge.path)].bookId === 'book-abc'
+  );
+}
+
+// 8. Lo que falla al copiarse también queda anotado, no sólo lo que falla al abrirse.
+{
+  const view = fs.readFileSync(new URL('../src/components/LibraryView.tsx', import.meta.url), 'utf8');
+  check('pantalla: hay un lugar que anota los fallos de copia', /const rememberReadFailures = \(/.test(view));
+  check(
+    'pantalla: se anotan al elegir la carpeta y al releerla',
+    /rememberReadFailures\(folder\.name, pending, failures\)/.test(view) &&
+      /rememberReadFailures\(nativeFolder\.name, pending, failures\)/.test(view)
+  );
+  check(
+    'pantalla: el fallo de copia lleva la huella del listado',
+    /index = recordImportFailure\(index, folderName, ref, failure\.reason\)/.test(view)
+  );
+  check(
+    'pantalla: no se esperan varios intentos para dejar de copiar',
+    !/MAX_IMPORT_ATTEMPTS/.test(view)
+  );
 }
 
 if (problems.length > 0) {

@@ -14,13 +14,8 @@
  */
 
 /** Ventana que se lee de cada extremo. Suficiente para distinguir ediciones. */
-export const CONTENT_WINDOW_BYTES = 64 * 1024;
-
-export const CONTENT_ID_PREFIX = 'book-';
-
-export function isContentBookId(id: string | null | undefined): boolean {
-  return Boolean(id && id.startsWith(CONTENT_ID_PREFIX));
-}
+const CONTENT_WINDOW_BYTES = 64 * 1024;
+const CONTENT_ID_PREFIX = 'book-';
 
 function toHex(bytes: Uint8Array): string {
   let out = '';
@@ -29,36 +24,18 @@ function toHex(bytes: Uint8Array): string {
 }
 
 /**
- * Respaldo determinista si el entorno no tiene `crypto.subtle` (WebView viejo):
- * FNV-1a de 48 bits sobre los mismos bytes. Android y los navegadores actuales
- * usan SHA-256, que es el camino normal.
+ * Sin `crypto.subtle` no hay id de contenido: sólo falta en contextos no
+ * seguros (http fuera de localhost). Ahí se sigue con el id por ruta y la
+ * próxima relectura en la app lo migra. Un segundo algoritmo daría otros ids
+ * para el mismo archivo y rompería la detección de duplicados, así que no hay
+ * respaldo casero.
  */
-function fallbackDigest(bytes: Uint8Array): Uint8Array {
-  let hash = 0xcbf29ce484222325n;
-  const prime = 0x100000001b3n;
-  const mask = 0xffffffffffffn;
-  for (const byte of bytes) {
-    hash = (hash ^ BigInt(byte)) * prime;
-    hash &= 0xffffffffffffffffn;
-  }
-  const value = hash & mask;
-  return new Uint8Array([
-    Number((value >> 40n) & 0xffn),
-    Number((value >> 32n) & 0xffn),
-    Number((value >> 24n) & 0xffn),
-    Number((value >> 16n) & 0xffn),
-    Number((value >> 8n) & 0xffn),
-    Number(value & 0xffn),
-  ]);
-}
-
 async function digest(bytes: Uint8Array): Promise<Uint8Array> {
   const subtle = globalThis.crypto?.subtle;
-  if (subtle) {
-    const result = await subtle.digest('SHA-256', bytes as unknown as BufferSource);
-    return new Uint8Array(result);
-  }
-  return fallbackDigest(bytes);
+  if (!subtle) throw new Error('crypto.subtle no disponible');
+  return new Uint8Array(
+    await subtle.digest('SHA-256', bytes as unknown as BufferSource)
+  );
 }
 
 /** Id de contenido a partir del tamaño y las dos ventanas ya leídas. */
@@ -69,7 +46,7 @@ export async function contentBookIdFromParts(
 ): Promise<string> {
   const buffer = new Uint8Array(8 + head.length + tail.length);
   const view = new DataView(buffer.buffer);
-  // Tamano en 8 bytes grandes; el contenido lo distinguen las ventanas.
+  // El tamaño va en 8 bytes grandes; el contenido lo distinguen las ventanas.
   view.setBigUint64(0, BigInt(Math.max(0, Math.trunc(size))));
   buffer.set(head, 8);
   buffer.set(tail, 8 + head.length);
@@ -105,9 +82,7 @@ export function contentBookIdFromBase64(
  */
 export async function contentBookIdFromFile(file: File): Promise<string> {
   const size = file.size;
-  const head = new Uint8Array(
-    await file.slice(0, CONTENT_WINDOW_BYTES).arrayBuffer()
-  );
+  const head = new Uint8Array(await file.slice(0, CONTENT_WINDOW_BYTES).arrayBuffer());
   const tail =
     size > CONTENT_WINDOW_BYTES
       ? new Uint8Array(

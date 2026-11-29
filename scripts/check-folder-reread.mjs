@@ -15,8 +15,10 @@ import {
   fingerprintOf,
   forgetBooks,
   indexKey,
+  isImportBlocked,
   isUnchanged,
   pendingBooks,
+  recordImportFailure,
   rememberBooks,
 } from '../src/utils/libraryIndex.ts';
 import {readNativeBooks} from '../src/utils/libraryFolderNative.ts';
@@ -159,6 +161,82 @@ check('relectura: los sin cambios se cuentan', rescan.length - pending.length ==
   check(
     'plugin: los libros sueltos también traen size y modified',
     /fileSize\(uri\)/.test(source) && /fileModified\(uri\)/.test(source)
+  );
+}
+
+// 7. Un archivo que ya falló no se vuelve a copiar en cada relectura.
+{
+  const huge = book('pdfs/enorme.pdf', 200 * 1024 * 1024, 1_700_000_300_000);
+  const withFailure = recordImportFailure(index, FOLDER, huge, 'memory');
+  const saved = withFailure[indexKey(FOLDER, huge.path)];
+  check(
+    'fallo: se guarda el motivo y los intentos',
+    saved?.failure?.reason === 'memory' && saved?.failure?.attempts === 1,
+    JSON.stringify(saved?.failure)
+  );
+  check(
+    'fallo: el intento guarda la huella del archivo',
+    saved?.failure?.size === huge.size && saved?.failure?.modified === huge.modified
+  );
+  check(
+    'fallo: con el fallo anotado ya no está pendiente',
+    pendingBooks(FOLDER, [huge], withFailure).length === 0
+  );
+  check('fallo: la entrada queda bloqueada', isImportBlocked(saved, huge));
+  check(
+    'fallo: si el archivo cambia de tamaño se reintenta',
+    !isImportBlocked(saved, {...huge, size: huge.size + 1}) &&
+      pendingBooks(FOLDER, [{...huge, size: huge.size + 1}], withFailure).length === 1
+  );
+  check(
+    'fallo: si se reescribe con otra fecha se reintenta',
+    !isImportBlocked(saved, {...huge, modified: huge.modified + 1})
+  );
+  check(
+    'fallo: sin tamaño informado nunca se bloquea',
+    !isImportBlocked(saved, {...huge, size: -1}) &&
+      pendingBooks(FOLDER, [{...huge, size: -1}], withFailure).length === 1
+  );
+  check(
+    'fallo: el motivo no pisa el resto de la entrada',
+    recordImportFailure(
+      rememberBooks({}, [{...fingerprintOf(FOLDER, huge, 'book-abc'), coverRetried: true}]),
+      FOLDER,
+      huge,
+      'damaged'
+    )[indexKey(FOLDER, huge.path)].bookId === 'book-abc'
+  );
+  const imported = rememberBooks(withFailure, [
+    fingerprintOf(FOLDER, huge, 'book-abc'),
+  ])[indexKey(FOLDER, huge.path)];
+  check('fallo: al importarse, la marca se borra', imported.failure === undefined);
+  check(
+    'fallo: los bloqueados no se copian',
+    (await readNativeBooks(pendingBooks(FOLDER, [huge], withFailure), {copyToCache: async () => { throw new Error('no debería copiarse'); }})).skipped === 0
+  );
+}
+
+// 8. La pantalla sigue diciendo el motivo, y el error se anota al fallar.
+{
+  const view = fs.readFileSync(
+    fileURLToPath(new URL('../src/components/LibraryView.tsx', import.meta.url)),
+    'utf8'
+  );
+  check(
+    'pantalla: el fallo se anota en el índice',
+    /nextIndex = recordImportFailure\(nextIndex, folderName, fingerprint\(path, file\), memory\)/.test(
+      view
+    )
+  );
+  check(
+    'pantalla: los bloqueados se listan sin copiarse',
+    /const blocked = options\.incremental === false \? \[\] : supported\.filter\(isBlocked\)/.test(view) &&
+      /reason: entryOf\(file\)\?\.failure\?\.reason/.test(view)
+  );
+  check(
+    'pantalla: la carpeta nativa los informa sin leerlos',
+    (view.match(/const blocked = blockedImportFailures\(/g) ?? []).length === 2 &&
+      (view.match(/failures: \[\.\.\.failures, \.\.\.blocked\]/g) ?? []).length === 2
   );
 }
 

@@ -58,28 +58,38 @@ function installMemoryIndexedDb() {
     return bases.get(name);
   };
 
-  const transaccion = (storeName, name) => {
+  // Una transacción puede abarcar varios stores (`['books', 'contents']`),
+  // como la API real: cada `objectStore(nombre)` opera sobre su propio mapa y
+  // las escrituras se ven al instante dentro de la transacción.
+  const transaccion = (storeNames, name) => {
     const data = base(name);
-    if (!data.has(storeName)) data.set(storeName, new Map());
-    const store = data.get(storeName);
-    const pendientes = [];
+    const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+    for (const storeName of names) {
+      if (!data.has(storeName)) data.set(storeName, new Map());
+    }
     const tx = { error: null, oncomplete: null, onerror: null };
-    tx.objectStore = () => ({
-      put: (record) => pendientes.push(() => store.set(record.id, record)),
-      delete: (id) => pendientes.push(() => store.delete(id)),
-      getAll: () => {
-        const req = { result: undefined, error: null, onsuccess: null, onerror: null };
-        pendientes.push(() => {
-          req.result = [...store.values()];
-        });
-        queueMicrotask(() => req.onsuccess?.());
-        return req;
-      },
-    });
-    queueMicrotask(() => {
-      for (const op of pendientes) op();
-      queueMicrotask(() => tx.oncomplete?.());
-    });
+    queueMicrotask(() => tx.oncomplete?.());
+    tx.objectStore = (storeName) => {
+      const store = data.get(storeName);
+      return {
+        put: (record) => {
+          store.set(record.id, record);
+        },
+        delete: (id) => {
+          store.delete(id);
+        },
+        get: (id) => {
+          const req = { result: store.get(id), error: null, onsuccess: null, onerror: null };
+          queueMicrotask(() => req.onsuccess?.());
+          return req;
+        },
+        getAll: () => {
+          const req = { result: [...store.values()], error: null, onsuccess: null, onerror: null };
+          queueMicrotask(() => req.onsuccess?.());
+          return req;
+        },
+      };
+    };
     return tx;
   };
 

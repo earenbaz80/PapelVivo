@@ -9,6 +9,8 @@
  * El índice es una comodidad y nada más: si se pierde, o el navegador no deja
  * escribir, todo se reimporta como siempre y la biblioteca no se entera.
  */
+import type {BookIdRename} from './bookIdMigration';
+import type {ImportFailureReason} from './libraryFolderNative';
 import {folderBookId} from './libraryFolder';
 
 export interface FolderIndexEntry {
@@ -38,6 +40,22 @@ export interface FolderIndexEntry {
    * no tenga portada, para no volver a leerlo en cada pasada de la carpeta.
    */
   coverRetried?: boolean;
+  /**
+   * El último intento de importarlo falló. Se guarda el motivo y la huella de
+   * ese intento: un archivo que cambia se vuelve a probar, y uno que falla
+   * siempre deja de copiarse.
+   */
+  failure?: RecordedFailure;
+}
+
+export interface RecordedFailure {
+  reason: ImportFailureReason;
+  /** Tamaño del archivo que falló; -1 si el proveedor no lo informa. */
+  size: number;
+  /** Fecha del archivo que falló; 0 si el proveedor no la informa. */
+  modified: number;
+  /** Cuántas veces falló con esta huella. Informativo: no hace esperar. */
+  attempts: number;
 }
 
 export type FolderIndex = Record<string, FolderIndexEntry>;
@@ -78,22 +96,35 @@ export function saveFolderIndex(index: FolderIndex): void {
 }
 
 /**
- * Mismo tamaño y misma fecha: el libro no cambió.
+ * Misma huella que el archivo: mismo tamaño y misma fecha.
  *
- * Sin tamaño informado no se saltea nada: es la única señal que siempre está.
+ * Sin tamaño informado no hay coincidencia: es la única señal que siempre está.
  * Sin fecha (0), alcanza con que el tamaño coincida.
+ */
+function sameFingerprint(
+  size: number,
+  modified: number,
+  book: BookFingerprint
+): boolean {
+  const bookSize = typeof book.size === 'number' ? book.size : -1;
+  if (bookSize < 0 || size < 0 || size !== bookSize) return false;
+  const bookModified = typeof book.modified === 'number' ? book.modified : 0;
+  if (bookModified > 0 && modified > 0) return modified === bookModified;
+  return true;
+}
+
+/**
+ * El libro ya está en la biblioteca con el mismo tamaño y la misma fecha.
+ *
+ * Una entrada con fallo no cuenta: el archivo no está importado, así que hay
+ * que volver a intentarlo (o dejarlo bloqueado, ver `isImportBlocked`).
  */
 export function isUnchanged(
   entry: FolderIndexEntry | undefined,
   book: BookFingerprint
 ): boolean {
-  if (!entry) return false;
-  const size = typeof book.size === 'number' ? book.size : -1;
-  if (size < 0 || entry.size < 0) return false;
-  if (entry.size !== size) return false;
-  const modified = typeof book.modified === 'number' ? book.modified : 0;
-  if (modified > 0 && entry.modified > 0) return entry.modified === modified;
-  return true;
+  if (!entry || entry.failure) return false;
+  return sameFingerprint(entry.size, entry.modified, book);
 }
 
 /**
@@ -122,6 +153,41 @@ export function needsContentId(entry: FolderIndexEntry | undefined): boolean {
 }
 
 /**
+ * Adopta ids de contenido en el índice de una carpeta.
+ *
+ * Es el mismo trámite en los dos caminos que identifican archivos —el listado
+ * nativo, que lee las ventanas en el plugin, y la importación, que las lee del
+ * `File`—: guardar el id nuevo en la entrada y decir qué libros de la biblioteca
+ * tienen que mudarse. El libro con el id viejo tiene que existir y el id nuevo
+ * no puede estar ocupado: si lo está, ese otro libro manda.
+ */
+export function adoptContentIds(
+  index: FolderIndex,
+  folderName: string,
+  found: Array<{path: string; contentId: string}>,
+  libraryIds: Set<string>
+): {index: FolderIndex; renames: BookIdRename[]} {
+  let next = index;
+  const renames: BookIdRename[] = [];
+  for (const {path, contentId} of found) {
+    const key = indexKey(folderName, path);
+    const entry = next[key];
+    if (!entry) continue;
+    if (entry.contentId !== contentId || entry.bookId !== contentId) {
+      next = {...next, [key]: {...entry, bookId: contentId, contentId}};
+    }
+    if (
+      entry.bookId !== contentId &&
+      libraryIds.has(entry.bookId) &&
+      !libraryIds.has(contentId)
+    ) {
+      renames.push({from: entry.bookId, to: contentId});
+    }
+  }
+  return {index: next, renames};
+}
+
+/**
  * Ids de contenido que aparecen más de una vez en el índice: el mismo archivo en
  * dos carpetas (o dos veces en la misma).
  */
@@ -136,15 +202,94 @@ export function duplicateContentIds(index: FolderIndex): string[] {
   return [...duplicates];
 }
 
+/** De dónde sale el duplicado que impide importar un archivo. */
+export type DuplicateImport = {kind: 'folder'; owner: string} | {kind: 'library'};
+
+/**
+ * ¿Este archivo ya está, antes de copiarlo?
+ *
+ * Dos señales, en ese orden: otra ruta de la misma carpeta ya tiene ese
+ * contenido —el índice dice quién es el dueño—, o la biblioteca ya tiene ese
+ * id de contenido, porque el mismo archivo entró desde otra carpeta o desde
+ * «abrir con».
+ *
+ * La ruta dueña releída no es duplicada de sí misma: sin eso, releer la carpeta
+ * marcaría todo como repetido. Las entradas que ya quedaron marcadas
+ * `duplicateOf` no son dueñas de nada, y sin id de contenido no hay nada que
+ * comparar todavía (se copia y se decide al importar).
+ */
+export function duplicateImportOf(
+  index: FolderIndex,
+  folder: string,
+  book: {path: string; contentId?: string | null},
+  libraryIds: ReadonlySet<string>
+): DuplicateImport | null {
+  const contentId = book.contentId;
+  if (!contentId) return null;
+  let owner: string | undefined;
+  for (const entry of Object.values(index)) {
+    if (entry.folder !== folder) continue;
+    if (entry.duplicateOf) continue;
+    if (entry.contentId === contentId) owner = entry.path;
+  }
+  if (owner) return owner === book.path ? null : {kind: 'folder', owner};
+  return libraryIds.has(contentId) ? {kind: 'library'} : null;
+}
+
+/**
+ * Deja anotado que un libro falló, con el motivo y la huella del intento.
+ * Mantiene el resto de la entrada: el id y la portada no se pierden.
+ */
+export function recordImportFailure(
+  index: FolderIndex,
+  folder: string,
+  book: BookFingerprint,
+  reason: ImportFailureReason
+): FolderIndex {
+  const key = indexKey(folder, book.path);
+  const entry = index[key] ?? fingerprintOf(folder, book);
+  const attempts = (entry.failure?.attempts ?? 0) + 1;
+  return {
+    ...index,
+    [key]: {
+      ...entry,
+      failure: {
+        reason,
+        size: typeof book.size === 'number' ? book.size : -1,
+        modified: typeof book.modified === 'number' ? book.modified : 0,
+        attempts,
+      },
+    },
+  };
+}
+
+/**
+ * Este archivo ya falló y sigue siendo el mismo: no se copia de nuevo.
+ *
+ * Basta un fallo anotado: copiar enteros cientos de MB para volver a fallar es
+ * justo lo que se quiere evitar. Con otra huella se reintenta, y sin tamaño
+ * informado también —es la única señal que siempre está—. El motivo queda
+ * guardado para seguir diciéndolo en pantalla.
+ */
+export function isImportBlocked(
+  entry: FolderIndexEntry | undefined,
+  book: BookFingerprint
+): boolean {
+  const failure = entry?.failure;
+  if (!failure) return false;
+  return sameFingerprint(failure.size, failure.modified, book);
+}
+
 /** Libros de la carpeta que hay que volver a copiar y parsear. */
 export function pendingBooks<T extends BookFingerprint>(
   folder: string,
   books: T[],
   index: FolderIndex
 ): T[] {
-  return books.filter(
-    (book) => !isUnchanged(index[indexKey(folder, book.path)], book)
-  );
+  return books.filter((book) => {
+    const entry = index[indexKey(folder, book.path)];
+    return !isUnchanged(entry, book) && !isImportBlocked(entry, book);
+  });
 }
 
 export function rememberBooks(

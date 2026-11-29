@@ -11,6 +11,7 @@
 import {Capacitor, registerPlugin} from '@capacitor/core';
 import type {BookItem} from '../types/reader';
 import {contentBookIdFromBase64} from './bookIdentity';
+import {nativePathOfUrl} from './nativePaths';
 
 export interface NativeFolderRef {
   name: string;
@@ -77,6 +78,17 @@ export interface LibraryFolderPlugin {
     dir?: string;
     merged?: boolean;
   }>;
+  /** Libro que abrió la app desde fuera; se entrega una sola vez. */
+  takeOpenedBook(): Promise<NativeBookRef | {canceled: true}>;
+  addListener(
+    eventName: 'openedBook',
+    listener: (book: NativeBookRef) => void
+  ): Promise<OpenedBookListener>;
+}
+
+/** Permite dejar de escuchar los libros que llegan desde otra app. */
+export interface OpenedBookListener {
+  remove(): Promise<void> | void;
 }
 
 const LibraryFolder = registerPlugin<LibraryFolderPlugin>('LibraryFolder');
@@ -153,22 +165,15 @@ export function nativeFileUrl(path: string): string {
   return Capacitor.convertFileSrc(path);
 }
 
-/** Vuelta atrás de `convertFileSrc`: la ruta local de una URL servida. */
-export function nativePathOfUrl(url: string): string | null {
-  const marker = '/_capacitor_file_';
-  const at = url.indexOf(marker);
-  if (at < 0) return null;
-  try {
-    // La barra inicial es parte de la ruta absoluta: sin ella `new File(...)`
-    // resuelve contra el cwd del proceso y no contra el sistema de archivos.
-    return `/${decodeURIComponent(url.slice(at + marker.length)).replace(/^\/+/, '')}`;
-  } catch {
-    return null;
-  }
-}
+export {nativePathOfUrl} from './nativePaths';
 
-/** Directorio de páginas de un libro en disco, o `null` si sus páginas son blobs. */
+/**
+ * Directorio de páginas de un libro en disco, o `null` si sus páginas son
+ * blobs. En la biblioteca el libro sólo trae `pagesDir` (el catálogo no lee
+ * capítulos ni páginas), así que ahí se usa ese dato tal cual.
+ */
 export function nativePagesDirOf(book: BookItem): string | null {
+  if (book.pagesDir) return book.pagesDir;
   for (const page of book.comicPages ?? []) {
     const path = nativePathOfUrl(page.imageUrl);
     if (path) return path.slice(0, path.lastIndexOf('/'));
@@ -191,37 +196,97 @@ export async function deleteNativeBookPages(book: BookItem): Promise<void> {
 }
 
 /**
- * Muda las páginas en disco de un libro al id nuevo y devuelve el libro con las
- * rutas reescritas.
+ * Muda las páginas en disco de un libro al id nuevo.
  *
  * El directorio de páginas se llama como el id con el que se descomprimió, así
  * que si el libro cambia de id (ruta → contenido) sus `imageUrl` quedarían
- * apuntando a una carpeta con el nombre viejo. Cuando el movimiento no ocurre
- * —sin páginas en disco, sin permiso— el libro se devuelve igual: nunca se
- * escribe una ruta que no exista.
+ * apuntando a una carpeta con el nombre viejo. Devuelve el libro con las rutas
+ * reescritas, o `null` si no había nada que mover (sin páginas en disco, sin
+ * permiso, o el plugin no pudo renombrar): nunca se escribe una ruta que no
+ * exista.
  */
 export async function adoptNativePagesDir(
   book: BookItem,
   newId: string,
   client: LibraryFolderPlugin = LibraryFolder
-): Promise<BookItem> {
+): Promise<BookItem | null> {
   const dir = nativePagesDirOf(book);
-  if (!dir) return book;
+  if (!dir) return null;
   let result: {moved: boolean; dir?: string};
   try {
     result = await client.moveBookPages({from: dir, toId: newId});
   } catch {
-    return book;
+    return null;
   }
-  if (!result.moved || !result.dir || result.dir === dir) return book;
+  if (!result.moved || !result.dir || result.dir === dir) return null;
   const target = result.dir;
   const prefix = `${dir}/`;
-  const comicPages = (book.comicPages ?? []).map((page) => {
+  const moved = {...book, pagesDir: target};
+  // Con el contenido ya leído se reescriben las rutas; en el catálogo alcanza
+  // con el directorio nuevo para las próximas operaciones.
+  if (!book.comicPages) return moved;
+  const comicPages = book.comicPages.map((page) => {
     const path = nativePathOfUrl(page.imageUrl);
     if (!path || !path.startsWith(prefix)) return page;
     return {...page, imageUrl: nativeFileUrl(`${target}/${path.slice(prefix.length)}`)};
   });
-  return {...book, comicPages};
+  return {...moved, comicPages};
+}
+
+/**
+ * Las páginas de este cómic todavía viven en memoria (o no tiene): falta
+ * descomprimir el archivo a disco. En disco, cada página es una ruta del
+ * WebView; en memoria, un blob.
+ */
+export function needsDiskPages(book: BookItem): boolean {
+  // En el catálogo no hay páginas que mirar: el directorio ya extraído alcanza.
+  if (book.pagesDir) return false;
+  const pages = book.comicPages ?? [];
+  return pages.length === 0 || pages.some((page) => page.imageUrl.startsWith('blob:'));
+}
+
+/**
+ * Vuelve a escribir en disco las páginas de un CBZ que quedaron en memoria.
+ *
+ * La relectura no copia los libros sin cambios, así que un cómic importado antes
+ * de que las páginas fueran a disco —o que cayó al camino de blobs porque la
+ * descompresión nativa falló— nunca vuelve a pasar por el importador: conserva
+ * el id por contenido y el lector cargando todas las páginas a la vez. Esta
+ * pasada toma la uri del listado y descomprime sin copiar ni parsear de nuevo,
+ * usando el id del libro como directorio, que es el que el lector espera.
+ */
+export async function restoreNativeCbzPages(
+  book: BookItem,
+  uri: string,
+  client: LibraryFolderPlugin = LibraryFolder
+): Promise<BookItem | null> {
+  const pages = book.comicPages ?? [];
+  // Ya están en disco (o no hay páginas): no se llama al plugin.
+  if (!needsDiskPages(book)) return null;
+  let extracted: NativeCbzPages;
+  try {
+    extracted = await client.extractCbzPages({uri, key: book.id});
+  } catch {
+    // Sin permiso, sin espacio o demasiado grande: se reintenta en otra pasada.
+    return null;
+  }
+  // El orden de lectura lo define el nombre de la entrada, no el del ZIP.
+  const ordered = [...extracted.pages].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, {numeric: true})
+  );
+  if (ordered.length === 0) return null;
+  return {
+    ...book,
+    comicPages: ordered.map((page, index) => {
+      const previous = pages[index];
+      return {
+        id: previous?.id ?? `cbz-p-${index + 1}`,
+        imageUrl: nativeFileUrl(page.path),
+        title: previous?.title || page.name,
+        bytes: page.size,
+      };
+    }),
+  };
 }
 
 /** Último tramo de una ruta; sirve para comparar directorios de dos fuentes. */
@@ -294,6 +359,51 @@ export async function nativeContentBookId(
 ): Promise<string> {
   const {size, head, tail} = await client.fingerprintBook({uri});
   return contentBookIdFromBase64(size, head, tail);
+}
+
+/**
+ * El libro que abrió la app desde el gestor de archivos o desde otra app, si
+ * todavía está pendiente. Se entrega una sola vez: al tomarlo, el plugin lo
+ * olvida.
+ */
+export async function takeOpenedBook(
+  client: LibraryFolderPlugin = LibraryFolder
+): Promise<NativeBookRef | null> {
+  if (!supportsNativeLibraryFolder()) return null;
+  try {
+    const opened = await client.takeOpenedBook();
+    return 'canceled' in opened ? null : opened;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Directorios de páginas que hay en disco, o `null` si no se pueden listar (en
+ * la web no existe el plugin y un error del sistema no es una lista vacía).
+ */
+export async function listNativePageDirs(
+  client: LibraryFolderPlugin = LibraryFolder
+): Promise<string[] | null> {
+  if (!supportsNativeLibraryFolder()) return null;
+  try {
+    const {dirs} = await client.listPageDirs();
+    return dirs;
+  } catch {
+    return null;
+  }
+}
+
+/** Un libro compartido mientras la app ya estaba abierta. */
+export async function onOpenedBook(
+  listener: (book: NativeBookRef) => void,
+  client: LibraryFolderPlugin = LibraryFolder
+): Promise<() => void> {
+  if (!supportsNativeLibraryFolder()) return () => {};
+  const handle = await client.addListener('openedBook', listener);
+  return () => {
+    void handle.remove();
+  };
 }
 
 function base64ToBytes(data: string): Uint8Array {

@@ -78,6 +78,15 @@ sólo se lee lo que cambió.
 | mismo tamaño, sin fecha | tamaño, fecha `0` | se saltea |
 | cualquier huella | **sin tamaño** (`-1`) | **nunca se saltea**: se reimporta y se parsea entero |
 
+Un archivo que se copia pero no se puede importar —dañado, demasiado grande para
+la memoria del WebView— se anota en el índice con el motivo del último intento y
+la huella que tenía. Copiar en cada relectura 200 MB de un PDF
+que nunca entra no tiene sentido, así que después de **3 intentos** con el mismo
+tamaño y la misma fecha deja de copiarse; la pantalla lo sigue listando con su
+motivo. Si el archivo cambia —otro tamaño u otra fecha— se vuelve a probar, y si
+el proveedor no informa el tamaño nunca se bloquea, porque no hay forma de saber
+que es el mismo archivo.
+
 El índice es una comodidad: si no se puede escribir en `localStorage` o se vacía,
 todo se reimporta y la biblioteca queda igual, porque los ids por ruta son
 estables. Se recorta a **2000 entradas** (`MAX_ENTRIES`) descartando las que se
@@ -139,6 +148,17 @@ integrado, búsqueda online del diccionario, sitios externos que abras).
   tiene instalada la voz del idioma. La web sigue usando la Web Speech API tal
   cual, y el plugin se carga con `import()` dinámico sólo en nativo. El idioma
   se infiere del libro, con repliegue a su idioma base y a `es-ES`/`en-US`.
+- **Abrir con PapelVivo**: Android declara `ACTION_VIEW` y `ACTION_SEND` para
+  EPUB, CBZ, FB2 y PDF, por MIME y también por extensión —hay gestores que
+  mandan un CBZ como zip o sin tipo—. El plugin toma la uri de la intención
+  (también al arrancar en frío), la importa con su id por contenido y abre el
+  libro; si ya estaba en la biblioteca lo abre sin volver a copiarlo.
+- **Diagnóstico oculto**: siete toques seguidos en la versión de «Acerca de»
+  abren una pantalla con la carpeta guardada, las entradas del índice con su
+  `contentId` —y el motivo y los intentos de las que fallaron—, los directorios
+  de páginas en disco con el libro que reclama cada uno y el último resultado de
+  importación. En el teléfono no hay consola: esto cubre lo que antes se miraba
+  con `adb`.
 - **Portadas de lo que importas**: los EPUB traen la suya (`cover-image` de
   EPUB 3, `<meta name="cover">` de EPUB 2 o la página de la guía), los PDF de
   texto usan la primera página, y CBZ/FB2 ya la extraían; si no hay ninguna

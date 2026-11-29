@@ -59,6 +59,11 @@ export interface BookItem {
   synopsis: string;
   chapters?: BookChapter[];
   comicPages?: ComicPage[];
+  /**
+   * Directorio de páginas en disco (CBZ nativo), cuando ya están extraídas.
+   * Va en el catálogo para poder borrarlas o barrerlas sin abrir el libro.
+   */
+  pagesDir?: string;
   preferredTheme?: ReadingTheme;
   isUserImported?: boolean;
 }

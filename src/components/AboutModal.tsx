@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useRef} from 'react';
 import { ModalPortal } from './ModalPortal';
 import { useModalA11y } from '../utils/useModalA11y';
 import { Info, X } from 'lucide-react';
@@ -13,19 +13,47 @@ interface AboutModalProps {
   theme: ReadingTheme;
   ui: UIStrings;
   lang: AppLanguage;
+  /** Siete toques seguidos en la versión abren el diagnóstico escondido. */
+  onOpenDiagnostics?: () => void;
 }
 
-export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme, ui, lang }) => {
+/** Toques seguidos sobre la versión que abren el diagnóstico. */
+const DIAGNOSTICS_TAPS = 7;
+/** Ventana entre toques: más lento que esto, el conteo empieza de nuevo. */
+const TAP_WINDOW_MS = 1500;
+
+export const AboutModal: React.FC<AboutModalProps> = ({
+  isOpen,
+  onClose,
+  theme,
+  ui,
+  lang,
+  onOpenDiagnostics,
+}) => {
   const dialogRef = useModalA11y(isOpen, onClose);
+  const taps = useRef({count: 0, last: 0});
+
+  /** Sin pista visible: sólo el que sabe que hay siete toques los da. */
+  const handleVersionTap = () => {
+    if (!onOpenDiagnostics) return;
+    const now = Date.now();
+    const fresh = now - taps.current.last <= TAP_WINDOW_MS;
+    const count = fresh ? taps.current.count + 1 : 1;
+    taps.current = {count, last: now};
+    if (count >= DIAGNOSTICS_TAPS) {
+      taps.current = {count: 0, last: 0};
+      onOpenDiagnostics();
+    }
+  };
 
   if (!isOpen) return null;
 
   const t = THEME_TOKENS[theme];
 
-  const rows: Array<{ label: string; value: string }> = [
+  const rows: Array<{ label: string; value: string; onTap?: () => void }> = [
     { label: ui.aboutDeveloperLabel, value: APP_INFO.developer },
     { label: ui.aboutCreatedLabel, value: formatCreatedAt(lang) },
-    { label: ui.aboutVersionLabel, value: APP_INFO.version },
+    { label: ui.aboutVersionLabel, value: APP_INFO.version, onTap: handleVersionTap },
   ];
 
   return (
@@ -78,7 +106,12 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose, theme, 
                 className={`flex items-baseline justify-between gap-4 px-3.5 py-2.5 rounded-xl border ${t.borderClass} ${t.surfaceClass}`}
               >
                 <dt className={`text-xs font-medium ${t.mutedClass}`}>{row.label}</dt>
-                <dd className="text-sm font-semibold text-right tabular-nums break-words">{row.value}</dd>
+                <dd
+                  className="text-sm font-semibold text-right tabular-nums break-words cursor-default select-none"
+                  onClick={row.onTap}
+                >
+                  {row.value}
+                </dd>
               </div>
             ))}
           </dl>

@@ -1,16 +1,14 @@
 /**
  * Cambio de id de un libro sin perder lo que cuelga de él.
  *
- * Cuando un libro de la carpeta deja de identificarse por su ruta y pasa a
- * identificarse por su contenido, todo lo guardado con el id viejo —progreso,
- * notas, subrayados, colecciones, libro activo y el registro de IndexedDB— tiene
- * que seguir al libro. Estas funciones hacen ese renombre sobre las estructuras
- * en memoria; escribir en el almacenamiento queda del lado de quien las llama.
+ * Cuando un libro de la carpeta pasa del id por ruta al id por contenido, todo
+ * lo guardado con el id viejo —progreso, notas, subrayados, colecciones, libro
+ * activo y el registro de IndexedDB— tiene que seguir al libro. Estas funciones
+ * hacen ese renombre sobre las estructuras en memoria; escribir en el
+ * almacenamiento queda del lado de quien las llama.
  *
  * Regla cuando ya existe un registro con el id nuevo (el mismo archivo en dos
- * carpetas): gana el que estaba, salvo que el que llega tenga más progreso. Nada
- * se descarta en silencio: lo que se pisa se fusiona cuando se puede y, cuando
- * no, se queda el más avanzado.
+ * carpetas): gana el que estaba, salvo que el que llega tenga más progreso.
  */
 
 export interface BookIdRename {
@@ -18,34 +16,26 @@ export interface BookIdRename {
   to: string;
 }
 
-/** Saca renombres vacíos, repetidos y cadenas que se anulan entre sí. */
+/**
+ * Saca renombres vacíos, los que no cambian nada y los repetidos (gana el
+ * último). Los ids por ruta empiezan con `folder-` y los de contenido con
+ * `book-`, así que un renombre nunca desemboca en otro: no hay cadenas.
+ */
 export function normalizeRenames(renames: BookIdRename[]): BookIdRename[] {
-  const seen = new Map<string, string>();
+  const unique = new Map<string, string>();
   for (const {from, to} of renames) {
-    if (!from || !to || from === to) continue;
-    seen.set(from, to);
+    if (from && to && from !== to) unique.set(from, to);
   }
-  // Un renombre cuyo destino es a su vez origen de otro se resuelve al final.
-  const out: BookIdRename[] = [];
-  for (const [from, to] of seen) {
-    let target = to;
-    const guard = new Set<string>([from]);
-    while (seen.has(target) && !guard.has(target)) {
-      guard.add(target);
-      target = seen.get(target) as string;
-    }
-    if (target !== from) out.push({from, to: target});
-  }
-  return out;
+  return [...unique].map(([from, to]) => ({from, to}));
 }
 
-function renameMapOf(renames: BookIdRename[]): Map<string, string> {
+function lookupOf(renames: BookIdRename[]): Map<string, string> {
   return new Map(renames.map(({from, to}) => [from, to]));
 }
 
 /**
- * Renombra las claves de un mapa indexado por libro. `merge` decide qué pasa si
- * el id nuevo ya tenía valor; sin `merge` se conserva el que ya estaba.
+ * Renombra las claves de un mapa indexado por libro. `merge` decide qué pasa
+ * cuando el id nuevo ya tenía valor; sin `merge` gana el que ya estaba.
  */
 export function renameKeyedMap<T>(
   map: Record<string, T>,
@@ -53,25 +43,34 @@ export function renameKeyedMap<T>(
   merge?: (existing: T, incoming: T) => T
 ): Record<string, T> {
   if (renames.length === 0) return map;
-  const lookup = renameMapOf(renames);
-  // Se agrupan primero todos los valores que caen en el mismo id: fusionar al
-  // vuelo pierde el valor del id nuevo si su clave aparece más adelante.
-  const grouped = new Map<string, T[]>();
-  const ownValue = new Map<string, T>();
-  for (const [key, value] of Object.entries(map)) {
-    const target = lookup.get(key) ?? key;
-    const list = grouped.get(target);
-    if (list) list.push(value);
-    else grouped.set(target, [value]);
-    if (target === key) ownValue.set(target, value);
-  }
+  const lookup = lookupOf(renames);
   const next: Record<string, T> = {};
-  for (const [target, values] of grouped) {
-    if (values.length === 1) next[target] = values[0];
-    else if (merge) next[target] = values.reduce((acc, value) => merge(acc, value));
-    else next[target] = ownValue.get(target) ?? values[0];
+  // Primero los ids que no se mueven: son el valor que ya estaba en el destino.
+  for (const [key, value] of Object.entries(map)) {
+    if (!lookup.has(key)) next[key] = value;
+  }
+  for (const [key, value] of Object.entries(map)) {
+    const target = lookup.get(key);
+    if (!target) continue;
+    const existing = next[target];
+    next[target] =
+      existing === undefined || !merge ? existing ?? value : merge(existing, value);
   }
   return next;
+}
+
+/** Renombra un campo con id de libro: `id` en libros, `bookId` en el resto. */
+function renameField<T, K extends keyof T & string>(
+  items: T[],
+  field: K,
+  renames: BookIdRename[]
+): T[] {
+  if (renames.length === 0) return items;
+  const lookup = lookupOf(renames);
+  return items.map((item) => {
+    const target = lookup.get(String(item[field]));
+    return target ? {...item, [field]: target} : item;
+  });
 }
 
 /** Renombra el campo `id` (libros de la biblioteca). */
@@ -79,12 +78,7 @@ export function renameIdField<T extends {id: string}>(
   items: T[],
   renames: BookIdRename[]
 ): T[] {
-  if (renames.length === 0) return items;
-  const lookup = renameMapOf(renames);
-  return items.map((item) => {
-    const target = lookup.get(item.id);
-    return target ? {...item, id: target} : item;
-  });
+  return renameField(items, 'id', renames);
 }
 
 /** Renombra el campo `bookId` (marcadores, subrayados y notas). */
@@ -92,12 +86,7 @@ export function renameBookIdField<T extends {bookId: string}>(
   items: T[],
   renames: BookIdRename[]
 ): T[] {
-  if (renames.length === 0) return items;
-  const lookup = renameMapOf(renames);
-  return items.map((item) => {
-    const target = lookup.get(item.bookId);
-    return target ? {...item, bookId: target} : item;
-  });
+  return renameField(items, 'bookId', renames);
 }
 
 /** Asignaciones a colecciones: al fusionarse dos ids se unen las etiquetas. */
@@ -116,7 +105,7 @@ export function renameActiveBookId(
   renames: BookIdRename[]
 ): string | null {
   if (!activeBookId) return activeBookId;
-  return renameMapOf(renames).get(activeBookId) ?? activeBookId;
+  return lookupOf(renames).get(activeBookId) ?? activeBookId;
 }
 
 /**

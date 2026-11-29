@@ -17,13 +17,19 @@
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {
+  needsDiskPages,
   readNativeBooks,
+  restoreNativeCbzPages,
   sweepOrphanNativePageDirs,
 } from '../src/utils/libraryFolderNative.ts';
 
 const PLUGIN_SOURCE = fileURLToPath(
   new URL('../android/app/src/main/java/com/papelvivo/app/LibraryFolderPlugin.java', import.meta.url)
 );
+const LIBRARY_VIEW = fileURLToPath(
+  new URL('../src/components/LibraryView.tsx', import.meta.url)
+);
+const IMPORTER = fileURLToPath(new URL('../src/utils/bookImporter.ts', import.meta.url));
 
 const problems = [];
 const check = (label, condition, detail = '') => {
@@ -260,6 +266,136 @@ const book = (name, path) => ({name, path, uri: `content://tree/${path}`});
     none.length === 0 && deleted.length === 0,
     `${none.length}/${deleted.length}`
   );
+}
+
+// 7. Cómics con las páginas en memoria: la relectura no copia los libros sin
+//    cambios, así que no pasan por el importador. Se reparan con la uri del
+//    listado y el id del libro como directorio.
+{
+  const extracted = [];
+  const client = {
+    async extractCbzPages({uri, key}) {
+      extracted.push({uri, key});
+      return {
+        dir: `/files/library-books/${key}`,
+        pages: [
+          {name: '02.jpg', path: `/files/library-books/${key}/02.jpg`, size: 20},
+          {name: '01.jpg', path: `/files/library-books/${key}/01.jpg`, size: 10},
+        ],
+      };
+    },
+  };
+  const uri = 'content://tree/comics/01.cbz';
+  const blobComic = {
+    id: 'book-1f695d7438a1',
+    category: 'comic',
+    comicPages: [
+      {id: 'cbz-p-1', imageUrl: 'blob:http://localhost/1', title: 'Página 1'},
+      {id: 'cbz-p-2', imageUrl: 'blob:http://localhost/2', title: 'Página 2'},
+    ],
+  };
+  const repaired = await restoreNativeCbzPages(blobComic, uri, client);
+  check(
+    'páginas: se descomprime el archivo del listado con el id del libro',
+    extracted[0]?.uri === uri && extracted[0]?.key === blobComic.id,
+    JSON.stringify(extracted[0])
+  );
+  const names = repaired?.comicPages.map((page) => page.imageUrl.split('/').pop()).join(',');
+  check('páginas: el orden lo define el nombre de la entrada', names === '01.jpg,02.jpg', names);
+  check(
+    'páginas: el id y los títulos no cambian',
+    repaired?.id === blobComic.id && repaired?.comicPages[0]?.title === 'Página 1'
+  );
+  check(
+    'páginas: el directorio queda con el nombre del id',
+    Boolean(repaired?.comicPages[0]?.imageUrl.includes(`/library-books/${blobComic.id}/`))
+  );
+
+  const already = await restoreNativeCbzPages(repaired, uri, client);
+  check(
+    'páginas: lo que ya está en disco no se vuelve a descomprimir',
+    already === null && extracted.length === 1,
+    `${extracted.length} extracciones`
+  );
+  const failing = {
+    async extractCbzPages() {
+      const error = new Error('sin permiso');
+      error.code = 'NO_PERMISSION';
+      throw error;
+    },
+  };
+  check(
+    'páginas: si el plugin no puede, el libro queda como estaba',
+    (await restoreNativeCbzPages(blobComic, uri, failing)) === null
+  );
+  check(
+    'páginas: un libro sin páginas no pide nada',
+    (await restoreNativeCbzPages({id: 'book-x', category: 'novel'}, uri, failing)) === null
+  );
+}
+
+// 8. Las dos entradas a la carpeta nativa reparan esos cómics, y resuelven los
+//    libros por ruta antes de que el renombre de ids deje viejo el prop.
+{
+  const view = fs.readFileSync(LIBRARY_VIEW, 'utf8');
+  check(
+    'relectura: el mapa por ruta se arma antes de adoptar ids',
+    (view.match(/const booksByPath = libraryBooksByPath\(/g) ?? []).length === 2
+  );
+  check(
+    'relectura: repara las páginas en las dos entradas a la carpeta',
+    (view.match(/await restoreFolderCbzPages\(/g) ?? []).length === 2
+  );
+  check(
+    'relectura: la reparación va después de importar',
+    /await importFolderFiles\(files, nativeFolder\.name[\s\S]{0,400}await restoreFolderCbzPages\(nativeFolder\.name, listed, booksByPath\)/.test(
+      view
+    )
+  );
+}
+
+// 9. El importador de la carpeta no depende del mapa de fuentes: la uri se la
+//    pasa quien ya la tiene del listado, y el directorio de páginas se nombra
+//    con el id por contenido.
+{
+  const importer = fs.readFileSync(IMPORTER, 'utf8');
+  const view = fs.readFileSync(LIBRARY_VIEW, 'utf8');
+  check(
+    'importador: usa la uri del listado antes que el mapa en memoria',
+    /options\.sourceUri \?\?\s*\(supportsNativeLibraryFolder\(\) \? nativeSourceOf\(relativePath\) : null\)/.test(
+      importer
+    )
+  );
+  check(
+    'importador: el directorio de páginas sale del id que fija quien importa',
+    /const key = options\.pageDirKey \|\| folderBookId\(relativePath\)/.test(importer)
+  );
+  check(
+    'carpeta: las tres entradas pasan la uri del listado',
+    (view.match(/sourceUri: nativeUri\(/g) ?? []).length === 3,
+    String((view.match(/sourceUri: nativeUri\(/g) ?? []).length)
+  );
+  check(
+    'carpeta: el id por contenido nombra el directorio de páginas',
+    /pageDirKey: contentId \?\? folderBookId\(path\)/.test(view)
+  );
+}
+
+// 10. Qué cómic necesita sus páginas en disco: los que están en memoria o no
+//     tienen.
+{
+  const comic = (pages) => ({id: 'book-1f695d7438a1', category: 'comic', comicPages: pages});
+  check(
+    'páginas en memoria: necesita disco',
+    needsDiskPages(comic([{id: 'p1', imageUrl: 'blob:http://localhost/1', title: '1'}]))
+  );
+  check(
+    'páginas en disco: no necesita nada',
+    !needsDiskPages(
+      comic([{id: 'p1', imageUrl: '/files/library-books/book-1f695d7438a1/01.jpg', title: '1'}])
+    )
+  );
+  check('sin páginas: necesita disco', needsDiskPages({id: 'book-x', category: 'comic'}));
 }
 
 if (problems.length > 0) {

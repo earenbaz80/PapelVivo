@@ -5,6 +5,8 @@ import android.content.ContentResolver;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Parcelable;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.util.Base64;
@@ -703,6 +705,11 @@ public class LibraryFolderPlugin extends Plugin {
         if (uri == null) return;
         String name = displayName(uri);
         if (!isBook(name)) return;
+        books.put(bookJson(uri, name));
+    }
+
+    /** Un libro suelto con su huella, como lo espera la web. */
+    private JSObject bookJson(Uri uri, String name) {
         JSObject book = new JSObject();
         book.put("name", name);
         // Archivo suelto: no hay carpeta de la que colgar una ruta.
@@ -710,7 +717,62 @@ public class LibraryFolderPlugin extends Plugin {
         book.put("size", fileSize(uri));
         book.put("modified", fileModified(uri));
         book.put("uri", uri.toString());
-        books.put(book);
+        return book;
+    }
+
+    /** El libro que trajo la última intención y todavía no se importó. */
+    private Uri pendingOpenUri;
+    private String pendingOpenName;
+
+    /**
+     * Abrir con PapelVivo: el gestor de archivos manda `ACTION_VIEW` y otra app
+     * manda `ACTION_SEND` con el archivo en `EXTRA_STREAM`.
+     *
+     * Capacitor llama a esto también al arrancar en frío, antes de que exista el
+     * JS: se guarda y la web lo pide con `takeOpenedBook`. Si la app ya estaba
+     * abierta, el aviso llega por el evento `openedBook`.
+     */
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        Uri uri = openedUri(intent);
+        if (uri == null) return;
+        String name = displayName(uri);
+        // Un `EXTRA_STREAM` que no es un libro (una foto, un zip cualquiera) no
+        // se abre ni se avisa: la app puede estar en la hoja de compartir de
+        // cualquier archivo y no debe hacer nada con lo que no sabe leer.
+        if (!isBook(name)) return;
+        pendingOpenUri = uri;
+        pendingOpenName = name;
+        notifyListeners("openedBook", bookJson(uri, name));
+    }
+
+    /** Entrega el archivo pendiente una sola vez; sin nada pendiente, `canceled`. */
+    @PluginMethod
+    public void takeOpenedBook(PluginCall call) {
+        Uri uri = pendingOpenUri;
+        if (uri == null) {
+            call.resolve(canceled());
+            return;
+        }
+        String name = pendingOpenName;
+        pendingOpenUri = null;
+        pendingOpenName = null;
+        call.resolve(bookJson(uri, name));
+    }
+
+    /** La uri del libro que trae la intención, si trae uno. */
+    private static Uri openedUri(Intent intent) {
+        if (intent == null) return null;
+        String action = intent.getAction();
+        if (Intent.ACTION_VIEW.equals(action)) return intent.getData();
+        if (!Intent.ACTION_SEND.equals(action)) return null;
+        Parcelable extra;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            extra = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+        } else {
+            extra = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        }
+        return extra instanceof Uri ? (Uri) extra : null;
     }
 
     /** Tamaño declarado por el proveedor; -1 si no lo informa. */

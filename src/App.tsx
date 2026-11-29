@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BUILTIN_DICTIONARY_PACKS,
   loadInstalledDictionaryPacks,
@@ -33,9 +33,12 @@ import type {
 } from './types/reader';
 import {
   deleteBookFromIndexedDB,
+  loadBookContent,
   loadBooksFromIndexedDB,
+  releaseBookContent,
   renameStoredBookIds,
   saveBookToIndexedDB,
+  type BookContent,
 } from './utils/bookStorage';
 import {
   mergeProgress,
@@ -50,9 +53,15 @@ import {
 import {
   adoptNativePagesDir,
   deleteNativeBookPages,
+  nativeContentBookId,
+  onOpenedBook,
   supportsNativeLibraryFolder,
   sweepOrphanNativePageDirs,
+  takeOpenedBook,
+  type NativeBookRef,
 } from './utils/libraryFolderNative';
+import {importOpenedBook} from './utils/openWith';
+import {saveImportReport} from './utils/importReport';
 // `#default-stats` trae la semana de ejemplo en web y estadísticas vacías en la
 // build de tienda (ver `src/data/defaultStats.empty.ts`).
 import { buildDefaultStats } from '#default-stats';
@@ -195,6 +204,13 @@ const RESERVED_COLLECTION_NAMES = new Set([
 export default function App() {
   const [books, setBooks] = useState<BookItem[]>(INITIAL_LIBRARY);
   const [libraryHydrated, setLibraryHydrated] = useState(false);
+
+  // Contenido del libro abierto. `content: null` es «no tiene contenido
+  // guardado»; `null` sin más es «todavía no llegó».
+  const [openedContent, setOpenedContent] = useState<{
+    bookId: string;
+    content: BookContent | null;
+  } | null>(null);
   const [activeBookId, setActiveBookId] = useState<string | null>(readActiveBookId);
   const [activeSection, setActiveSection] = useState<LibrarySection>('home');
   // La política de privacidad es una página real de la app (/privacidad).
@@ -381,6 +397,27 @@ export default function App() {
   useEffect(() => {
     booksRef.current = books;
   }, [books]);
+
+  // El contenido (capítulos y páginas) ya no viaja con el catálogo: se lee
+  // recién al abrir el libro, y al cerrarlo se sueltan sus blobs.
+  useEffect(() => {
+    if (!activeBookId) {
+      setOpenedContent(null);
+      return;
+    }
+    const known = booksRef.current.find((book) => book.id === activeBookId);
+    // Los libros de ejemplo y los recién importados ya lo traen en memoria.
+    if (known?.chapters || known?.comicPages) return;
+    let active = true;
+    void loadBookContent(activeBookId).then((content) => {
+      if (active) setOpenedContent({ bookId: activeBookId, content });
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeBookId]);
+
+  useEffect(() => () => releaseBookContent(openedContent?.content ?? null), [openedContent]);
 
   // Un borrado interrumpido o un respaldo restaurado dejan directorios de CBZ
   // sin dueño. Recién con la biblioteca hidratada se sabe cuáles sobran.
@@ -862,6 +899,59 @@ export default function App() {
     void saveBookToIndexedDB(book);
   }, []);
 
+  // Abrir con PapelVivo: el libro que llega del gestor de archivos o de otra app
+  // se importa y se abre. Si ya estaba en la biblioteca se abre tal cual, sin
+  // volver a copiarlo: el id por contenido lo delata sin leer el archivo entero.
+  useEffect(() => {
+    if (!libraryHydrated || !supportsNativeLibraryFolder()) return;
+    let disposed = false;
+    let stopListening: (() => void) | null = null;
+    // El aviso y la consulta del pendiente pueden traer el mismo libro.
+    const seen = new Set<string>();
+    const open = async (opened: NativeBookRef | null) => {
+      if (!opened || disposed || seen.has(opened.uri)) return;
+      seen.add(opened.uri);
+      const knownId = await nativeContentBookId(opened.uri).catch(() => null);
+      const known = knownId
+        ? booksRef.current.find((book) => book.id === knownId)
+        : undefined;
+      if (known) {
+        setActiveBookId(known.id);
+        return;
+      }
+      const book = await importOpenedBook(opened, uiLanguageRef.current, {
+        contentId: knownId,
+      }).catch(() => null);
+      // La pantalla de diagnóstico también muestra lo que llega de otra app.
+      saveImportReport({
+        kind: 'open-with',
+        source: opened.name,
+        imported: book ? 1 : 0,
+        unchanged: 0,
+        failures: book
+          ? []
+          : [{name: opened.name, path: opened.path, reason: 'unknown'}],
+      });
+      if (!book || disposed) return;
+      handleImportBook(book);
+      setActiveBookId(book.id);
+    };
+    // Primero se escucha y después se pregunta: así no se pierde un libro que
+    // llegue justo mientras la app termina de arrancar.
+    void (async () => {
+      stopListening = await onOpenedBook((opened) => void open(opened));
+      if (disposed) {
+        stopListening();
+        return;
+      }
+      void takeOpenedBook().then(open);
+    })();
+    return () => {
+      disposed = true;
+      stopListening?.();
+    };
+  }, [libraryHydrated, handleImportBook]);
+
   /**
    * Un libro de la carpeta pasa del id por ruta al id por contenido: todo lo que
    * cuelga de él —progreso, notas, subrayados, colecciones, libro abierto, las
@@ -890,8 +980,12 @@ export default function App() {
       const source = byId.get(from);
       // Con el id nuevo ya presente ganó ese libro y sus páginas.
       if (!source || byId.has(to)) continue;
-      const updated = await adoptNativePagesDir(source, to);
-      if (updated !== source) adopted.set(to, {...updated, id: to});
+      // El catálogo sólo guarda el directorio de páginas; para reescribir sus
+      // rutas hace falta leer el contenido del libro que se muda.
+      const content = source.pagesDir ? await loadBookContent(from) : null;
+      const moved = await adoptNativePagesDir(content ? { ...source, ...content } : source, to);
+      if (content) releaseBookContent(content);
+      if (moved) adopted.set(to, {...moved, id: to});
     }
 
     setBooks((prev) =>
@@ -1029,16 +1123,35 @@ export default function App() {
     });
   }, []);
 
-  const activeBook = books.find((b) => b.id === activeBookId) ?? null;
+  const activeBookMetadata = books.find((b) => b.id === activeBookId) ?? null;
+  const activeBook = useMemo(() => {
+    if (!activeBookMetadata) return null;
+    // Los libros de ejemplo y los recién importados traen el contenido puesto.
+    if (activeBookMetadata.chapters || activeBookMetadata.comicPages) {
+      return activeBookMetadata;
+    }
+    // El catálogo no lo tiene: hasta que llega de IndexedDB no hay libro abierto.
+    if (!openedContent || openedContent.bookId !== activeBookMetadata.id) return null;
+    return {
+      ...activeBookMetadata,
+      chapters: openedContent.content?.chapters,
+      comicPages: openedContent.content?.comicPages,
+    };
+  }, [activeBookMetadata, openedContent]);
 
   if (privacyOpen) {
     return <PrivacyView onBack={closePrivacyRoute} language={settings.uiLanguage} />;
   }
 
   // Una sesión activa de un libro importado todavía no está en `books` hasta
-  // que termina IndexedDB. Esperar evita mostrar la biblioteca durante un
-  // instante y volver después al lector.
-  if (activeBookId && !activeBook && !libraryHydrated) {
+  // que termina IndexedDB, y su contenido llega un instante después del
+  // catálogo. Esperar evita mostrar la biblioteca durante un instante y volver
+  // después al lector.
+  if (
+    activeBookId &&
+    !activeBook &&
+    (!libraryHydrated || openedContent?.bookId !== activeBookId)
+  ) {
     const token = THEME_TOKENS[settings.theme];
     return (
       <div

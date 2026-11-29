@@ -62,6 +62,7 @@ import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 import { extractBookCover, importFilesToLibrary } from '../utils/bookImporter';
 import { contentBookIdFromFile } from '../utils/bookIdentity';
+import { saveImportReport } from '../utils/importReport';
 import type { BookIdRename } from '../utils/bookIdMigration';
 import {
   clearLibraryDirectoryHandle,
@@ -94,7 +95,9 @@ import {
   pickNativeDeviceBooks,
   pickNativeLibraryFolder,
   nativeContentBookId,
+  needsDiskPages,
   readNativeBooks,
+  restoreNativeCbzPages,
   saveNativeLibraryFolder,
   supportsNativeLibraryFolder,
   type ImportFailure,
@@ -103,18 +106,24 @@ import {
   type NativeFolderRef,
 } from '../utils/libraryFolderNative';
 import {
+  adoptContentIds,
+  duplicateImportOf,
   fingerprintOf,
   forgetBooks,
   indexKey,
+  isImportBlocked,
   isUnchanged,
   loadFolderIndex,
   pendingBooks,
+  recordImportFailure,
   rememberBooks,
   saveFolderIndex,
   type BookFingerprint,
 } from '../utils/libraryIndex';
+import { syncCatalogFolder } from '../utils/libraryCatalog';
 import { APP_INFO } from '../config/appInfo';
 import { AboutModal } from './AboutModal';
+import { DiagnosticsView } from './DiagnosticsView';
 import { ModalPortal } from './ModalPortal';
 import { BookCoverImage } from './BookCoverImage';
 import { CatalogView } from './CatalogView';
@@ -806,6 +815,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   activeSection,
   onSelectSection,
 }) => {
+  // Alias del prop: en las funciones de carpeta hay locales llamados `books`.
+  const libraryBooks = books;
+  const libraryIdSet = () => new Set(libraryBooks.map((item) => item.id));
   const adaptive = useAdaptiveLayout();
   const isOnline = useOnlineStatus();
   const {
@@ -827,6 +839,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [addBooksOpen, setAddBooksOpen] = useState(false);
   const [dictManagerOpen, setDictManagerOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   // Respaldo: exportar el archivo y recuperarlo después.
   const [backupBusy, setBackupBusy] = useState<'export' | 'import' | null>(null);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
@@ -1260,38 +1273,113 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     };
 
   /**
+   * Uri nativa de cada archivo de la carpeta, para que el importador no dependa
+   * del mapa de fuentes: ese mapa sólo tiene lo que esta pasada copió.
+   */
+  const nativeUri =
+    (books: NativeBookRef[]) =>
+    (path: string): string | undefined =>
+      books.find((book) => book.path === path)?.uri;
+
+  /**
    * Los libros que no cambiaron tampoco se copian, pero necesitan su id por
    * contenido. El plugin lee las dos ventanas de 64 KB sin copiar el archivo, así
    * que esta pasada —una sola por libro— es barata incluso con un PDF de 300 MB.
    */
-  const adoptLegacyNativeIds = async (
+  /**
+   * Cómics de la carpeta que tienen el id por contenido pero las páginas todavía
+   * en memoria. La relectura no copia los libros sin cambios, así que nunca
+   * pasan por el importador y sin esto se quedan cargando todo el CBZ: se
+   * reparan con la uri del listado y el id del índice como directorio.
+   *
+   * `booksByPath` se arma antes de adoptar los ids: después del renombre, el
+   * prop `books` conserva el libro con el id viejo y no habría cómo encontrarlo.
+   */
+  const restoreFolderCbzPages = async (
+    folderName: string,
+    listed: NativeBookRef[],
+    booksByPath: Map<string, BookItem>
+  ) => {
+    const uriOf = new Map(listed.map((book) => [book.path, book.uri] as const));
+    for (const entry of Object.values(loadFolderIndex())) {
+      if (entry.folder !== folderName || entry.duplicateOf) continue;
+      const book = booksByPath.get(entry.path);
+      const uri = uriOf.get(entry.path);
+      if (!book || !uri || book.category !== 'comic') continue;
+      if (!needsDiskPages(book)) continue;
+      const repaired = await restoreNativeCbzPages({...book, id: entry.bookId}, uri);
+      if (repaired) onImportBook(repaired);
+    }
+  };
+
+  /**
+   * Los archivos que ya no se reintentan: no se copian, pero la pantalla los
+   * sigue diciendo con el motivo que quedó guardado en el índice.
+   */
+  const blockedImportFailures = (
     folderName: string,
     listed: NativeBookRef[]
-  ): Promise<number> => {
+  ): ImportFailure[] => {
+    const index = loadFolderIndex();
+    return listed.flatMap((book) => {
+      const entry = index[indexKey(folderName, book.path)];
+      const failure = entry?.failure;
+      if (!failure || !isImportBlocked(entry, book)) return [];
+      return [{name: book.name, path: book.path, reason: failure.reason}];
+    });
+  };
+
+  /**
+   * Anota en el índice los que fallaron al leerse o copiarse —el paso caro—.
+   * Sin esto, un PDF de cientos de MB se vuelve a copiar entero en cada
+   * relectura para fallar otra vez; con la huella del listado y el motivo, la
+   * próxima pasada lo saltea y la pantalla sigue diciendo por qué.
+   */
+  const rememberReadFailures = (
+    folderName: string,
+    refs: NativeBookRef[],
+    failures: ImportFailure[]
+  ): void => {
+    if (failures.length === 0) return;
+    const refByPath = new Map(refs.map((ref) => [ref.path, ref] as const));
     let index = loadFolderIndex();
-    const renames: BookIdRename[] = [];
-    let touched = false;
+    let changed = false;
+    for (const failure of failures) {
+      const ref = refByPath.get(failure.path);
+      if (!ref) continue;
+      index = recordImportFailure(index, folderName, ref, failure.reason);
+      changed = true;
+    }
+    if (changed) saveFolderIndex(index);
+  };
+
+  /** Libros de la carpeta como están antes de adoptar ids, indexados por ruta. */
+  const libraryBooksByPath = (folderName: string): Map<string, BookItem> => {
+    const byPath = new Map<string, BookItem>();
+    for (const entry of Object.values(loadFolderIndex())) {
+      if (entry.folder !== folderName || entry.duplicateOf) continue;
+      const book = libraryBooks.find((item) => item.id === entry.bookId);
+      if (book) byPath.set(entry.path, book);
+    }
+    return byPath;
+  };
+
+  const adoptLegacyNativeIds = async (folderName: string, listed: NativeBookRef[]) => {
+    const index = loadFolderIndex();
+    const found: Array<{path: string; contentId: string}> = [];
     for (const book of listed) {
-      const key = indexKey(folderName, book.path);
-      const entry = index[key];
+      const entry = index[indexKey(folderName, book.path)];
       // Lo ya migrado y lo nuevo (que se calcula al importar) no se toca.
       if (!entry || entry.contentId) continue;
       try {
-        const contentId = await nativeContentBookId(book.uri);
-        touched = true;
-        index = {...index, [key]: {...entry, bookId: contentId, contentId}};
-        const ownsOldId = books.some((item) => item.id === entry.bookId);
-        const alreadyThere = books.some((item) => item.id === contentId);
-        if (entry.bookId !== contentId && ownsOldId && !alreadyThere) {
-          renames.push({from: entry.bookId, to: contentId});
-        }
+        found.push({path: book.path, contentId: await nativeContentBookId(book.uri)});
       } catch {
         // Sin permiso o proveedor que no deja leer: se reintenta en otra pasada.
       }
     }
-    if (touched) saveFolderIndex(index);
-    if (renames.length > 0) await onAdoptBookIds(renames);
-    return renames.length;
+    const adopted = adoptContentIds(index, folderName, found, libraryIdSet());
+    if (adopted.index !== index) saveFolderIndex(adopted.index);
+    if (adopted.renames.length > 0) await onAdoptBookIds(adopted.renames);
   };
 
   /**
@@ -1311,6 +1399,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       fingerprint?: (path: string, file: File) => BookFingerprint;
       /** Libros que el listado nativo ya descartó, con su motivo. */
       failures?: ImportFailure[];
+      /** Uri nativa de cada ruta, cuando quien importa ya la conoce. */
+      sourceUri?: (path: string) => string | undefined;
     } = {}
   ) => {
     const supported = files.filter((file) =>
@@ -1328,18 +1418,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         modified: file.lastModified,
       }));
     const pathOf = (file: File) => file.webkitRelativePath || file.name;
-    let index = loadFolderIndex();
+    const storedIndex = loadFolderIndex();
+    let index = storedIndex;
 
     // Identidad por contenido: las entradas viejas (id por ruta) se mudan sin
     // reimportar el libro. Un archivo que cambió se re-identifica con su
     // contenido nuevo, no con el que tenía en el índice.
     const contentIdOf = new Map<string, string>();
-    const renames: BookIdRename[] = [];
-    let indexTouched = false;
     for (const file of supported) {
       const path = pathOf(file);
-      const key = indexKey(folderName, path);
-      const entry = index[key];
+      const entry = index[indexKey(folderName, path)];
       if (!entry) continue;
       let contentId = isUnchanged(entry, fingerprint(path, file))
         ? entry.contentId
@@ -1353,31 +1441,42 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         }
       }
       contentIdOf.set(path, contentId);
-      if (entry.contentId !== contentId || entry.bookId !== contentId) {
-        index = {...index, [key]: {...entry, bookId: contentId, contentId}};
-        indexTouched = true;
-      }
-      const ownsOldId = books.some((item) => item.id === entry.bookId);
-      const alreadyThere = books.some((item) => item.id === contentId);
-      if (entry.bookId !== contentId && ownsOldId && !alreadyThere) {
-        renames.push({from: entry.bookId, to: contentId});
-      }
     }
-    if (renames.length > 0) await onAdoptBookIds(renames);
-    if (indexTouched) saveFolderIndex(index);
+    const adopted = adoptContentIds(
+      index,
+      folderName,
+      [...contentIdOf].map(([path, contentId]) => ({path, contentId})),
+      libraryIdSet()
+    );
+    index = adopted.index;
+    if (index !== storedIndex) saveFolderIndex(index);
+    if (adopted.renames.length > 0) await onAdoptBookIds(adopted.renames);
 
+    const entryOf = (file: File) =>
+      index[indexKey(folderName, pathOf(file))];
+    const isBlocked = (file: File) =>
+      isImportBlocked(entryOf(file), fingerprint(pathOf(file), file));
     const pending =
       options.incremental === false
         ? supported
         : supported.filter(
             (file) =>
-              !isUnchanged(
-                index[indexKey(folderName, pathOf(file))],
-                fingerprint(pathOf(file), file)
-              )
+              !isUnchanged(entryOf(file), fingerprint(pathOf(file), file)) &&
+              !isBlocked(file)
           );
+    // Ya falló las veces justas con esta misma huella: no se copia, pero se
+    // sigue diciendo el motivo en pantalla como el primer día.
+    const blocked = options.incremental === false ? [] : supported.filter(isBlocked);
+    for (const file of blocked) {
+      failures.push({
+        name: file.name,
+        path: pathOf(file),
+        reason: entryOf(file)?.failure?.reason ?? 'unknown',
+      });
+    }
     const unchanged =
-      (options.unchanged ?? 0) + (supported.length - pending.length);
+      (options.unchanged ?? 0) +
+      (supported.length - pending.length - blocked.length);
     let duplicates = 0;
     const unchangedNote =
       unchanged > 0
@@ -1397,6 +1496,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           : `${fill(ui.libraryFolderUnchanged, {count: unchanged})}${skippedNote}`
       );
       setFolderFailures(failures);
+      saveImportReport({
+        kind: options.incremental === false ? 'files' : 'folder',
+        source: folderName,
+        imported: 0,
+        unchanged,
+        failures,
+      });
       return;
     }
 
@@ -1404,33 +1510,18 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     setFolderMessage(ui.importing);
     let importedCount = 0;
     let nextIndex = index;
-    const knownIds = new Set(books.map((item) => item.id));
-    for (const rename of renames) {
-      knownIds.delete(rename.from);
-      knownIds.add(rename.to);
-    }
-    /** Qué ruta de esta carpeta es dueña de cada contenido. */
-    const ownerByContentId = new Map<string, string>();
-    for (const entry of Object.values(index)) {
-      if (entry.folder === folderName && entry.contentId && !entry.duplicateOf) {
-        ownerByContentId.set(entry.contentId, entry.path);
-      }
-    }
+    const knownIds = libraryIdSet();
     for (const file of pending) {
       const path = pathOf(file);
       try {
         const contentId =
           contentIdOf.get(path) ??
           (await contentBookIdFromFile(file).catch(() => null));
-        const owner = contentId ? ownerByContentId.get(contentId) : undefined;
-        const isDuplicate = Boolean(
-          contentId &&
-            (owner
-              ? owner !== path
-              : !renames.some((rename) => rename.to === contentId) &&
-                knownIds.has(contentId))
-        );
-        if (contentId && isDuplicate) {
+        // Duplicado: otra ruta de esta carpeta ya lo tiene, o la biblioteca ya
+        // tiene ese contenido con ese id. Se recuerda como tal para no volver a
+        // copiarlo ni a parsearlo en la próxima relectura.
+        const duplicate = duplicateImportOf(nextIndex, folderName, {path, contentId}, knownIds);
+        if (contentId && duplicate) {
           // El mismo archivo ya está en la biblioteca: no se importa dos veces.
           duplicates += 1;
           knownIds.add(contentId);
@@ -1444,13 +1535,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         }
         const imported = await importFilesToLibrary(
           [file],
-          settings.uiLanguage ?? 'en'
+          settings.uiLanguage ?? 'en',
+          {
+            // El id por contenido también nombra el directorio de páginas.
+            pageDirKey: contentId ?? folderBookId(path),
+            sourceUri: options.sourceUri?.(path),
+          }
         );
         imported.id = contentId ?? folderBookId(path);
         onImportBook(imported);
         importedCount += 1;
         knownIds.add(imported.id);
-        if (contentId) ownerByContentId.set(contentId, path);
         // Sólo se recuerda lo que se importó: un archivo dañado se reintenta.
         nextIndex = rememberBooks(nextIndex, [
           fingerprintOf(folderName, fingerprint(path, file), imported.id),
@@ -1461,11 +1556,21 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         const memory =
           error instanceof ImportError && error.code === 'memory' ? 'memory' : 'damaged';
         failures.push({name: file.name, path, reason: memory});
+        // Queda anotado para no volver a copiarlo entero en cada relectura.
+        nextIndex = recordImportFailure(nextIndex, folderName, fingerprint(path, file), memory);
       }
     }
     saveFolderIndex(nextIndex);
     setFolderFailures(failures);
     setIsImportingFolder(false);
+    // Lo que el diagnóstico muestra: cuántos entraron y por qué falló el resto.
+    saveImportReport({
+      kind: options.incremental === false ? 'files' : 'folder',
+      source: folderName,
+      imported: importedCount,
+      unchanged,
+      failures,
+    });
     const result =
       importedCount > 0
         ? fill(ui.libraryFolderResult, { count: importedCount })
@@ -1500,17 +1605,26 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         setNativeFolder(folder);
         saveNativeLibraryFolder(folder);
         const books = await listNativeLibraryBooks(folder.uri);
+        // Catálogo primero: una entrada por archivo, con lo que informa el
+        // listado. No abre, no copia y no parsea nada.
+        await syncCatalogFolder(folder, books, loadFolderIndex(), libraryBooks);
+        // Se resuelven por ruta antes del renombre: después el prop queda viejo.
+        const booksByPath = libraryBooksByPath(folder.name);
         // Antes de copiar: los que ya estaban pasan al id por contenido.
         await adoptLegacyNativeIds(folder.name, books);
         // Se descarta antes de copiar: un libro sin cambios no toca la caché.
         const index = loadFolderIndex();
         const pending = pendingBooks(folder.name, books, index);
+        const blocked = blockedImportFailures(folder.name, books);
         const {files, skipped, failures} = await readNativeBooks(pending);
+        rememberReadFailures(folder.name, pending, failures);
         await importFolderFiles(files, folder.name, true, skipped, {
-          unchanged: books.length - pending.length,
+          unchanged: books.length - pending.length - blocked.length,
           fingerprint: nativeFingerprint(books),
-          failures,
+          sourceUri: nativeUri(books),
+          failures: [...failures, ...blocked],
         });
+        await restoreFolderCbzPages(folder.name, books, booksByPath);
       } catch {
         setFolderMessage(ui.libraryFolderCopyFailed);
       } finally {
@@ -1610,16 +1724,25 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       setFolderMessage(ui.importing);
       try {
         const listed = await listNativeLibraryBooks(nativeFolder.uri);
+        // El catálogo se refresca con el listado, sin abrir ningún libro.
+        await syncCatalogFolder(nativeFolder, listed, loadFolderIndex(), libraryBooks);
+        // Se resuelven por ruta antes del renombre: después el prop queda viejo.
+        const booksByPath = libraryBooksByPath(nativeFolder.name);
         // Los sin cambios no se copian; su id por contenido se lee del archivo.
         await adoptLegacyNativeIds(nativeFolder.name, listed);
         const index = loadFolderIndex();
         const pending = pendingBooks(nativeFolder.name, listed, index);
+        const blocked = blockedImportFailures(nativeFolder.name, listed);
         const {files, skipped, failures} = await readNativeBooks(pending);
+        rememberReadFailures(nativeFolder.name, pending, failures);
         await importFolderFiles(files, nativeFolder.name, false, skipped, {
-          unchanged: listed.length - pending.length,
+          unchanged: listed.length - pending.length - blocked.length,
           fingerprint: nativeFingerprint(listed),
-          failures,
+          sourceUri: nativeUri(listed),
+          failures: [...failures, ...blocked],
         });
+        // Cómics viejos: el id ya es el de contenido, las páginas van a disco.
+        await restoreFolderCbzPages(nativeFolder.name, listed, booksByPath);
         // Sólo se copian otra vez los libros sin portada que aún no se reintentaron.
         const coverBooks = booksWithMissingCover(nativeFolder.name, listed, index);
         if (coverBooks.length > 0) {
@@ -1733,6 +1856,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       await importFolderFiles(files, settings.libraryFolderName ?? '', false, skipped, {
         // Elegidos a mano: se importan aunque el índice los tenga iguales.
         incremental: false,
+        sourceUri: nativeUri(picked),
         failures,
       });
     } catch {
@@ -3513,6 +3637,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         theme={settings.theme}
         ui={ui}
         lang={settings.uiLanguage ?? 'en'}
+        onOpenDiagnostics={() => {
+          setAboutOpen(false);
+          setDiagnosticsOpen(true);
+        }}
+      />
+
+      <DiagnosticsView
+        isOpen={diagnosticsOpen}
+        onClose={() => setDiagnosticsOpen(false)}
+        theme={settings.theme}
+        ui={ui}
+        lang={settings.uiLanguage ?? 'en'}
+        books={libraryBooks}
       />
 
       <DictionaryManagerModal

@@ -27,8 +27,10 @@
     "check:folder-failures": "bun scripts/check-folder-failures.mjs",
     "check:library-backup": "bun scripts/check-library-backup.mjs",
     "check:native-import": "bun scripts/check-native-import.mjs",
+    "check:open-with": "bun scripts/check-open-with.mjs",
+    "check:diagnostics": "bun scripts/check-diagnostics.mjs",
     "check:onboarding-height": "bun scripts/check-onboarding-height.mjs",
-    "verify": "bun run lint && bun run check:classes && bun run check:ui-strings && bun run check:pagination && bun run check:pagination-tolerance && bun run check:anchor && bun run check:folder-ids && bun run check:folder-reread && bun run check:folder-failures && bun run check:library-backup && bun run check:native-import && bun run check:workflows && bun run check:release-draft && bun run check:release-notes && bun run check:privacy-docs && bun run check:doc-links && bun run check:artifacts && bun run check:onboarding-height",
+    "verify": "bun run lint && bun run check:classes && bun run check:ui-strings && bun run check:pagination && bun run check:pagination-tolerance && bun run check:anchor && bun run check:folder-ids && bun run check:folder-reread && bun run check:folder-failures && bun run check:library-catalog && bun run check:library-split && bun run check:library-backup && bun run check:native-import && bun run check:open-with && bun run check:diagnostics && bun run check:workflows && bun run check:release-draft && bun run check:release-notes && bun run check:privacy-docs && bun run check:doc-links && bun run check:artifacts && bun run check:onboarding-height",
     "check:privacy": "bun scripts/check-public-privacy.mjs",
     "check:privacy-docs": "bun scripts/check-privacy-docs.mjs",
     "check:workflows": "bun scripts/check-workflows.mjs",
@@ -39,7 +41,10 @@
     "apks": "bun scripts/build-apks.mjs",
     "apks:build": "bun scripts/build-apks.mjs --build",
     "apk": "bun scripts/build-apk.mjs",
-    "release:android": "bun scripts/release-android.mjs"
+    "release:android": "bun scripts/release-android.mjs",
+    "check:library-catalog": "bun scripts/check-library-catalog.mjs",
+    "check:library-split": "bun scripts/check-library-split.mjs",
+    "measure:startup": "bun scripts/measure-startup.mjs"
   },
   "dependencies": {
     "@capacitor-community/text-to-speech": "8.0.2",

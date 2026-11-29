@@ -14,7 +14,10 @@
  *     de migrar y conservan su `isUnchanged`,
  *  4. la migración mueve progreso, notas, subrayados, colecciones, libro
  *     activo y las páginas de un CBZ en disco sin perder lo que había, y
- *     fusiona cuando el id ya existía.
+ *     fusiona cuando el id ya existía,
+ *  5. la importación no copia lo que ya está: se saltea si otra ruta de la
+ *     carpeta es dueña de ese contenido o si la biblioteca ya tiene ese id,
+ *     y lo recuerda como duplicado para la próxima relectura.
  *
  * También se comprueba que el plugin nativo sepa leer las dos ventanas sin
  * copiar el libro, mover el directorio de páginas al id nuevo, y que el camino
@@ -38,6 +41,7 @@ import {
 import {folderBookId} from '../src/utils/libraryFolder.ts';
 import {
   duplicateContentIds,
+  duplicateImportOf,
   fingerprintOf,
   indexKey,
   isUnchanged,
@@ -132,13 +136,88 @@ check(
     Boolean(indexWithDuplicates[indexKey(FOLDER, 'copias/01.cbz')])
 );
 
+// --- 3b. Importación: qué se saltea por duplicado -------------------------
+
+const withLibrary = new Set([idA]);
+const duplicateOfA = duplicateImportOf(
+  indexWithDuplicates,
+  FOLDER,
+  {path: 'novelas/07.epub', contentId: idA},
+  new Set()
+);
+check(
+  'importar: otra ruta de la carpeta ya lo tiene',
+  duplicateOfA?.kind === 'folder' && duplicateOfA.owner === 'copias/01.cbz',
+  JSON.stringify(duplicateOfA)
+);
+// Con dos rutas para el mismo contenido, la última del índice es la dueña; una
+// carpeta normal tiene una sola, y ésa es la que se relee sin marcarse.
+const singleOwner = rememberBooks({}, [migratedEntry]);
+check(
+  'importar: la ruta dueña releída no es duplicada de sí misma',
+  duplicateImportOf(singleOwner, FOLDER, {path: 'comics/01.cbz', contentId: idA}, new Set()) === null
+);
+check(
+  'importar: la ruta dueña manda sobre la biblioteca',
+  duplicateImportOf(indexWithDuplicates, FOLDER, {path: 'novelas/07.epub', contentId: idA}, withLibrary)?.kind ===
+    'folder'
+);
+const fromLibrary = duplicateImportOf({}, FOLDER, {path: 'nuevo.epub', contentId: idA}, withLibrary);
+check(
+  'importar: la biblioteca ya tiene ese id de contenido',
+  fromLibrary?.kind === 'library',
+  JSON.stringify(fromLibrary)
+);
+check(
+  'importar: un contenido desconocido no es duplicado',
+  duplicateImportOf({}, FOLDER, {path: 'nuevo.epub', contentId: idA}, new Set()) === null
+);
+check(
+  'importar: sin id de contenido todavía no se decide',
+  duplicateImportOf(indexWithDuplicates, FOLDER, {path: 'nuevo.epub'}, withLibrary) === null
+);
+const onlyMarkedCopy = rememberBooks({}, [
+  {...fingerprintOf(FOLDER, {path: 'copias/02.epub', name: '02.epub', size: 2000, modified: 3}, idOtherHead), duplicateOf: idOtherHead},
+]);
+check(
+  'importar: una copia ya marcada no es dueña de nada',
+  duplicateImportOf(onlyMarkedCopy, FOLDER, {path: 'otra.epub', contentId: idOtherHead}, new Set()) === null
+);
+check(
+  'importar: el índice de otra carpeta no cuenta',
+  duplicateImportOf(indexWithDuplicates, 'Otra biblioteca', {path: 'novelas/07.epub', contentId: idA}, new Set()) ===
+    null
+);
+
+const LIBRARY_VIEW = fs.readFileSync(
+  fileURLToPath(new URL('../src/components/LibraryView.tsx', import.meta.url)),
+  'utf8'
+);
+check(
+  'importar: la pantalla decide con ese predicado',
+  /duplicateImportOf\(nextIndex, folderName, \{path, contentId\}, knownIds\)/.test(LIBRARY_VIEW)
+);
+check(
+  'importar: el duplicado queda recordado en el índice',
+  /duplicateOf: contentId/.test(LIBRARY_VIEW)
+);
+
 // --- 4. Migración de lo que cuelga del id ---------------------------------
 
 const renames = [{from: oldComics, to: idA}];
 check('un renombre sin cambio se descarta', normalizeRenames([{from: idA, to: idA}]).length === 0);
 check(
-  'los renombres en cadena se resuelven al final',
-  normalizeRenames([{from: 'a', to: 'b'}, {from: 'b', to: 'c'}])[0]?.to === 'c'
+  'un renombre repetido se queda con el último destino',
+  normalizeRenames([{from: 'a', to: 'b'}, {from: 'a', to: 'c'}])[0]?.to === 'c'
+);
+// Los ids por ruta (`folder-…`) y los de contenido (`book-…`) no comparten
+// formato, así que un destino nunca es origen de otro renombre: cada uno se
+// aplica tal cual, sin cadenas.
+check(
+  'cada renombre se aplica tal cual',
+  normalizeRenames([{from: 'a', to: 'b'}, {from: 'b', to: 'c'}]).length === 2 &&
+    oldComics.startsWith('folder-') &&
+    idA.startsWith('book-')
 );
 
 const progress = renameKeyedMap(
@@ -204,7 +283,7 @@ const movedBook = await adoptNativePagesDir(pagesBook, idA, {
 });
 // En el navegador `convertFileSrc` devuelve la ruta tal cual; en Android la
 // envuelve. Lo que importa es que el directorio nuevo sea el del id nuevo.
-const movedPageUrl = movedBook.comicPages[0].imageUrl;
+const movedPageUrl = movedBook?.comicPages[0].imageUrl ?? '';
 check(
   'las páginas siguen al id nuevo',
   movedPageUrl.endsWith(`/files/library-books/${idA}/p-0001.jpg`),
@@ -217,9 +296,9 @@ check(
 );
 check(
   'las páginas en memoria no se tocan',
-  movedBook.comicPages[1].imageUrl === 'blob:http://localhost/0000-1111'
+  movedBook?.comicPages[1].imageUrl === 'blob:http://localhost/0000-1111'
 );
-check('el libro conserva el resto de sus datos', movedBook.id === oldComics);
+check('el libro conserva el resto de sus datos', movedBook?.id === oldComics);
 
 // Si el plugin no puede mover, las rutas guardadas no pueden quedar huérfanas.
 const stuckBook = await adoptNativePagesDir(pagesBook, idA, {
@@ -227,7 +306,7 @@ const stuckBook = await adoptNativePagesDir(pagesBook, idA, {
     return {moved: false};
   },
 });
-check('sin movimiento el libro queda igual', stuckBook === pagesBook);
+check('sin movimiento no hay libro que adoptar', stuckBook === null);
 
 // Un libro de texto no tiene directorio: no hay nada que mudar.
 const textBook = {id: oldComics};
@@ -236,7 +315,7 @@ const untouched = await adoptNativePagesDir(textBook, idA, {
     throw new Error('no se debería llamar');
   },
 });
-check('sin páginas en disco no se llama al plugin', untouched === textBook);
+check('sin páginas en disco no se llama al plugin', untouched === null);
 
 // --- 5. Plugin nativo: ventanas sin copiar --------------------------------
 

@@ -1,12 +1,25 @@
-import type { BookItem } from '../types/reader';
+import type { BookChapter, BookItem, ComicPage } from '../types/reader';
 import type { BookIdRename } from './bookIdMigration';
+import { nativePathOfUrl } from './nativePaths';
 
 const DB_NAME = 'papelvivo_library_db';
-const DB_VERSION = 1;
+/**
+ * 2: catálogo de la carpeta y su caché de portadas.
+ * 3: el contenido (capítulos y páginas) sale del catálogo a su propio store.
+ */
+const DB_VERSION = 3;
+/** Catálogo: metadatos y portada, lo que la biblioteca dibuja al arrancar. */
 const STORE_BOOKS = 'books';
+/** Contenido: capítulos y páginas. Se lee recién al abrir el libro. */
+export const CONTENT_STORE = 'contents';
+/** Metadatos de los libros de la carpeta, sin copia ni parseo. */
+export const CATALOG_STORE = 'catalog';
+/** Portadas generadas a demanda, una por libro. */
+export const CATALOG_COVER_STORE = 'catalog-covers';
 const LEGACY_STORAGE_KEY = 'papelvivo_user_books_v1';
 const BLOB_PREFIX = 'idb-blob://';
 
+/** Un libro completo tal como viaja en el respaldo: catálogo + contenido. */
 export interface StoredBookRecord {
   id: string;
   savedAt: number;
@@ -14,17 +27,69 @@ export interface StoredBookRecord {
   blobs: Record<string, Blob>;
 }
 
-function openLibraryDb(): Promise<IDBDatabase> {
+/**
+ * Registro del catálogo: `book` sin `chapters` ni `comicPages`, con la portada
+ * como blob. Lleva `pagesDir` para que borrar o barrer las páginas de un cómic
+ * no obligue a leer su contenido.
+ */
+export interface StoredCatalogRecord {
+  id: string;
+  savedAt: number;
+  book: BookItem;
+  blobs: Record<string, Blob>;
+}
+
+/** Registro de contenido: lo que el lector necesita y la biblioteca no. */
+export interface StoredContentRecord {
+  id: string;
+  chapters?: BookChapter[];
+  comicPages?: ComicPage[];
+  blobs: Record<string, Blob>;
+}
+
+export interface BookContent {
+  chapters?: BookChapter[];
+  comicPages?: ComicPage[];
+}
+
+export function openLibraryDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('IndexedDB not supported'));
       return;
     }
     const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE_BOOKS)) {
         db.createObjectStore(STORE_BOOKS, { keyPath: 'id' });
+      }
+      // El catálogo es sólo metadatos: millones de entradas no pesarían nada
+      // comparado con el texto de un solo libro.
+      if (!db.objectStoreNames.contains(CATALOG_STORE)) {
+        db.createObjectStore(CATALOG_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(CATALOG_COVER_STORE)) {
+        db.createObjectStore(CATALOG_COVER_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(CONTENT_STORE)) {
+        db.createObjectStore(CONTENT_STORE, { keyPath: 'id' });
+      }
+      // Migración de una pasada: cada registro viejo se parte en catálogo y
+      // contenido con el mismo id, dentro de la transacción de la versión.
+      const previousVersion = event?.oldVersion ?? 0;
+      if (previousVersion > 0 && previousVersion < 3 && request.transaction) {
+        const books = request.transaction.objectStore(STORE_BOOKS);
+        const contents = request.transaction.objectStore(CONTENT_STORE);
+        const cursorRequest = books.openCursor();
+        cursorRequest.onsuccess = () => {
+          const cursor = cursorRequest.result;
+          if (!cursor) return;
+          const { catalog, content } = splitStoredBookRecord(cursor.value as StoredBookRecord);
+          if (content) contents.put(content);
+          cursor.update(catalog);
+          cursor.continue();
+        };
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -41,6 +106,67 @@ async function fetchBlobIfObjectUrl(url: string | undefined): Promise<Blob | nul
   } catch {
     return null;
   }
+}
+
+/** Directorio de páginas en disco, si el libro tiene páginas nativas. */
+function pagesDirOfBook(book: BookItem): string | undefined {
+  if (book.pagesDir) return book.pagesDir;
+  for (const page of book.comicPages ?? []) {
+    const path = nativePathOfUrl(page.imageUrl);
+    if (path) return path.slice(0, path.lastIndexOf('/'));
+  }
+  return undefined;
+}
+
+/**
+ * Parte un registro completo en catálogo y contenido. Es puro y lo usan tanto
+ * la migración (dentro de la transacción de versión) como cada guardado.
+ *
+ * Sin capítulos ni páginas devuelve `content: null`: guardar un libro que sólo
+ * trae metadatos (un renombre, una portada nueva) no debe borrar el contenido
+ * que ya está en IndexedDB.
+ */
+export function splitStoredBookRecord(record: StoredBookRecord): {
+  catalog: StoredCatalogRecord;
+  content: StoredContentRecord | null;
+} {
+  const { chapters, comicPages, ...metadata } = record.book;
+  const hasContent = Boolean(chapters?.length || comicPages?.length);
+  const pageBlobs: Record<string, Blob> = {};
+  const coverBlob = record.blobs?.cover;
+  if (hasContent) {
+    for (const [key, blob] of Object.entries(record.blobs ?? {})) {
+      if (key !== 'cover') pageBlobs[key] = blob;
+    }
+  }
+  return {
+    catalog: {
+      id: record.id,
+      savedAt: record.savedAt,
+      book: { ...metadata, pagesDir: pagesDirOfBook(record.book) },
+      blobs: coverBlob ? { cover: coverBlob } : {},
+    },
+    content: hasContent
+      ? { id: record.id, chapters, comicPages, blobs: pageBlobs }
+      : null,
+  };
+}
+
+/** Vuelve a juntar catálogo y contenido, como los espera el respaldo. */
+export function mergeStoredBookRecords(
+  catalog: StoredCatalogRecord,
+  content: StoredContentRecord | null
+): StoredBookRecord {
+  return {
+    id: catalog.id,
+    savedAt: catalog.savedAt,
+    book: {
+      ...catalog.book,
+      chapters: content?.chapters,
+      comicPages: content?.comicPages,
+    },
+    blobs: { ...catalog.blobs, ...content?.blobs },
+  };
 }
 
 async function serializeBookForDb(book: BookItem): Promise<StoredBookRecord> {
@@ -112,13 +238,40 @@ export function hydrateBookFromRecord(record: StoredBookRecord): BookItem {
   };
 }
 
+/** Sólo la portada: el catálogo no necesita las páginas para dibujarse. */
+function hydrateCatalogRecord(record: StoredCatalogRecord): BookItem {
+  let coverUrl = record.book.coverUrl;
+  if (coverUrl?.startsWith(BLOB_PREFIX)) {
+    const key = coverUrl.slice(BLOB_PREFIX.length);
+    const blob = record.blobs?.[key];
+    coverUrl = blob ? URL.createObjectURL(blob) : '';
+  }
+  return { ...record.book, coverUrl, isUserImported: true };
+}
+
+function hydrateContentRecord(record: StoredContentRecord): BookContent {
+  const comicPages = record.comicPages?.map((page) => {
+    if (!page.imageUrl.startsWith(BLOB_PREFIX)) return page;
+    const key = page.imageUrl.slice(BLOB_PREFIX.length);
+    const blob = record.blobs?.[key];
+    return {
+      ...page,
+      imageUrl: blob ? URL.createObjectURL(blob) : '',
+    };
+  });
+  return { chapters: record.chapters, comicPages };
+}
+
 export async function saveBookToIndexedDB(book: BookItem): Promise<void> {
   try {
     const record = await serializeBookForDb(book);
+    const { catalog, content } = splitStoredBookRecord(record);
     const db = await openLibraryDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_BOOKS, 'readwrite');
-      tx.objectStore(STORE_BOOKS).put(record);
+      const tx = db.transaction([STORE_BOOKS, CONTENT_STORE], 'readwrite');
+      tx.objectStore(STORE_BOOKS).put(catalog);
+      // Sin contenido en el libro no se toca el que ya está guardado.
+      if (content) tx.objectStore(CONTENT_STORE).put(content);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('Failed to save book'));
     });
@@ -128,12 +281,41 @@ export async function saveBookToIndexedDB(book: BookItem): Promise<void> {
   }
 }
 
+/**
+ * Capítulos y páginas de un libro, para el lector. La biblioteca no los lee:
+ * con doscientos libros, cargar todo el texto al arrancar es lo que se tarda.
+ * Devuelve `null` si el libro no tiene contenido guardado.
+ */
+export async function loadBookContent(bookId: string): Promise<BookContent | null> {
+  try {
+    const db = await openLibraryDb();
+    const record = await new Promise<StoredContentRecord | undefined>((resolve, reject) => {
+      const tx = db.transaction(CONTENT_STORE, 'readonly');
+      const req = tx.objectStore(CONTENT_STORE).get(bookId);
+      req.onsuccess = () => resolve(req.result as StoredContentRecord | undefined);
+      req.onerror = () => reject(req.error ?? new Error('Failed to load book content'));
+    });
+    db.close();
+    return record ? hydrateContentRecord(record) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Suelta las URLs de objeto de un contenido leído; sin esto queda memoria. */
+export function releaseBookContent(content: BookContent | null): void {
+  for (const page of content?.comicPages ?? []) {
+    if (page.imageUrl.startsWith('blob:')) URL.revokeObjectURL(page.imageUrl);
+  }
+}
+
 export async function deleteBookFromIndexedDB(bookId: string): Promise<void> {
   try {
     const db = await openLibraryDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_BOOKS, 'readwrite');
+      const tx = db.transaction([STORE_BOOKS, CONTENT_STORE], 'readwrite');
       tx.objectStore(STORE_BOOKS).delete(bookId);
+      tx.objectStore(CONTENT_STORE).delete(bookId);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('Failed to delete book'));
     });
@@ -157,24 +339,34 @@ export async function renameStoredBookIds(
   try {
     const db = await openLibraryDb();
     const moved = await new Promise<number>((resolve, reject) => {
-      const tx = db.transaction(STORE_BOOKS, 'readwrite');
+      const tx = db.transaction([STORE_BOOKS, CONTENT_STORE], 'readwrite');
       const store = tx.objectStore(STORE_BOOKS);
+      const contents = tx.objectStore(CONTENT_STORE);
       const request = store.getAll();
       let written = 0;
       request.onsuccess = () => {
-        const records = (request.result as StoredBookRecord[]) ?? [];
-        const ids = new Set(records.map((record) => record.id));
-        for (const record of records) {
-          const target = lookup.get(record.id);
-          if (!target) continue;
-          store.delete(record.id);
-          ids.delete(record.id);
-          // Ya hay una copia guardada con el id nuevo: no se duplica.
-          if (ids.has(target)) continue;
-          ids.add(target);
-          store.put({...record, id: target, book: {...record.book, id: target}});
-          written += 1;
-        }
+        const records = (request.result as StoredCatalogRecord[]) ?? [];
+        const contentSnapshot = contents.getAll();
+        contentSnapshot.onsuccess = () => {
+          const contentById = new Map(
+            ((contentSnapshot.result as StoredContentRecord[]) ?? []).map((record) => [record.id, record])
+          );
+          const ids = new Set(records.map((record) => record.id));
+          for (const record of records) {
+            const target = lookup.get(record.id);
+            if (!target) continue;
+            const content = contentById.get(record.id);
+            store.delete(record.id);
+            contents.delete(record.id);
+            ids.delete(record.id);
+            // Ya hay una copia guardada con el id nuevo: no se duplica.
+            if (ids.has(target)) continue;
+            ids.add(target);
+            store.put({ ...record, id: target, book: { ...record.book, id: target } });
+            if (content) contents.put({ ...content, id: target });
+            written += 1;
+          }
+        };
       };
       tx.oncomplete = () => resolve(written);
       tx.onerror = () => reject(tx.error ?? new Error('Failed to rename books'));
@@ -188,21 +380,32 @@ export async function renameStoredBookIds(
 }
 
 /**
- * Registros tal como están guardados, con sus blobs y las referencias
- * `idb-blob://`. Los usa el respaldo: para exportar hay que resolver esas
- * referencias a datos, y para importar hay que escribirlas de vuelta igual.
+ * Registros completos (catálogo + contenido) tal como están guardados. Los usa
+ * el respaldo: para exportar hay que resolver las referencias `idb-blob://` a
+ * datos, y para importar hay que escribirlas de vuelta igual.
  */
 export async function readStoredBookRecords(): Promise<StoredBookRecord[]> {
   try {
     const db = await openLibraryDb();
-    const records = await new Promise<StoredBookRecord[]>((resolve, reject) => {
-      const tx = db.transaction(STORE_BOOKS, 'readonly');
-      const req = tx.objectStore(STORE_BOOKS).getAll();
-      req.onsuccess = () => resolve((req.result as StoredBookRecord[]) ?? []);
-      req.onerror = () => reject(req.error ?? new Error('Failed to load books'));
+    const { catalogRecords, contentRecords } = await new Promise<{
+      catalogRecords: StoredCatalogRecord[];
+      contentRecords: StoredContentRecord[];
+    }>((resolve, reject) => {
+      const tx = db.transaction([STORE_BOOKS, CONTENT_STORE], 'readonly');
+      const catalogRequest = tx.objectStore(STORE_BOOKS).getAll();
+      const contentRequest = tx.objectStore(CONTENT_STORE).getAll();
+      tx.oncomplete = () =>
+        resolve({
+          catalogRecords: (catalogRequest.result as StoredCatalogRecord[]) ?? [],
+          contentRecords: (contentRequest.result as StoredContentRecord[]) ?? [],
+        });
+      tx.onerror = () => reject(tx.error ?? new Error('Failed to load books'));
     });
     db.close();
-    return records.sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
+    const contentById = new Map(contentRecords.map((record) => [record.id, record]));
+    return catalogRecords
+      .map((record) => mergeStoredBookRecords(record, contentById.get(record.id) ?? null))
+      .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
   } catch {
     return [];
   }
@@ -213,9 +416,14 @@ export async function writeStoredBookRecords(records: StoredBookRecord[]): Promi
   if (records.length === 0) return 0;
   const db = await openLibraryDb();
   await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_BOOKS, 'readwrite');
+    const tx = db.transaction([STORE_BOOKS, CONTENT_STORE], 'readwrite');
     const store = tx.objectStore(STORE_BOOKS);
-    for (const record of records) store.put(record);
+    const contents = tx.objectStore(CONTENT_STORE);
+    for (const record of records) {
+      const { catalog, content } = splitStoredBookRecord(record);
+      store.put(catalog);
+      if (content) contents.put(content);
+    }
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error('Failed to restore books'));
   });
@@ -223,13 +431,14 @@ export async function writeStoredBookRecords(records: StoredBookRecord[]): Promi
   return records.length;
 }
 
+/** La biblioteca: sólo catálogo. El contenido llega con `loadBookContent`. */
 export async function loadBooksFromIndexedDB(): Promise<BookItem[]> {
   try {
     const db = await openLibraryDb();
-    const records = await new Promise<StoredBookRecord[]>((resolve, reject) => {
+    const records = await new Promise<StoredCatalogRecord[]>((resolve, reject) => {
       const tx = db.transaction(STORE_BOOKS, 'readonly');
       const req = tx.objectStore(STORE_BOOKS).getAll();
-      req.onsuccess = () => resolve((req.result as StoredBookRecord[]) ?? []);
+      req.onsuccess = () => resolve((req.result as StoredCatalogRecord[]) ?? []);
       req.onerror = () => reject(req.error ?? new Error('Failed to load books'));
     });
     db.close();
@@ -256,19 +465,10 @@ export async function loadBooksFromIndexedDB(): Promise<BookItem[]> {
         localStorage.removeItem(LEGACY_STORAGE_KEY);
       }
     } catch {
-      // Ignore legacy migration errors
+      // Ignore legacy storage issues
     }
 
-    const hydrated = records
-      .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0))
-      .map(hydrateBookFromRecord);
-
-    const normalizedLegacy = legacyBooks.map((lb) => ({
-      ...lb,
-      isUserImported: true,
-    }));
-
-    return [...normalizedLegacy, ...hydrated];
+    return [...legacyBooks, ...records.map((record) => hydrateCatalogRecord(record))];
   } catch {
     return [];
   }

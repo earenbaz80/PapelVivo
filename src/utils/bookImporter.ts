@@ -518,7 +518,21 @@ async function blobUrlFromFileUrl(url: string): Promise<string | null> {
   }
 }
 
-async function importCbz(file: File, ui: UIStrings): Promise<BookItem> {
+/**
+ * Lo que quien importa sabe y el importador no: la uri nativa del archivo (el
+ * listado de la carpeta ya la tiene) y el id con el que el libro va a quedar,
+ * que también nombra su directorio de páginas en disco.
+ */
+export interface BookImportOptions {
+  sourceUri?: string;
+  pageDirKey?: string;
+}
+
+async function importCbz(
+  file: File,
+  ui: UIStrings,
+  options: BookImportOptions = {}
+): Promise<BookItem> {
   // Mismas guardas que el EPUB antes de descomprimir una sola página: memoria,
   // firma ZIP, cantidad de entradas y suma declarada.
   assertFitsMemory(file.size, 'CBZ');
@@ -534,11 +548,17 @@ async function importCbz(file: File, ui: UIStrings): Promise<BookItem> {
   // Android: el plugin descomprime a disco y el WebView carga cada página por
   // ruta, así que sólo vive una página en memoria. Sin uri nativa (navegador) o
   // si el plugin no puede con el archivo, se sigue con el camino de blobs.
+  // La uri se toma del listado cuando quien importa la conoce: el mapa en
+  // memoria sólo tiene los libros que esta pasada copió, y un archivo sin
+  // cambios —o leído por otra vía— no está ahí.
   const relativePath = file.webkitRelativePath || file.name;
-  const sourceUri = supportsNativeLibraryFolder() ? nativeSourceOf(relativePath) : null;
+  const sourceUri =
+    options.sourceUri ??
+    (supportsNativeLibraryFolder() ? nativeSourceOf(relativePath) : null);
   if (sourceUri) {
     try {
-      return await importCbzFromDisk(file, folderBookId(relativePath), sourceUri, ui);
+      const key = options.pageDirKey || folderBookId(relativePath);
+      return await importCbzFromDisk(file, key, sourceUri, ui);
     } catch (error) {
       if (error instanceof ImportError) throw error;
     }
@@ -1083,7 +1103,8 @@ async function fb2CoverOnly(file: File): Promise<string | null> {
 
 export async function importFilesToLibrary(
   files: FileList | File[],
-  uiLanguage: AppLanguage = 'en'
+  uiLanguage: AppLanguage = 'en',
+  options: BookImportOptions = {}
 ): Promise<BookItem> {
   const ui = getUIStrings(uiLanguage);
   const fileArray = Array.from(files);
@@ -1125,7 +1146,7 @@ export async function importFilesToLibrary(
     return importEpub(first, ui);
   }
   if (lower.endsWith('.cbz')) {
-    return importCbz(first, ui);
+    return importCbz(first, ui, options);
   }
   if (lower.endsWith('.fb2')) {
     return importFb2(first, ui);

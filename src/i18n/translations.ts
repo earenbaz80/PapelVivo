@@ -74,6 +74,23 @@ export interface UIStrings {
   libraryFolderPickFailed: string;
   libraryFolderNoCopyHint: string;
   libraryFolderAppOnly: string;
+  diagnosticsTitle: string;
+  diagnosticsClose: string;
+  diagnosticsRefresh: string;
+  diagnosticsFolderTitle: string;
+  diagnosticsFolderNone: string;
+  diagnosticsIndexTitle: string;
+  diagnosticsIndexEmpty: string;
+  diagnosticsPagesTitle: string;
+  diagnosticsPagesEmpty: string;
+  diagnosticsPagesNativeOnly: string;
+  diagnosticsPagesOrphan: string;
+  diagnosticsLastImportTitle: string;
+  diagnosticsNoImport: string;
+  diagnosticsImported: string;
+  diagnosticsUnchanged: string;
+  diagnosticsFailures: string;
+  diagnosticsAttempts: string;
   interfaceLanguage: string;
   readingModeTitle: string;
   typographyTitle: string;
@@ -676,6 +693,23 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
       'Este navegador no permite escribir en la carpeta elegida. La carpeta se usa para incorporar libros; los libros nuevos se guardan solo en PapelVivo.',
     libraryFolderAppOnly:
       'El libro se agregó a PapelVivo. Este navegador no permite copiarlo a la carpeta.',
+    diagnosticsTitle: 'Diagnóstico',
+    diagnosticsClose: 'Cerrar',
+    diagnosticsRefresh: 'Actualizar',
+    diagnosticsFolderTitle: 'Carpeta',
+    diagnosticsFolderNone: 'Sin carpeta guardada',
+    diagnosticsIndexTitle: 'Índice de relectura',
+    diagnosticsIndexEmpty: 'El índice está vacío',
+    diagnosticsPagesTitle: 'Páginas en disco',
+    diagnosticsPagesEmpty: 'No hay directorios de páginas',
+    diagnosticsPagesNativeOnly: 'Sólo en la app de Android',
+    diagnosticsPagesOrphan: 'sin libro',
+    diagnosticsLastImportTitle: 'Último resultado',
+    diagnosticsNoImport: 'Todavía no se importó nada',
+    diagnosticsImported: 'importados',
+    diagnosticsUnchanged: 'sin cambios',
+    diagnosticsFailures: 'fallos',
+    diagnosticsAttempts: 'intentos',
     interfaceLanguage: 'Idioma de la aplicación',
     readingModeTitle: 'Modo papel y color',
     typographyTitle: 'Tipografía y diseño adaptable',
@@ -1285,6 +1319,23 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
       'This browser cannot write to the chosen folder. The folder is used to bring books in; new books are saved only in PapelVivo.',
     libraryFolderAppOnly:
       'The book was added to PapelVivo. This browser cannot copy it to the folder.',
+    diagnosticsTitle: 'Diagnostics',
+    diagnosticsClose: 'Close',
+    diagnosticsRefresh: 'Refresh',
+    diagnosticsFolderTitle: 'Folder',
+    diagnosticsFolderNone: 'No folder saved',
+    diagnosticsIndexTitle: 'Rescan index',
+    diagnosticsIndexEmpty: 'The index is empty',
+    diagnosticsPagesTitle: 'Pages on disk',
+    diagnosticsPagesEmpty: 'No page folders',
+    diagnosticsPagesNativeOnly: 'Android app only',
+    diagnosticsPagesOrphan: 'no book',
+    diagnosticsLastImportTitle: 'Last result',
+    diagnosticsNoImport: 'Nothing imported yet',
+    diagnosticsImported: 'imported',
+    diagnosticsUnchanged: 'unchanged',
+    diagnosticsFailures: 'failures',
+    diagnosticsAttempts: 'attempts',
     interfaceLanguage: 'App language',
     readingModeTitle: 'Paper and color mode',
     typographyTitle: 'Typography and adaptive layout',
@@ -1892,6 +1943,23 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
       'Dieser Browser kann nicht in den gewählten Ordner schreiben. Der Ordner dient zum Einlesen von Büchern; neue Bücher werden nur in PapelVivo gespeichert.',
     libraryFolderAppOnly:
       'Das Buch wurde zu PapelVivo hinzugefügt. Dieser Browser kann es nicht in den Ordner kopieren.',
+    diagnosticsTitle: 'Diagnose',
+    diagnosticsClose: 'Schließen',
+    diagnosticsRefresh: 'Aktualisieren',
+    diagnosticsFolderTitle: 'Ordner',
+    diagnosticsFolderNone: 'Kein Ordner gespeichert',
+    diagnosticsIndexTitle: 'Index der Neueinlesung',
+    diagnosticsIndexEmpty: 'Der Index ist leer',
+    diagnosticsPagesTitle: 'Seiten auf dem Datenträger',
+    diagnosticsPagesEmpty: 'Keine Seitenordner',
+    diagnosticsPagesNativeOnly: 'Nur in der Android-App',
+    diagnosticsPagesOrphan: 'ohne Buch',
+    diagnosticsLastImportTitle: 'Letztes Ergebnis',
+    diagnosticsNoImport: 'Noch nichts importiert',
+    diagnosticsImported: 'importiert',
+    diagnosticsUnchanged: 'unverändert',
+    diagnosticsFailures: 'Fehler',
+    diagnosticsAttempts: 'Versuche',
     interfaceLanguage: 'App-Sprache',
     readingModeTitle: 'Papier- und Farbmodus',
     typographyTitle: 'Typografie und adaptives Layout',
@@ -2503,6 +2571,23 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
       'Ce navigateur ne peut pas écrire dans le dossier choisi. Le dossier sert à importer des livres ; les nouveaux livres sont enregistrés uniquement dans PapelVivo.',
     libraryFolderAppOnly:
       'Le livre a été ajouté à PapelVivo. Ce navigateur ne peut pas le copier dans le dossier.',
+    diagnosticsTitle: 'Diagnostic',
+    diagnosticsClose: 'Fermer',
+    diagnosticsRefresh: 'Actualiser',
+    diagnosticsFolderTitle: 'Dossier',
+    diagnosticsFolderNone: 'Aucun dossier enregistré',
+    diagnosticsIndexTitle: 'Index de relecture',
+    diagnosticsIndexEmpty: 'L’index est vide',
+    diagnosticsPagesTitle: 'Pages sur le disque',
+    diagnosticsPagesEmpty: 'Aucun dossier de pages',
+    diagnosticsPagesNativeOnly: 'Uniquement dans l’app Android',
+    diagnosticsPagesOrphan: 'sans livre',
+    diagnosticsLastImportTitle: 'Dernier résultat',
+    diagnosticsNoImport: 'Rien d’importé pour l’instant',
+    diagnosticsImported: 'importés',
+    diagnosticsUnchanged: 'inchangés',
+    diagnosticsFailures: 'échecs',
+    diagnosticsAttempts: 'tentatives',
     interfaceLanguage: 'Langue de l’application',
     readingModeTitle: 'Mode papier et couleur',
     typographyTitle: 'Typographie et mise en page',
@@ -3113,6 +3198,23 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
       'Questo browser non può scrivere nella cartella scelta. La cartella serve a importare libri; i nuovi libri vengono salvati solo in PapelVivo.',
     libraryFolderAppOnly:
       'Il libro è stato aggiunto a PapelVivo. Questo browser non può copiarlo nella cartella.',
+    diagnosticsTitle: 'Diagnostica',
+    diagnosticsClose: 'Chiudi',
+    diagnosticsRefresh: 'Aggiorna',
+    diagnosticsFolderTitle: 'Cartella',
+    diagnosticsFolderNone: 'Nessuna cartella salvata',
+    diagnosticsIndexTitle: 'Indice di rilettura',
+    diagnosticsIndexEmpty: 'L’indice è vuoto',
+    diagnosticsPagesTitle: 'Pagine su disco',
+    diagnosticsPagesEmpty: 'Nessuna cartella di pagine',
+    diagnosticsPagesNativeOnly: 'Solo nell’app Android',
+    diagnosticsPagesOrphan: 'senza libro',
+    diagnosticsLastImportTitle: 'Ultimo risultato',
+    diagnosticsNoImport: 'Non è ancora stato importato nulla',
+    diagnosticsImported: 'importati',
+    diagnosticsUnchanged: 'invariati',
+    diagnosticsFailures: 'errori',
+    diagnosticsAttempts: 'tentativi',
     interfaceLanguage: 'Lingua dell’app',
     readingModeTitle: 'Modalità carta e colore',
     typographyTitle: 'Tipografia e layout adattivo',
@@ -3723,6 +3825,23 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
       'Este navegador não permite escrever na pasta escolhida. A pasta serve para importar livros; os livros novos ficam guardados apenas no PapelVivo.',
     libraryFolderAppOnly:
       'O livro foi adicionado ao PapelVivo. Este navegador não permite copiá-lo para a pasta.',
+    diagnosticsTitle: 'Diagnóstico',
+    diagnosticsClose: 'Fechar',
+    diagnosticsRefresh: 'Atualizar',
+    diagnosticsFolderTitle: 'Pasta',
+    diagnosticsFolderNone: 'Nenhuma pasta guardada',
+    diagnosticsIndexTitle: 'Índice de releitura',
+    diagnosticsIndexEmpty: 'O índice está vazio',
+    diagnosticsPagesTitle: 'Páginas no disco',
+    diagnosticsPagesEmpty: 'Nenhuma pasta de páginas',
+    diagnosticsPagesNativeOnly: 'Apenas no aplicativo Android',
+    diagnosticsPagesOrphan: 'sem livro',
+    diagnosticsLastImportTitle: 'Último resultado',
+    diagnosticsNoImport: 'Nada foi importado ainda',
+    diagnosticsImported: 'importados',
+    diagnosticsUnchanged: 'sem alterações',
+    diagnosticsFailures: 'falhas',
+    diagnosticsAttempts: 'tentativas',
     interfaceLanguage: 'Idioma do aplicativo',
     readingModeTitle: 'Modo papel e cor',
     typographyTitle: 'Tipografia e layout adaptável',
