@@ -22,6 +22,10 @@ ssh -T git@github.com && git ls-remote origin   # ver «Verificar antes de empuj
 
 Las dos últimas son las que cambian de significado si alguna vez se reescribió la historia: mientras `origin/main` siga siendo ancestro de `main`, el push es normal y la historia reescrita no obliga a forzar nada. Si esa línea falla, pará y revisá el remoto antes de pensar en `--force`.
 
+### Chromium para `verify`
+
+`verify` abre un navegador dos veces —el cotejo del paginado y la medición del onboarding— y los dos fallan si no hay ninguno: en local sirve el que esté en el `PATH`, el que deja `bunx playwright install chromium` o el que indiques con `PAGINATION_BROWSER` y `ONBOARDING_BROWSER`. En CI no se usa el Chrome de la imagen: Verificaciones instala el Chromium de Playwright con la versión fijada en `env.PLAYWRIGHT_VERSION` de `.github/workflows/verify.yml` y la cachea en `~/.cache/ms-playwright` con la clave `<os>-playwright-<versión>`, así que la descarga se paga una vez por versión. Para subirla, cambiá ese valor y corré `bun run --bun verify` antes de empujar: la clave de la caché lo sigue sola y `check:workflows` valida el YAML del workflow, no la versión del navegador.
+
 El keystore que se sube como secreto tiene que firmar con la huella que valida el workflow. Si no coincide, el job del APK falla en la validación aunque la firma sea técnicamente correcta:
 
 ```bash
