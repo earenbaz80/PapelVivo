@@ -16,13 +16,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # Chromium con el que coteja el paginado y mide el onboarding. Va fijado acá
-  # —no sale de `package.json`, que no declara Playwright— y compone la clave de
-  # la caché, así el binario no cambia solo cuando Playwright publique otra
-  # versión. Si se sube, hay que subir también esta cadena.
-  PLAYWRIGHT_VERSION: '1.65.1'
-
 # Un push nuevo sobre la misma rama cancela el run anterior: el veredicto que
 # importa es el del último commit.
 concurrency:
@@ -59,21 +52,31 @@ jobs:
       # Playwright (unos 170 MB, por eso la caché) y se apunta a él por entorno,
       # de modo que la medición no dependa de la imagen ni de su versión de Chrome.
       # Sin `--with-deps`: la imagen ya trae las librerías que Chrome necesita y
-      # Playwright no conoce esta versión de Ubuntu.
+      # Playwright no conoce esta versión de Ubuntu. La versión no se escribe acá:
+      # `playwright` es devDependency y el binario que corre es el del lockfile.
       - name: Caché del Chromium de Playwright
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ env.PLAYWRIGHT_VERSION }}
+          # La clave sale del lockfile y no de una cadena escrita a mano: si
+          # Playwright cambia de versión, `bun.lock` cambia y la caché se renueva
+          # sola. `restore-keys` reusa lo que haya de la versión anterior, así el
+          # primer run tras subirla descarga sólo el binario nuevo.
+          key: ${{ runner.os }}-playwright-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-playwright-
 
       - name: Instalar el Chromium de Playwright
         run: |
           set -euo pipefail
-          bunx playwright@"$PLAYWRIGHT_VERSION" install chromium
+          # El `playwright` de devDependencies, lanzado con bun: `bunx` arranca el
+          # binario con el node del PATH, y con uno viejo ni siquiera parsea.
+          bun node_modules/playwright/cli.js --version
+          bun node_modules/playwright/cli.js install chromium
           # El binario que acaba de quedar en la caché: si la ruta no aparece, el
           # run falla acá y no en un «no hubo cotejo» tres pasos más adelante.
+          # (`playwright-core` guarda el Chromium en chromium-<build>, y la build
+          # la fija la versión del paquete; de ahí el comodín.)
           chrome=$(ls "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux64/chrome | head -1)
           if [ ! -x "$chrome" ]; then
             echo "No se encontró el Chromium recién instalado." >&2
