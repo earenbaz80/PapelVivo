@@ -100,6 +100,7 @@ import {
   pickNativeDeviceBooks,
   pickNativeLibraryFolder,
   nativeContentBookId,
+  importFailureDetail,
   importFailureReason,
   needsDiskPages,
   readNativeBooks,
@@ -305,6 +306,11 @@ function FolderFailures({
           >
             <span className="min-w-0 truncate">
               {failure.name} — {labels[failure.reason]}
+              {failure.detail ? (
+                <span className="ml-1 text-[10px] tabular-nums opacity-60">
+                  {failure.detail}
+                </span>
+              ) : null}
             </span>
             {onRetry && (
               <button
@@ -1537,7 +1543,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       // El permiso revocado no se anota (el índice lo ignora): se reintenta en
       // la próxima relectura en vez de bloquear el archivo por algo ajeno a él.
       const before = index;
-      index = recordImportFailure(index, folderName, ref, failure.reason);
+      index = recordImportFailure(index, folderName, ref, failure.reason, failure.detail);
       if (index !== before) changed = true;
     }
     if (changed) saveFolderIndex(index);
@@ -1711,6 +1717,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         name: file.name,
         path: pathOf(file),
         reason: entryOf(file)?.failure?.reason ?? 'unknown',
+        detail: entryOf(file)?.failure?.detail,
       });
     }
     const unchanged =
@@ -1794,9 +1801,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         // lo decide `importFailureReason`: sólo es «dañado» si el problema es del
         // archivo; la falta de memoria o una lectura cortada no lo son.
         const reason = importFailureReason(error);
-        failures.push({name: file.name, path, reason});
+        const detail = importFailureDetail(error);
+        failures.push({name: file.name, path, reason, detail});
         // Queda anotado para no volver a copiarlo entero en cada relectura.
-        nextIndex = recordImportFailure(nextIndex, folderName, fingerprint(path, file), reason);
+        nextIndex = recordImportFailure(
+          nextIndex,
+          folderName,
+          fingerprint(path, file),
+          reason,
+          detail
+        );
       }
     }
     saveFolderIndex(nextIndex);

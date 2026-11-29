@@ -11,7 +11,12 @@
  */
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {importFailureReason, isMemoryFailure, readNativeBooks} from '../src/utils/libraryFolderNative.ts';
+import {
+  importFailureDetail,
+  importFailureReason,
+  isMemoryFailure,
+  readNativeBooks,
+} from '../src/utils/libraryFolderNative.ts';
 import {ImportError} from '../src/utils/importErrors.ts';
 import {
   fingerprintOf,
@@ -243,7 +248,9 @@ globalThis.fetch = originalFetch;
   );
   check(
     'pantalla: el fallo de copia lleva la huella del listado',
-    /index = recordImportFailure\(index, folderName, ref, failure\.reason\)/.test(view)
+    /index = recordImportFailure\(\s*index,\s*folderName,\s*ref,\s*failure\.reason(?:,\s*failure\.detail)?\s*\)/.test(
+      view
+    )
   );
   check(
     'índice: los intentos se limitan, no alcanza uno',
@@ -332,7 +339,88 @@ globalThis.fetch = originalFetch;
     'pantalla: la relectura usa el clasificador, no un ternario binario',
     /const reason = importFailureReason\(error\);/.test(view) &&
       !/error\.code === 'memory' \? 'memory' : 'damaged'/.test(view) &&
-      /recordImportFailure\(nextIndex, folderName, fingerprint\(path, file\), reason\)/.test(view)
+      /recordImportFailure\(\s*nextIndex,\s*folderName,\s*fingerprint\(path, file\),\s*reason(?:,\s*detail)?\s*\)/.test(
+        view
+      )
+  );
+}
+
+// 13. Etapa real del fallo. «No se pudo leer» junta tres roturas distintas: no
+// se pudo abrir el documento, no se pudo copiar a la caché o la copia salió
+// vacía. Sin la etapa, un EPUB válido que falla siempre no dice dónde mirar.
+{
+  const view = fs.readFileSync(new URL('../src/components/LibraryView.tsx', import.meta.url), 'utf8');
+  const pluginSource = fs.readFileSync(PLUGIN_SOURCE, 'utf8');
+
+  const detailOf = async (code) => {
+    const item = book(`libros/${code}.epub`);
+    const {plugin: bridgePlugin} = bridge({fails: {[item.uri]: code}});
+    const {failures} = await readNativeBooks([item], bridgePlugin);
+    return failures[0]?.detail;
+  };
+
+  check(
+    'etapa: abrir, copiar y leer se distinguen en `detail`',
+    (await detailOf('OPEN_FAILED')) === 'OPEN_FAILED' &&
+      (await detailOf('COPY_FAILED')) === 'COPY_FAILED' &&
+      (await detailOf('READ_FAILED')) === 'READ_FAILED'
+  );
+  check(
+    'etapa: sin permiso también queda como etapa propia',
+    (await detailOf('NO_PERMISSION')) === 'NO_PERMISSION' &&
+      (await detailOf('ALGO_RARO')) === 'UNKNOWN' &&
+      (await detailOf(undefined)) === 'UNKNOWN'
+  );
+  check(
+    'etapa: la copia vacía se informa como `READ_NULL`, no como rechazo',
+    await (async () => {
+      const item = book('libros/vacio.epub');
+      const {plugin: bridgePlugin} = bridge({body: ''});
+      const {failures} = await readNativeBooks([item], bridgePlugin);
+      return failures[0]?.reason === 'unreadable' && failures[0]?.detail === 'READ_NULL';
+    })()
+  );
+  check(
+    'etapa: el motor de importación deja su código como `IMPORT_<CÓDIGO>`',
+    importFailureDetail(new ImportError('not-zip', 'no es ZIP')) === 'IMPORT_NOT_ZIP' &&
+      importFailureDetail(new ImportError('no-text', 'sin texto')) === 'IMPORT_NO_TEXT' &&
+      importFailureDetail(new ImportError('drm', 'con DRM')) === 'IMPORT_DRM'
+  );
+  check(
+    'etapa: la falta de memoria no se disfraza de etapa del plugin',
+    importFailureDetail(new ImportError('memory', 'no entra')) === 'MEMORY' &&
+      importFailureDetail(Object.assign(new Error('boom'), {name: 'RangeError', message: 'Array buffer allocation failed'})) === 'MEMORY' &&
+      importFailureDetail(new Error('nada')) === 'UNKNOWN'
+  );
+  check(
+    'etapa: el plugin de Android rechaza con las tres etapas',
+    (pluginSource.match(/call\.reject\([^;]{0,80}"(OPEN_FAILED|COPY_FAILED|READ_FAILED)"/g) ?? []).length >= 3 &&
+      /"OPEN_FAILED"/.test(pluginSource) &&
+      /"COPY_FAILED"/.test(pluginSource) &&
+      /"READ_FAILED"/.test(pluginSource)
+  );
+  check(
+    'pantalla: la relectura guarda la etapa junto al motivo',
+    /const detail = importFailureDetail\(error\);/.test(view) &&
+      /failures\.push\(\{name: file\.name, path, reason, detail\}\)/.test(view) &&
+      /recordImportFailure\(\s*nextIndex,\s*folderName,\s*fingerprint\(path, file\),\s*reason,\s*detail\s*\)/.test(view)
+  );
+  check(
+    'pantalla: el archivo bloqueado repite la etapa ya anotada',
+    /detail: entryOf\(file\)\?\.failure\?\.detail,/.test(view) &&
+      /recordImportFailure\(index, folderName, ref, failure\.reason, failure\.detail\)/.test(view)
+  );
+  check(
+    'pantalla: la lista muestra la etapa después del motivo',
+    /failure\.name\} — \{labels\[failure\.reason\]\}[\s\S]{0,120}failure\.detail/.test(view)
+  );
+  check(
+    'índice: la etapa se guarda con el fallo y sobrevive a la relectura',
+    (() => {
+      const index = recordImportFailure({}, 'Carpeta', {path: 'a.epub'}, 'unreadable', 'COPY_FAILED');
+      const recorded = index[indexKey('Carpeta', 'a.epub')]?.failure;
+      return recorded?.reason === 'unreadable' && recorded?.detail === 'COPY_FAILED';
+    })()
   );
 }
 

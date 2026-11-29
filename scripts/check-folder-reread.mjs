@@ -251,13 +251,13 @@ check('relectura: los sin cambios se cuentan', rescan.length - pending.length ==
   check(
     'pantalla: el fallo se anota en el índice',
     /const reason = importFailureReason\(error\);/.test(view) &&
-      /nextIndex = recordImportFailure\(nextIndex, folderName, fingerprint\(path, file\), reason\)/.test(
+      /nextIndex = recordImportFailure\(\s*nextIndex,\s*folderName,\s*fingerprint\(path, file\),\s*reason(?:,\s*detail)?\s*\)/.test(
         view
       )
   );
   check(
     'pantalla: el permiso revocado no se anota',
-    /const before = index;\n\s*index = recordImportFailure\(index, folderName, ref, failure\.reason\);/.test(
+    /const before = index;\n\s*index = recordImportFailure\(\s*index,\s*folderName,\s*ref,\s*failure\.reason(?:,\s*failure\.detail)?\s*\)/.test(
       view
     )
   );

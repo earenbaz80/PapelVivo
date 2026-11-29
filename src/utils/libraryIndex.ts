@@ -10,7 +10,7 @@
  * escribir, todo se reimporta como siempre y la biblioteca no se entera.
  */
 import type {BookIdRename} from './bookIdMigration';
-import type {ImportFailureReason} from './libraryFolderNative';
+import type {ImportFailureDetail, ImportFailureReason} from './libraryFolderNative';
 import {bookIdFor} from './libraryFolder';
 
 export interface FolderIndexEntry {
@@ -51,6 +51,8 @@ export interface RecordedFailure {
   reason: ImportFailureReason;
   /** Cuántas veces falló con esta huella; ver `MAX_IMPORT_ATTEMPTS`. */
   attempts: number;
+  /** Etapa concreta, para que la relectura siguiente siga sabiendo dónde falló. */
+  detail?: ImportFailureDetail;
 }
 
 /**
@@ -277,7 +279,8 @@ export function recordImportFailure(
   index: FolderIndex,
   folder: string,
   book: BookFingerprint,
-  reason: ImportFailureReason
+  reason: ImportFailureReason,
+  detail?: ImportFailureDetail
 ): FolderIndex {
   if (isTransientFailure(reason)) return index;
   const key = indexKey(folder, book.path);
@@ -291,7 +294,7 @@ export function recordImportFailure(
       // decide si el archivo cambió, y así el índice no la guarda dos veces.
       size: sizeOf(book.size),
       modified: modifiedOf(book.modified),
-      failure: {reason, attempts},
+      failure: {reason, attempts, ...(detail ? {detail} : {})},
     },
   };
 }

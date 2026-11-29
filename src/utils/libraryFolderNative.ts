@@ -490,11 +490,35 @@ export type ImportFailureReason =
   | 'damaged'
   | 'unknown';
 
+/**
+ * Dónde se rompió la lectura, además del motivo mostrable.
+ *
+ * El plugin rechaza con un código propio por etapa (`OPEN_FAILED` al abrir el
+ * documento, `COPY_FAILED` al copiarlo a la caché, `READ_FAILED` al leer la
+ * copia) y el motor de importación con los suyos (`IMPORT_NOT_ZIP`…). Antes
+ * todos se veían igual, «no se pudo leer», y no había forma de saber si el
+ * archivo llegó o no.
+ */
+export type ImportFailureDetail =
+  | 'READ_FAILED'
+  | 'OPEN_FAILED'
+  | 'COPY_FAILED'
+  | 'NO_PERMISSION'
+  /** El documento del proveedor ya no está donde el listado lo vio. */
+  | 'NOT_FOUND'
+  /** La copia salió vacía: ni la ruta local ni los bloques dieron bytes. */
+  | 'READ_NULL'
+  | 'MEMORY'
+  | `IMPORT_${string}`
+  | 'UNKNOWN';
+
 /** Un libro que no entró, con el motivo que se le puede mostrar a la persona. */
 export interface ImportFailure {
   name: string;
   path: string;
   reason: ImportFailureReason;
+  /** Etapa concreta del fallo; las listas sólo muestran `reason`. */
+  detail?: ImportFailureDetail;
 }
 
 /** Textos con los que el motor avisa que se quedó sin memoria. */
@@ -543,6 +567,32 @@ export function importFailureReason(error: unknown): ImportFailureReason {
   return 'unknown';
 }
 
+/** Códigos con los que rechaza el plugin, tal cual llegan en `error.code`. */
+const PLUGIN_FAILURE_CODES: ReadonlySet<string> = new Set([
+  'READ_FAILED',
+  'OPEN_FAILED',
+  'COPY_FAILED',
+  'NO_PERMISSION',
+]);
+
+/**
+ * Etapa real del fallo, para el diagnóstico y para la lista de la carpeta: el
+ * código del plugin cuando lo hay, el del motor de importación si el archivo
+ * llegó a parsearse, o `READ_NULL` cuando el puente devolvió la copia vacía.
+ */
+export function importFailureDetail(error: unknown): ImportFailureDetail {
+  if (isMemoryFailure(error)) return 'MEMORY';
+  if (error instanceof ImportError) {
+    return `IMPORT_${String(error.code).toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`;
+  }
+  const code = String((error as {code?: unknown} | null)?.code ?? '');
+  if (PLUGIN_FAILURE_CODES.has(code)) return code as ImportFailureDetail;
+  const name = String((error as {name?: string} | null)?.name ?? '');
+  if (name === 'NotReadableError') return 'READ_FAILED';
+  if (name === 'NotFoundError') return 'NOT_FOUND';
+  return 'UNKNOWN';
+}
+
 /** Código con el que rechaza el plugin → motivo mostrable. */
 export function failureReason(error: unknown): ImportFailureReason {
   const code = (error as {code?: string} | null)?.code;
@@ -583,7 +633,12 @@ export async function readNativeBooks(
         files.push(file);
       } else {
         skipped += 1;
-        failures.push({name: book.name, path: book.path, reason: 'unreadable'});
+        failures.push({
+          name: book.name,
+          path: book.path,
+          reason: 'unreadable',
+          detail: 'READ_NULL',
+        });
       }
     } catch (error) {
       skipped += 1;
@@ -591,6 +646,7 @@ export async function readNativeBooks(
         name: book.name,
         path: book.path,
         reason: failureReason(error),
+        detail: importFailureDetail(error),
       });
     }
   }
