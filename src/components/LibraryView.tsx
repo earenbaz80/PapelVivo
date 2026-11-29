@@ -619,7 +619,7 @@ const LibraryCarousel: React.FC<LibraryCarouselProps> = ({
                     filterStyle={
                       showColor ? THEME_TOKENS.color.imageFilter : t.imageFilter
                     }
-                    className="size-full object-cover"
+                    className="size-full object-contain"
                   />
                   {progress && (
                     <CoverChip t={t} corner="bottom-left">
@@ -827,7 +827,7 @@ const HomeBookRail: React.FC<HomeBookRailProps> = ({
                   filterStyle={
                     showColorPreview ? THEME_TOKENS.color.imageFilter : t.imageFilter
                   }
-                  className="size-full object-cover"
+                  className="size-full object-contain"
                 />
                 {showProgress && progress ? (
                   <CoverChip t={t} corner="bottom-left">
@@ -2435,7 +2435,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                             ? THEME_TOKENS.color.imageFilter
                             : t.imageFilter
                         }
-                        className="size-full object-cover"
+                        className="size-full object-contain"
                       />
                     </button>
                   </div>
@@ -2864,7 +2864,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               filterStyle={
                                 showColorPreview ? THEME_TOKENS.color.imageFilter : t.imageFilter
                               }
-                              className="size-full object-cover"
+                              className="size-full object-contain"
                             />
                           </button>
 

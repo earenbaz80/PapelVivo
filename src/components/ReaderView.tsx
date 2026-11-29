@@ -3906,10 +3906,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       {/* Subtle always-on footer progress line when HUD hidden (hidden completely in Focus Mode) */}
       {!hudVisible && !focusMode && (
         <div
-          className={`fixed bottom-[max(0.4rem,env(safe-area-inset-bottom))] left-0 right-0 px-6 safe-x flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] tabular-nums ${themeToken.mutedClass} pointer-events-none`}
+          className={`fixed bottom-[max(0.4rem,env(safe-area-inset-bottom))] left-0 right-0 px-6 safe-x flex items-center gap-2 text-[11px] leading-tight tabular-nums ${themeToken.mutedClass} pointer-events-none`}
         >
-          <span className="min-w-0 max-w-full truncate sm:max-w-[55%]">{currentChapterLabel}</span>
-          <span className="flex w-full min-w-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-0.5 text-right sm:w-auto">
+          <span className="min-w-0 flex-1 truncate">{currentChapterLabel}</span>
+          <span className="flex shrink-0 items-center gap-x-1 whitespace-nowrap text-right">
             <span>
               {pageIndex + 1} / {totalPages}
             </span>
@@ -3970,10 +3970,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           </div>
 
           <div
-            className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-2 text-xs tabular-nums ${themeToken.mutedClass}`}
+            className={`flex items-center gap-2 px-1 text-[11px] leading-tight tabular-nums sm:text-xs ${themeToken.mutedClass}`}
           >
-            <span className="min-w-0 max-w-full truncate sm:max-w-[56%]">{currentChapterLabel}</span>
-            <span className="flex w-full min-w-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-0.5 text-right sm:w-auto">
+            <span className="min-w-0 flex-1 truncate">{currentChapterLabel}</span>
+            <span className="flex shrink-0 items-center gap-x-1 whitespace-nowrap text-right">
               {isVertical && <span>{ui.rdrVerticalShort}</span>}
               <span>
                 {fill(ui.rdrPageRange, {
@@ -3993,7 +3993,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           </div>
 
           {/* Mobile Quick-Actions Row (keeps top HUD uncluttered on < sm screens) */}
-          <div className={`sm:hidden flex items-center justify-between gap-1 pt-1 border-t ${themeToken.borderClass}`}>
+          <div className={`sm:hidden flex flex-wrap items-center justify-between gap-x-1 gap-y-1 pt-1 border-t ${themeToken.borderClass}`}>
             <button
               type="button"
               onClick={() => {
