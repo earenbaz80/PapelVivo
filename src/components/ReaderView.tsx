@@ -49,6 +49,13 @@ import type {
 } from '../types/reader';
 import { useAdaptiveLayout } from '../hooks/useAdaptiveLayout';
 import {
+  COMIC_MAX_ZOOM,
+  FONT_MAX_SIZE,
+  FONT_MIN_SIZE,
+  pinchFontSize,
+  pinchZoom,
+} from '../utils/readerZoom';
+import {
   openWebTranslatedText,
   processTextWithSystem,
   supportsSystemProcessText,
@@ -197,6 +204,13 @@ const HIGHLIGHT_COLOR_MAP = Object.fromEntries(
 
 const CUSTOM_GLOSSARY_KEY = 'papelvivo_custom_glossary_v1';
 
+/** Distancia entre los dos dedos de un pellizco. */
+function touchDistance(touches: React.TouchList): number {
+  const [a, b] = [touches[0], touches[1]];
+  if (!a || !b) return 0;
+  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+}
+
 export const ReaderView: React.FC<ReaderViewProps> = ({
   book,
   initialPageIndex,
@@ -245,6 +259,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [comicZoom, setComicZoom] = useState(1);
+  /** Arranque del pellizco: distancia entre dedos, zoom y cuerpo de letra. */
+  const pinchRef = useRef<{distance: number; zoom: number; fontSize: number} | null>(null);
   const [swipeOffsetX, setSwipeOffsetX] = useState(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const selectionDebounceRef = useRef<number | null>(null);
@@ -1839,8 +1855,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     side: 'left' | 'right',
     e: React.TouchEvent<HTMLDivElement>
   ) => {
-    e.stopPropagation();
+    // Un pellizco que empieza en el margen también es del lienzo: no se corta.
     if (e.touches.length !== 1) return;
+    e.stopPropagation();
     clearLongPressTimer();
     const x = e.touches[0].clientX;
     const y = e.touches[0].clientY;
@@ -2026,6 +2043,21 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   }, []);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    if (e.touches.length === 2) {
+      clearLongPressTimer();
+      brightnessDragRef.current = null;
+      touchStartX.current = null;
+      touchStartY.current = null;
+      setSwipeOffsetX(0);
+      pinchRef.current = {
+        distance: Math.max(1, touchDistance(e.touches)),
+        zoom: comicZoom,
+        fontSize: settings.fontSize,
+      };
+      // Un pellizco no es un toque: no debe abrir menús ni pasar de página.
+      suppressNextClickRef.current = true;
+      return;
+    }
     if (e.touches.length !== 1) return;
     const x = e.touches[0].clientX;
     const y = e.touches[0].clientY;
@@ -2056,6 +2088,18 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   };
 
   const handleTouchMove = (e: React.TouchEvent<HTMLElement>) => {
+    if (e.touches.length === 2 && pinchRef.current) {
+      const pinch = pinchRef.current;
+      const ratio = touchDistance(e.touches) / pinch.distance;
+      if (isComic) {
+        setComicZoom(pinchZoom(pinch.zoom, ratio));
+      } else {
+        const next = pinchFontSize(pinch.fontSize, ratio);
+        // Sólo se guarda cuando cambia el píxel: el ajuste se persiste.
+        if (next !== settings.fontSize) onUpdateSettings({fontSize: next});
+      }
+      return;
+    }
     if (
       e.touches.length !== 1 ||
       touchStartX.current === null ||
@@ -2093,6 +2137,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   const handleTouchCancel = () => {
     clearLongPressTimer();
+    pinchRef.current = null;
     if (brightnessDragRef.current?.active) {
       commitFinalBrightness(brightnessDragRef.current.currentBrightness);
     }
@@ -2220,6 +2265,17 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
     clearLongPressTimer();
+    if (pinchRef.current) {
+      // Mientras quede un dedo no se decide nada: el pellizco no es un toque.
+      if (e.touches.length < 2) {
+        pinchRef.current = null;
+        lastTouchEndTime.current = Date.now();
+        window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 350);
+      }
+      return;
+    }
     if (brightnessDragRef.current?.active) {
       commitFinalBrightness(brightnessDragRef.current.currentBrightness);
       brightnessDragRef.current = null;
@@ -2846,7 +2902,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   type="button"
                   onClick={() => {
                     triggerHaptic('tap', hapticsEnabled);
-                    setComicZoom((z) => Math.min(2.2, Number((z + 0.3).toFixed(2))));
+                    setComicZoom((z) => Math.min(COMIC_MAX_ZOOM, Number((z + 0.3).toFixed(2))));
                   }}
                   aria-label={ui.rdrZoomIn}
                   className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg hover:bg-current/5 cursor-pointer"
@@ -3441,7 +3497,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               type="button"
               onClick={() => {
                 triggerHaptic('tap', hapticsEnabled);
-                onUpdateSettings({ fontSize: Math.max(14, settings.fontSize - 1) });
+                onUpdateSettings({ fontSize: Math.max(FONT_MIN_SIZE, settings.fontSize - 1) });
               }}
               aria-label={ui.typTextSizeDown}
               className={`min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl border ${themeToken.borderClass} hover:bg-current/5 cursor-pointer`}
@@ -3455,7 +3511,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               type="button"
               onClick={() => {
                 triggerHaptic('tap', hapticsEnabled);
-                onUpdateSettings({ fontSize: Math.min(30, settings.fontSize + 1) });
+                onUpdateSettings({ fontSize: Math.min(FONT_MAX_SIZE, settings.fontSize + 1) });
               }}
               aria-label={ui.typTextSizeUp}
               className={`min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl border ${themeToken.borderClass} hover:bg-current/5 cursor-pointer`}
@@ -3942,7 +3998,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   type="button"
                   onClick={() => {
                     triggerHaptic('tap', hapticsEnabled);
-                    setComicZoom((z) => Math.min(2.2, Number((z + 0.3).toFixed(2))));
+                    setComicZoom((z) => Math.min(COMIC_MAX_ZOOM, Number((z + 0.3).toFixed(2))));
                   }}
                   aria-label={ui.rdrZoomIn}
                   className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg hover:bg-current/5 cursor-pointer"
