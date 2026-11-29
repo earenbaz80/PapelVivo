@@ -348,9 +348,34 @@ const book = (name, path) => ({name, path, uri: `content://tree/${path}`});
   );
   check(
     'relectura: la reparación va después de importar',
-    /await importFolderFiles\(files, nativeFolder\.name[\s\S]{0,400}await restoreFolderCbzPages\(nativeFolder\.name, listed, booksByPath\)/.test(
+    /await importFolderFiles\(files, nativeFolder\.name[\s\S]{0,900}await restoreFolderCbzPages\(nativeFolder\.name, listed, booksByPath\)/.test(
       view
     )
+  );
+  // Lo que importa: la reparación ocurre con el estado encendido. Si importar
+  // lo apaga antes, un CBZ grande se descomprime sin aviso y con la pantalla
+  // en reposo.
+  const repairAt = view.indexOf('await restoreFolderCbzPages(nativeFolder.name, listed, booksByPath)');
+  const closeAfterRepair = view.indexOf('setIsImportingFolder(false)', repairAt);
+  check(
+    'relectura: el estado sigue encendido durante la reparación',
+    repairAt > 0 && closeAfterRepair > repairAt && view.indexOf('setIsImportingFolder(false)', repairAt + 1) === closeAfterRepair
+  );
+  check(
+    'relectura: la importación no apaga el estado por su cuenta',
+    (view.match(/closeState: false/g) ?? []).length === 2 &&
+      /if \(options\.closeState !== false\) setIsImportingFolder\(false\)/.test(view)
+  );
+  check(
+    'relectura: el aviso dice que se están descomprimiendo páginas',
+    (view.match(/setFolderMessage\(ui\.libraryFolderPagesWorking\);/g) ?? []).length === 2
+  );
+  check(
+    'relectura: el mensaje cuenta los cómics que pasaron a disco',
+    (view.match(/noteRestoredPages\(repaired, summary\.message\)/g) ?? []).length === 2 &&
+      /repaired \> 0 \? `\$\{base\} \$\{fill\(ui\.libraryFolderPages, \{count: repaired\}\)\}` : base/.test(
+        view
+      )
   );
 }
 

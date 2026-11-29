@@ -1381,6 +1381,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     booksByPath: Map<string, BookItem>
   ) => {
     const uriOf = new Map(listed.map((book) => [book.path, book.uri] as const));
+    let repairedCount = 0;
     for (const entry of Object.values(loadFolderIndex())) {
       if (entry.folder !== folderName || entry.duplicateOf) continue;
       const book = booksByPath.get(entry.path);
@@ -1388,8 +1389,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       if (!book || !uri || book.category !== 'comic') continue;
       if (!needsDiskPages(book)) continue;
       const repaired = await restoreNativeCbzPages({...book, id: entry.bookId}, uri);
-      if (repaired) onImportBook(repaired);
+      if (repaired) {
+        onImportBook(repaired);
+        repairedCount += 1;
+      }
     }
+    return repairedCount;
+  };
+
+  /** Suma al mensaje de la carpeta los cómics que pasaron a disco. */
+  const noteRestoredPages = (repaired: number, base: string) => {
+    setFolderMessage(
+      repaired > 0 ? `${base} ${fill(ui.libraryFolderPages, {count: repaired})}` : base
+    );
   };
 
   /**
@@ -1481,6 +1493,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       failures?: ImportFailure[];
       /** Uri nativa de cada ruta, cuando quien importa ya la conoce. */
       sourceUri?: (path: string) => string | undefined;
+      /**
+       * `false` cuando el llamador sigue trabajando (reparar páginas, portadas):
+       * el aviso de importación no se apaga hasta que ese trabajo termina.
+       */
+      closeState?: boolean;
     } = {}
   ) => {
     const supported = files.filter((file) =>
@@ -1570,11 +1587,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     if (rememberFolder) onUpdateSettings({ libraryFolderName: folderName });
     setFolderMessage(null);
     if (pending.length === 0) {
-      setFolderMessage(
+      const message =
         supported.length === 0 && unchanged === 0
           ? `${ui.libraryFolderEmpty}${skippedNote}`
-          : `${fill(ui.libraryFolderUnchanged, {count: unchanged})}${skippedNote}`
-      );
+          : `${fill(ui.libraryFolderUnchanged, {count: unchanged})}${skippedNote}`;
+      setFolderMessage(message);
       setFolderFailures(failures);
       saveImportReport({
         kind: options.incremental === false ? 'files' : 'folder',
@@ -1583,7 +1600,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         unchanged,
         failures,
       });
-      return;
+      return {message, imported: 0};
     }
 
     setIsImportingFolder(true);
@@ -1642,7 +1659,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     }
     saveFolderIndex(nextIndex);
     setFolderFailures(failures);
-    setIsImportingFolder(false);
+    // El que sigue trabajando mantiene el estado encendido: si no, la
+    // descompresión de un cómic grande corre con la pantalla en reposo.
+    if (options.closeState !== false) setIsImportingFolder(false);
     // Lo que el diagnóstico muestra: cuántos entraron y por qué falló el resto.
     saveImportReport({
       kind: options.incremental === false ? 'files' : 'folder',
@@ -1655,7 +1674,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       importedCount > 0
         ? fill(ui.libraryFolderResult, { count: importedCount })
         : ui.importErrorGeneric;
-    setFolderMessage(`${result}${unchangedNote}${duplicatesNote()}${skippedNote}`);
+    const message = `${result}${unchangedNote}${duplicatesNote()}${skippedNote}`;
+    setFolderMessage(message);
+    return {message, imported: importedCount};
   };
 
   const handleFolderChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1699,13 +1720,18 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         const blocked = blockedImportFailures(folder.name, books);
         const {files, skipped, failures} = await readNativeBooks(pending);
         rememberReadFailures(folder.name, pending, failures);
-        await importFolderFiles(files, folder.name, true, skipped, {
+        const summary = await importFolderFiles(files, folder.name, true, skipped, {
           unchanged: books.length - pending.length - blocked.length,
           fingerprint: nativeFingerprint(books),
           sourceUri: nativeUri(books),
           failures: [...failures, ...blocked],
+          closeState: false,
         });
-        await restoreFolderCbzPages(folder.name, books, booksByPath);
+        // Los cómics grandes se descomprimen con el aviso en pantalla, dentro
+        // del mismo estado de importación.
+        setFolderMessage(ui.libraryFolderPagesWorking);
+        const repaired = await restoreFolderCbzPages(folder.name, books, booksByPath);
+        noteRestoredPages(repaired, summary.message);
       } catch {
         setFolderMessage(ui.libraryFolderCopyFailed);
       } finally {
@@ -1817,14 +1843,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         const blocked = blockedImportFailures(nativeFolder.name, listed);
         const {files, skipped, failures} = await readNativeBooks(pending);
         rememberReadFailures(nativeFolder.name, pending, failures);
-        await importFolderFiles(files, nativeFolder.name, false, skipped, {
+        const summary = await importFolderFiles(files, nativeFolder.name, false, skipped, {
           unchanged: listed.length - pending.length - blocked.length,
           fingerprint: nativeFingerprint(listed),
           sourceUri: nativeUri(listed),
           failures: [...failures, ...blocked],
+          closeState: false,
         });
         // Cómics viejos: el id ya es el de contenido, las páginas van a disco.
-        await restoreFolderCbzPages(nativeFolder.name, listed, booksByPath);
+        // Sigue encendido el estado porque esto tarda y la pantalla no debe
+        // apagarse en medio.
+        setFolderMessage(ui.libraryFolderPagesWorking);
+        const repaired = await restoreFolderCbzPages(nativeFolder.name, listed, booksByPath);
+        noteRestoredPages(repaired, summary.message);
         // Sólo se copian otra vez los libros sin portada que aún no se reintentaron.
         const coverBooks = booksWithMissingCover(nativeFolder.name, listed, index);
         if (coverBooks.length > 0) {
