@@ -33,7 +33,8 @@
  * cubre anchos y tipografías, y no la estimación por caracteres, que contaba
  * páginas de más (39 contra 28 en 320×516 con 32 px).
  *
- * Si además hay un navegador (`PAGINATION_BROWSER` o uno en el PATH), se coteja
+ * Si además hay un navegador (`PAGINATION_BROWSER`, uno en el PATH o el que deja
+ * Playwright en `~/.cache/ms-playwright`), se coteja
  * el resultado contra el canvas real de Chromium y se listan las diferencias. La
  * página del probe la sirve este mismo verificador (`pagination-probe-server.mjs`)
  * en 127.0.0.1 con un puerto libre: no hace falta tener levantado `bun run dev`.

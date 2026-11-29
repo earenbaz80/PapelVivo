@@ -11,10 +11,14 @@
  * desarrollo. `PAGINATION_PROBE_URL` permite apuntar a otra página si hiciera
  * falta.
  *
- * Busca el navegador en `PAGINATION_BROWSER` o, si no, en el PATH. Si no hay
- * navegador, el verificador lo avisa y sigue con el canvas falso.
+ * Busca el navegador en `PAGINATION_BROWSER`, en el PATH o en el que deja
+ * Playwright al instalarse (`~/.cache/ms-playwright`), igual que
+ * `check-onboarding-height.mjs`. Si no hay navegador, el verificador lo avisa y
+ * sigue con el canvas falso.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { startProbeServer } from './pagination-probe-server.mjs';
 
 const BROWSERS = [
@@ -25,6 +29,34 @@ const BROWSERS = [
   'microsoft-edge',
   'brave-browser',
 ];
+
+/** Dónde queda el binario dentro de cada carpeta `chromium-<n>` de Playwright. */
+const PLAYWRIGHT_BINARIES = [
+  'chrome-linux64/chrome',
+  'chrome-linux/chrome',
+  'chrome-mac/Chromium.app/Contents/MacOS/Chromium',
+  'chrome-win64/chrome.exe',
+  'chrome-win/chrome.exe',
+];
+
+/** El Chromium más nuevo de la caché de Playwright, o null si no hay caché. */
+function playwrightBrowser() {
+  try {
+    const cache = join(homedir(), '.cache', 'ms-playwright');
+    const builds = readdirSync(cache)
+      .filter((name) => /^chromium-\d+$/.test(name))
+      .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+    for (const build of builds) {
+      for (const binary of PLAYWRIGHT_BINARIES) {
+        const path = join(cache, build, binary);
+        if (existsSync(path)) return { path };
+      }
+    }
+  } catch {
+    // Sin caché de Playwright: se sigue con el mensaje de «no hay navegador».
+  }
+  return null;
+}
 
 export function findBrowser() {
   const override = process.env.PAGINATION_BROWSER;
@@ -37,7 +69,11 @@ export function findBrowser() {
     const path = Bun.which(name);
     if (path) return { path };
   }
-  return { error: 'no hay Chromium, Chrome, Edge ni Brave en el PATH' };
+  const playwright = playwrightBrowser();
+  if (playwright) return playwright;
+  return {
+    error: 'no hay Chromium, Chrome, Edge ni Brave en el PATH ni en ~/.cache/ms-playwright',
+  };
 }
 
 /**
@@ -83,6 +119,13 @@ async function dumpDom(binary, headlessFlag, url) {
       binary,
       headlessFlag,
       '--disable-gpu',
+      // Sin `--no-sandbox` Chromium no arranca donde los namespaces de usuario
+      // están restringidos (Ubuntu 23.10+, y los runners de CI): muere con
+      // «No usable sandbox!» sin escribir DOM y el probe nunca publica el
+      // informe. Ojo con `--hide-scrollbars`: cambia la barra de 15 px que mide
+      // el paginador, así que acá no va.
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-background-networking',
