@@ -35,18 +35,17 @@ pass=$(grep -E '^storePassword=' android/keystore.properties | cut -d= -f2-)
 # 3D:07:CB:A0:E0:48:2C:B7:28:03:2E:EA:18:DB:DF:F0:56:D4:EF:C4:9C:CA:BC:A5:C4:2C:B7:C9:AF:02:13:4A
 ```
 
-### Los ocho secretos que faltan
+### Los secretos de firma
 
-Los dos runs del tag `v1.0.1` —[`#46127188966`](https://github.com/earenbaz80/PapelVivo/actions/runs/46127188966) del APK y [`#46127188951`](https://github.com/earenbaz80/PapelVivo/actions/runs/46127188951) del IPA— se detuvieron en el paso «Comprobar los secretos de firma», antes de compilar nada:
+**Estado al 2026-11-29:** los cuatro de Android están cargados en el repositorio y el release `v1.0.2` salió publicado con su APK y su `.sha256`. Faltan los cuatro de iOS, que no se pueden derivar de este repositorio ni de esta máquina: necesitan una cuenta de **Apple Developer Program** activa. Mientras falten, `ios-ipa.yml` se detiene a propósito en «Comprobar los secretos de firma», en menos de un minuto y antes de encender macOS.
+
+Los nombres son exactos y no se pueden leer de vuelta desde la interfaz: `gh secret list --repo earenbaz80/PapelVivo` muestra los que hay con la fecha de carga, nunca el valor. Si falta alguno, el primer paso del workflow falla en menos de un minuto nombrándolo, así que una carga incompleta se ve enseguida:
 
 ```text
 Faltan secretos: ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
-Faltan secretos: IOS_CERTIFICATE_P12_BASE64 IOS_CERTIFICATE_PASSWORD IOS_PROVISIONING_PROFILE_BASE64 IOS_TEAM_ID
 ```
 
-No es un fallo del código ni del YAML: el chequeo del tag pasó (`Tag y versión: 1.0.1`) y el checkout fue correcto; lo que llega vacío al bloque `env:` del runner son estos ocho valores. Los pasos «Guardar el APK/IPA como artefacto» figuran en verde sólo porque llevan `if: always()` y avisan `No files were found`: no hay binario que descargar.
-
-Los nombres son exactos y no se pueden leer de vuelta. El primer paso de cada workflow falla en menos de un minuto nombrando los que faltan, así que una carga incompleta se ve enseguida. Van como **repository secrets** (*Settings → Secrets and variables → Actions → Secrets*, no *Variables* ni *Environments*): los workflows leen `secrets.*`, y un secreto de environment no llega.
+Van como **repository secrets** (*Settings → Secrets and variables → Actions → Secrets*, no *Variables* ni *Environments*): los workflows leen `secrets.*`, y un secreto de environment no llega.
 
 Qué lee cada uno, y en qué se nota si falta o está mal:
 
@@ -63,47 +62,16 @@ Qué lee cada uno, y en qué se nota si falta o está mal:
 
 `IOS_EXPORT_METHOD` **no** es un secreto: es una variable (`vars.IOS_EXPORT_METHOD`), vale `ad-hoc` cuando no está, y sólo hay que definirla para usar otro método.
 
-#### Qué hace hoy un tag sin secretos (el caso de `v1.0.2`)
+#### Cómo se publicó `v1.0.2`
 
-`v1.0.2` se empujó con los workflows anteriores a este cambio: los que escuchaban
-`push: tags v*` y no tenían input. Con los ocho secretos vacíos, ese tag produce
-exactamente esto:
+El release se armó el 29 nov en cuatro movimientos, y ninguno de los fallos del camino fue del código de la app:
 
-- **dos runs en rojo**, `android-apk.yml` e `ios-ipa.yml`, los dos en menos de un
-  minuto y en el mismo paso, «Comprobar los secretos de firma», que nombra los que
-  faltan y sale con 1 antes de instalar el SDK o de encender macOS;
-- **ningún artefacto**: los pasos «Guardar el APK/IPA como artefacto» llevan
-  `if: always()` y terminan en verde con `No files were found`, así que ese verde
-  no significa que haya binario;
-- **ningún release**, ni siquiera en borrador: el release lo crea
-  `publish-release.sh` dentro del paso de adjuntar, que corre después de compilar.
-  Si un paso anterior falla, ese no se ejecuta y no hay nada que crear. Lo que se
-  ve es un tag empujado y un repositorio sin release.
+1. **Los cuatro secretos de Android, cargados** con `scripts/upload-android-secrets.sh` —los valores salen de `android/keystore.properties` y del `.jks`, viajan por *stdin* y el script comprueba antes que el keystore abra con `keytool`—. Abajo está el equivalente a mano.
+2. **Tres intentos del APK en rojo por cambios del runner**, ya corregidos en el workflow y en los scripts: `android-actions/setup-android` ejecuta `sdkmanager tools`, un paquete que dejó de publicarse; `capacitor copy` no genera `android/capacitor-cordova-android-plugins/`, que está en `android/.gitignore` y la crea `sync`; y la huella se leía con el texto de `apksigner` de build-tools 36 mientras la imagen ya traía la 37.
+3. **El run `46243126995` compiló, firmó y publicó**: `Release v1.0.2 publicado con el APK (sin IPA).`
+4. **El tag se movió a `2a8fab7`** —force sólo de la ref del tag, `main` nunca— para que el CI compile con los scripts corregidos. El árbol cambió en `scripts/` y `.github/workflows/`, no en la app.
 
-Y el botón *Run workflow* tampoco servía de salida: los pasos «Adjuntar el APK y
-publicar el release» y «Adjuntar el IPA al release» llevaban
-`if: startsWith(github.ref, 'refs/tags/')`, y una ejecución manual lanzada desde
-`main` corre con `github.ref = refs/heads/main`. El job compilaba, dejaba el
-artefacto de 14 días y no tocaba el release. Publicaba sólo un *Re-run* del run
-original, que conserva `github.ref = refs/tags/v1.0.2`.
-
-**El único arreglo inmediato**, sin tocar workflows ni código, es cargar los
-secretos y reintentar los jobs fallidos de ese mismo run:
-
-```bash
-gh run list --workflow android-apk.yml --limit 3   # el run del tag v1.0.2
-gh run rerun <id> --failed
-```
-
-En la UI: *Actions → APK universal → el run de `v1.0.2` → Re-run failed jobs*.
-Bastan los cuatro de Android: el IPA es opcional y el release se publica con el
-APK. El `Re-run` usa el workflow del run original —el de antes de este cambio—,
-justamente para eso: los guards de `refs/tags/` se cumplen y sí publica.
-
-Después de empujar este cambio, un tag nuevo no vuelve a dejar esos dos rojos: el
-tag solo crea el borrador (`tag-release.yml`) y los binarios se piden con
-`-f tag=…`. Para `v1.0.2` el camino sigue siendo el `Re-run`: el tag ya está
-empujado y no hace falta moverlo.
+El botón *Run workflow* sí sirve hoy: los pasos de publicación ya no llevan `if: startsWith(github.ref, 'refs/tags/')`, el guard que hacía que una ejecución manual desde `main` (`github.ref = refs/heads/main`) compilara, dejara el artefacto de 14 días y no tocara el release. Un *Re-run* sigue siendo válido para un run viejo, porque conserva `github.ref = refs/tags/v1.0.2`.
 
 #### Primero, autenticar `gh`
 
@@ -382,15 +350,19 @@ git push --force origin v1.0.2  # sólo si difieren
 
 Es el único workflow que corre por el tag, y no usa secretos: si este job falla, el problema es la versión o las notas, nunca la firma.
 
-### APK, al pedirlo (~6–12 min)
+### APK, al pedirlo (~2–4 min)
 
 En orden, en el log:
 
-1. `Tag y versión: 1.0.1` — el tag coincide con `package.json`.
+1. `Tag y versión: 1.0.2` — el tag coincide con `package.json`.
 2. `Secretos completos (alias papelvivo).`
-3. `La validación usa build-tools 37.0.0, la misma que instala este workflow.` — el paso lo comprueba con `build-apk.mjs --print-tools`; si el runner trae una build-tools más nueva que la declarada, el job se corta acá y no compila con otra.
-4. El bloque de validación con `✔` en paquete, `versionCode` (`10001`), `versionName` (`1.0.1`), `minSdkVersion` (`24`), `targetSdkVersion` (`36`), firma v2, huella, web empaquetada, APK universal sin librerías nativas y frescura.
-5. `Release v1.0.1 publicado con el APK (sin IPA).` El IPA es opcional: si llega, se adjunta al release ya publicado.
+3. `SDK: /usr/local/lib/android/sdk · sdkmanager: …/cmdline-tools/latest/bin/sdkmanager` — el paso que prepara el SDK que ya trae el runner, en lugar de `android-actions/setup-android`. No instala nada: comprueba que el SDK exista y deja `sdkmanager` en el `PATH`.
+4. `Android SDK: …` y `build-tools: 37.0.0` — lo imprime `build-apk.mjs --print-tools` dentro del paso que instala plataforma y build-tools.
+5. `La validación usa build-tools 37.0.0, la misma que instala este workflow.` — compara lo que resuelve `--print-tools` con `BUILD_TOOLS`; si el runner trae una más nueva que la declarada, el job se corta acá y no compila con otra.
+6. El bloque de validación con `✔` en paquete, `versionCode` (`10002`), `versionName` (`1.0.2`), `minSdkVersion` (`24`), `targetSdkVersion` (`36`), firma v2, huella, web empaquetada, APK universal sin librerías nativas y frescura.
+7. `Release v1.0.2 publicado con el APK (sin IPA).` El IPA es opcional: si llega, se adjunta al release ya publicado.
+
+El run completo del 29 nov (`46243126995`) tardó **2 min 07 s**, con `BUILD SUCCESSFUL in 1m 37s`: el SDK y las dependencias ya vienen en la imagen. Los primeros runs de cada serie, con todo frío, tardan unos minutos más.
 
 ### IPA, al pedirlo (~20–35 min)
 
@@ -401,7 +373,7 @@ En orden, en el log:
 
 ## 4. Si el APK termina antes que el IPA
 
-Es lo esperado: el APK tarda unos 10 minutos y el IPA el doble o el triple. **No hay nada que arreglar y no hay que publicar nada a mano.**
+Es lo esperado: el APK tarda unos 2–4 minutos y el IPA 20–35. **No hay nada que arreglar y no hay que publicar nada a mano.**
 
 El APK completa el borrador —lo crea si no existe, por ejemplo si el release nunca se armó—, sube `papelvivo-1.0.1.apk` y su `.sha256`, y lo publica en el mismo paso: el IPA es opcional. En el log se lee `Release v1.0.1 publicado con el APK (sin IPA).`
 
@@ -441,7 +413,10 @@ Queda fuera del log, y por lo tanto hay que probarlo a mano: instalar el APK en 
 | `Faltan secretos: …` | secreto ausente o con otro nombre | cargarlo y pedir el binario otra vez (`-f tag=…`) o *Re-run failed jobs* |
 | `El tag «…» no tiene la forma vX.Y.Z` | el input no es una versión: un nombre de rama, `latest`, o algo con otras letras | pasar `v1.0.2` (o `1.0.2`) |
 | `reference not found` en el checkout | el formato era válido pero ese tag no existe | crear el tag, o pasar uno que exista (`git tag -l`) |
-| `✖ huella del certificado: esperado 3D:07…, obtenido …` | el `.jks` cargado no es la clave de subida | corregir `ANDROID_KEYSTORE_BASE64` |
+| `✖ huella del certificado: esperado 3D:07…, obtenido 3D:0…` | el `.jks` cargado no es la clave de subida | corregir `ANDROID_KEYSTORE_BASE64` |
+| `✖ huella del certificado: esperado 3D:07…, obtenido sin huella` | la validación no encontró el digest en la salida de `apksigner` (build-tools 37 lo escribe como `V2 Signer: certificate SHA-256 digest`) | actualizar la lectura en `scripts/build-apk.mjs` y `build-apks.mjs`; con la firma v2 en verde, el keystore está bien |
+| `La validación usaría build-tools X, no la Y` | el runner trae una build-tools más alta que la declarada en `BUILD_TOOLS` | subir `BUILD_TOOLS` en `android-apk.yml`; el job no compila hasta que coincidan |
+| `Could not read script …/cordova.variables.gradle as it does not exist` | falta `android/capacitor-cordova-android-plugins/`, que no está versionada | usar `capacitor sync` (lo hace `build-apk.mjs`); no versionar esa carpeta |
 | `El .p12 no dejó ninguna identidad de firma válida` | certificado caducado o exportado sin clave privada | reexportar el `.p12` |
 | `El perfil es para …, no para com.papelvivo.app` | perfil de otra app | descargar el correcto |
 | `El perfil caducó el …` | perfil vencido | renovarlo en el portal |

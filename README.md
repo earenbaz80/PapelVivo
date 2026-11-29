@@ -221,7 +221,7 @@ deliberada.
 
 `scripts/build-apk.mjs` es el camino reproducible del APK que se reparte fuera
 de Play —por ejemplo como asset de un release de GitHub—. Ejecuta
-`build:store`, copia la web a `android/` con el CLI de Capacitor y compila con
+`build:store`, sincroniza la web y los plugins nativos con `capacitor sync` y compila con
 `./gradlew assembleRelease`, y después valida el archivo: paquete,
 `versionCode`, `versionName`, `minSdk`, `targetSdk`, firma v2 con la huella
 documentada, `android:debuggable` ausente, `assets/public/index.html` y
@@ -269,8 +269,8 @@ siempre.
 El keystore no está en el repo: se carga desde cuatro secretos del repositorio
 (*Settings → Secrets and variables → Actions*), que con los cuatro de iOS suman
 los ocho que necesitan los dos workflows de firma. La lista de los ocho, qué rompe
-cada uno y el estado de los runs de `v1.0.1`, en
-[Los ocho secretos que faltan](RUNBOOK.md#los-ocho-secretos-que-faltan).
+cada uno y cómo se publicó `v1.0.2`, en
+[Los secretos de firma](RUNBOOK.md#los-secretos-de-firma).
 
 | Secreto | Contenido |
 |---|---|
@@ -424,7 +424,7 @@ Variable opcional del repositorio: `IOS_EXPORT_METHOD` con `ad-hoc` (por
 defecto), `development` o `app-store-connect`.
 
 Cómo generarlos, cargarlos por `gh` sin que los valores pasen por la pantalla y
-comprobar que quedaron: [Los ocho secretos que faltan](RUNBOOK.md#los-ocho-secretos-que-faltan).
+comprobar que quedaron: [Los secretos de firma](RUNBOOK.md#los-secretos-de-firma).
 
 #### Qué certificado y qué perfil, según el método
 
@@ -468,7 +468,7 @@ Profiles → Profiles* (no desde Xcode, que lo genera con otro nombre).
 Ese circuito asume un Mac con el certificado en el Llavero. Sin Mac se hace todo
 igual desde Linux con `openssl` —clave privada y CSR, `.cer` → `.p12`, y el
 perfil se inspecciona con `openssl smime`—; el paso a paso, con las mismas
-comprobaciones que hace el runner, está en [Los ocho secretos que faltan](RUNBOOK.md#los-ocho-secretos-que-faltan).
+comprobaciones que hace el runner, está en [Los secretos de firma](RUNBOOK.md#los-secretos-de-firma).
 
 #### Cómo se instala el IPA
 
