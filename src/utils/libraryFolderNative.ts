@@ -72,6 +72,11 @@ export interface LibraryFolderPlugin {
   extractCbzPages(options: {uri: string; key: string}): Promise<NativeCbzPages>;
   deleteBookPages(options: {dir: string}): Promise<void>;
   listPageDirs(): Promise<{dirs: string[]}>;
+  moveBookPages(options: {from: string; toId: string}): Promise<{
+    moved: boolean;
+    dir?: string;
+    merged?: boolean;
+  }>;
 }
 
 const LibraryFolder = registerPlugin<LibraryFolderPlugin>('LibraryFolder');
@@ -150,11 +155,13 @@ export function nativeFileUrl(path: string): string {
 
 /** Vuelta atrás de `convertFileSrc`: la ruta local de una URL servida. */
 export function nativePathOfUrl(url: string): string | null {
-  const marker = '/_capacitor_file_/';
+  const marker = '/_capacitor_file_';
   const at = url.indexOf(marker);
   if (at < 0) return null;
   try {
-    return decodeURIComponent(url.slice(at + marker.length));
+    // La barra inicial es parte de la ruta absoluta: sin ella `new File(...)`
+    // resuelve contra el cwd del proceso y no contra el sistema de archivos.
+    return `/${decodeURIComponent(url.slice(at + marker.length)).replace(/^\/+/, '')}`;
   } catch {
     return null;
   }
@@ -181,6 +188,40 @@ export async function deleteNativeBookPages(book: BookItem): Promise<void> {
   } catch {
     // El barrido del arranque lo vuelve a intentar.
   }
+}
+
+/**
+ * Muda las páginas en disco de un libro al id nuevo y devuelve el libro con las
+ * rutas reescritas.
+ *
+ * El directorio de páginas se llama como el id con el que se descomprimió, así
+ * que si el libro cambia de id (ruta → contenido) sus `imageUrl` quedarían
+ * apuntando a una carpeta con el nombre viejo. Cuando el movimiento no ocurre
+ * —sin páginas en disco, sin permiso— el libro se devuelve igual: nunca se
+ * escribe una ruta que no exista.
+ */
+export async function adoptNativePagesDir(
+  book: BookItem,
+  newId: string,
+  client: LibraryFolderPlugin = LibraryFolder
+): Promise<BookItem> {
+  const dir = nativePagesDirOf(book);
+  if (!dir) return book;
+  let result: {moved: boolean; dir?: string};
+  try {
+    result = await client.moveBookPages({from: dir, toId: newId});
+  } catch {
+    return book;
+  }
+  if (!result.moved || !result.dir || result.dir === dir) return book;
+  const target = result.dir;
+  const prefix = `${dir}/`;
+  const comicPages = (book.comicPages ?? []).map((page) => {
+    const path = nativePathOfUrl(page.imageUrl);
+    if (!path || !path.startsWith(prefix)) return page;
+    return {...page, imageUrl: nativeFileUrl(`${target}/${path.slice(prefix.length)}`)};
+  });
+  return {...book, comicPages};
 }
 
 /** Último tramo de una ruta; sirve para comparar directorios de dos fuentes. */

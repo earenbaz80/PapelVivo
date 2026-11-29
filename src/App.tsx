@@ -48,6 +48,7 @@ import {
   type BookIdRename,
 } from './utils/bookIdMigration';
 import {
+  adoptNativePagesDir,
   deleteNativeBookPages,
   supportsNativeLibraryFolder,
   sweepOrphanNativePageDirs,
@@ -863,9 +864,10 @@ export default function App() {
 
   /**
    * Un libro de la carpeta pasa del id por ruta al id por contenido: todo lo que
-   * cuelga de él —progreso, notas, subrayados, colecciones, libro abierto y el
-   * registro de IndexedDB— se muda con él. Si el id nuevo ya existía (mismo
-   * archivo en otra carpeta) se fusiona y gana el progreso más avanzado.
+   * cuelga de él —progreso, notas, subrayados, colecciones, libro abierto, las
+   * páginas que tenga en disco y el registro de IndexedDB— se muda con él. Si el
+   * id nuevo ya existía (mismo archivo en otra carpeta) se fusiona y gana el
+   * progreso más avanzado.
    */
   const handleAdoptBookIds = useCallback(async (renames: BookIdRename[]) => {
     const changes = normalizeRenames(renames);
@@ -878,8 +880,25 @@ export default function App() {
       assignments: renameCollections(prev.assignments, changes),
     }));
     setActiveBookId((prev) => renameActiveBookId(prev, changes));
-    setBooks((prev) => renameIdField(prev, changes));
+
+    // Los cómics tienen el CBZ descomprimido en `library-books/<id>`: el
+    // directorio se muda antes de escribir el registro nuevo, para que las
+    // rutas guardadas apunten a donde de verdad están las páginas.
+    const byId = new Map(booksRef.current.map((book) => [book.id, book] as const));
+    const adopted = new Map<string, BookItem>();
+    for (const {from, to} of changes) {
+      const source = byId.get(from);
+      // Con el id nuevo ya presente ganó ese libro y sus páginas.
+      if (!source || byId.has(to)) continue;
+      const updated = await adoptNativePagesDir(source, to);
+      if (updated !== source) adopted.set(to, {...updated, id: to});
+    }
+
+    setBooks((prev) =>
+      renameIdField(prev, changes).map((book) => adopted.get(book.id) ?? book)
+    );
     await renameStoredBookIds(changes);
+    for (const book of adopted.values()) void saveBookToIndexedDB(book);
   }, []);
 
   const handleDeleteImportedBook = useCallback((bookId: string) => {

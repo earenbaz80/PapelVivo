@@ -537,6 +537,58 @@ public class LibraryFolderPlugin extends Plugin {
     }
 
     /**
+     * Muda el directorio de páginas de un libro al id nuevo.
+     *
+     * El directorio lleva el id con el que se descomprimió, así que al pasar del
+     * id por ruta al id por contenido hay que moverlo: si no, el libro seguiría
+     * leyendo una carpeta con el nombre viejo y una reimportación escribiría una
+     * segunda copia de las páginas. Si el id nuevo ya tiene directorio, esas
+     * páginas son las que manda el libro que ya existía y el viejo se borra.
+     */
+    @PluginMethod
+    public void moveBookPages(PluginCall call) {
+        String from = call.getString("from");
+        String toId = call.getString("toId");
+        if (from == null || from.isEmpty() || toId == null || toId.isEmpty()) {
+            call.reject("Falta el directorio o el id del libro", "EMPTY_URI");
+            return;
+        }
+        File root = booksRoot();
+        if (root == null) {
+            call.reject("No se pudo leer la carpeta de páginas", "STORE_FAILED");
+            return;
+        }
+        File source = new File(from);
+        File target = new File(root, safeKey(toId));
+        JSObject ret = new JSObject();
+        ret.put("moved", false);
+        // Fuera de `library-books`, o sin nada que mover: la web deja las rutas.
+        if (!isInsideBooks(source) || !source.isDirectory()) {
+            call.resolve(ret);
+            return;
+        }
+        if (source.getAbsolutePath().equals(target.getAbsolutePath())) {
+            ret.put("moved", true);
+            ret.put("dir", target.getAbsolutePath());
+            call.resolve(ret);
+            return;
+        }
+        if (target.isDirectory()) {
+            deleteTree(source);
+            ret.put("moved", true);
+            ret.put("merged", true);
+            ret.put("dir", target.getAbsolutePath());
+            call.resolve(ret);
+            return;
+        }
+        if (source.renameTo(target)) {
+            ret.put("moved", true);
+            ret.put("dir", target.getAbsolutePath());
+        }
+        call.resolve(ret);
+    }
+
+    /**
      * Directorios de páginas que hay hoy en `library-books`, con ruta absoluta.
      * La web compara esta lista con los libros que tiene y borra lo que sobra.
      */

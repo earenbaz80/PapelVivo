@@ -12,11 +12,13 @@
  *  2. renombrar el archivo no cambia el id, aunque cambie la ruta,
  *  3. las entradas viejas del índice (id por ruta) se reconocen como pendientes
  *     de migrar y conservan su `isUnchanged`,
- *  4. la migración mueve progreso, notas, subrayados, colecciones y libro
- *     activo sin perder lo que había, y fusiona cuando el id ya existía.
+ *  4. la migración mueve progreso, notas, subrayados, colecciones, libro
+ *     activo y las páginas de un CBZ en disco sin perder lo que había, y
+ *     fusiona cuando el id ya existía.
  *
  * También se comprueba que el plugin nativo sepa leer las dos ventanas sin
- * copiar el libro, y que el camino nativo siga conservando la ruta relativa.
+ * copiar el libro, mover el directorio de páginas al id nuevo, y que el camino
+ * nativo siga conservando la ruta relativa.
  */
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -42,7 +44,11 @@ import {
   needsContentId,
   rememberBooks,
 } from '../src/utils/libraryIndex.ts';
-import {nativeContentBookId, readNativeBooks} from '../src/utils/libraryFolderNative.ts';
+import {
+  adoptNativePagesDir,
+  nativeContentBookId,
+  readNativeBooks,
+} from '../src/utils/libraryFolderNative.ts';
 
 const PLUGIN_SOURCE = fileURLToPath(
   new URL('../android/app/src/main/java/com/papelvivo/app/LibraryFolderPlugin.java', import.meta.url)
@@ -180,10 +186,81 @@ check('el libro cambia de id', books[0]?.id === idA, books[0]?.id);
 check('el libro activo se renombra', renameActiveBookId(oldComics, renames) === idA);
 check('sin libro activo no hay nada que renombrar', renameActiveBookId(null, renames) === null);
 
+// --- 4b. Páginas de un CBZ en disco ---------------------------------------
+
+const pagesBook = {
+  id: oldComics,
+  comicPages: [
+    {imageUrl: 'http://localhost/_capacitor_file_/files/library-books/book-viejo/p-0001.jpg'},
+    {imageUrl: 'blob:http://localhost/0000-1111'},
+  ],
+};
+const moveCalls = [];
+const movedBook = await adoptNativePagesDir(pagesBook, idA, {
+  async moveBookPages({from, toId}) {
+    moveCalls.push({from, toId});
+    return {moved: true, dir: '/files/library-books/' + toId};
+  },
+});
+// En el navegador `convertFileSrc` devuelve la ruta tal cual; en Android la
+// envuelve. Lo que importa es que el directorio nuevo sea el del id nuevo.
+const movedPageUrl = movedBook.comicPages[0].imageUrl;
+check(
+  'las páginas siguen al id nuevo',
+  movedPageUrl.endsWith(`/files/library-books/${idA}/p-0001.jpg`),
+  movedPageUrl
+);
+check(
+  'el directorio se muda desde el viejo',
+  moveCalls[0]?.from === '/files/library-books/book-viejo' && moveCalls[0]?.toId === idA,
+  JSON.stringify(moveCalls[0])
+);
+check(
+  'las páginas en memoria no se tocan',
+  movedBook.comicPages[1].imageUrl === 'blob:http://localhost/0000-1111'
+);
+check('el libro conserva el resto de sus datos', movedBook.id === oldComics);
+
+// Si el plugin no puede mover, las rutas guardadas no pueden quedar huérfanas.
+const stuckBook = await adoptNativePagesDir(pagesBook, idA, {
+  async moveBookPages() {
+    return {moved: false};
+  },
+});
+check('sin movimiento el libro queda igual', stuckBook === pagesBook);
+
+// Un libro de texto no tiene directorio: no hay nada que mudar.
+const textBook = {id: oldComics};
+const untouched = await adoptNativePagesDir(textBook, idA, {
+  async moveBookPages() {
+    throw new Error('no se debería llamar');
+  },
+});
+check('sin páginas en disco no se llama al plugin', untouched === textBook);
+
 // --- 5. Plugin nativo: ventanas sin copiar --------------------------------
 
 const pluginSource = fs.readFileSync(PLUGIN_SOURCE, 'utf8');
 check('el plugin expone fingerprintBook', /public void fingerprintBook\(PluginCall call\)/.test(pluginSource));
+check('el plugin mueve el directorio de páginas', /public void moveBookPages\(PluginCall call\)/.test(pluginSource));
+{
+  const move = pluginSource.slice(
+    pluginSource.indexOf('public void moveBookPages'),
+    pluginSource.indexOf('public void listPageDirs')
+  );
+  check(
+    'el destino se arma desde el id nuevo, no desde una ruta de la web',
+    /new File\(root, safeKey\(toId\)\)/.test(move)
+  );
+  check(
+    'sólo mueve lo que está dentro de library-books',
+    /!isInsideBooks\(source\)/.test(move)
+  );
+  check(
+    'si el id nuevo ya tiene páginas, se queda con ésas',
+    /target\.isDirectory\(\)[\s\S]{0,200}deleteTree\(source\)/.test(move)
+  );
+}
 check('la ventana es de 64 KB', /FINGERPRINT_WINDOW = 64 \* 1024/.test(pluginSource));
 check(
   'devuelve cabecera y cola',
