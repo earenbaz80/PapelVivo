@@ -49,6 +49,10 @@ android {
             }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // Los arneses de dispositivo necesitan DevTools. Con
+            // `-PpvHarnessDebuggable=true` el APK sale firmado con la misma clave
+            // que la tienda pero inspeccionable, así `install -r` conserva los datos.
+            debuggable project.hasProperty('pvHarnessDebuggable')
         }
     }
 }

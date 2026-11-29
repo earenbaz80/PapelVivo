@@ -28,6 +28,7 @@
  * carpeta, que es justo lo que se quiere probar (si hay libros nuevos, se
  * importan, como al tocar el botón a mano).
  */
+import path from 'node:path';
 import { getUIStrings } from '../src/i18n/translations.ts';
 
 export const APP_ID = 'com.papelvivo.app';
@@ -276,7 +277,7 @@ export function clickExpression(label) {
 const DEFAULT_ADB = '.tools/android-sdk/platform-tools/adb';
 const DEBUG_APK = 'android/app/build/outputs/apk/debug/app-debug.apk';
 
-async function runStep(command, options = {}) {
+export async function runStep(command, options = {}) {
   console.log(`  $ ${command.join(' ')}`);
   const proc = Bun.spawn(command, {
     cwd: options.cwd,
@@ -288,10 +289,12 @@ async function runStep(command, options = {}) {
   if (code !== 0) throw new Error(`falló: ${command.join(' ')} (${code})`);
 }
 
-/** JDK del repo si JAVA_HOME no está puesto. */
+/** JDK del repo si JAVA_HOME no está puesto, en ruta absoluta para Gradle. */
 async function defaultJdk() {
-  const listing = await sh('bash', ['-lc', 'ls -d .tools/jdk-* 2>/dev/null | head -1']);
-  return listing.stdout.trim() || '';
+  if (process.env.JAVA_HOME) return path.resolve(process.env.JAVA_HOME);
+  const listing = await sh('bash', ['-lc', 'ls -d .tools/jdk-* 2>/dev/null | sort -V | tail -1']);
+  const found = listing.stdout.trim();
+  return found ? path.resolve(found) : '';
 }
 
 /** Build debuggable e instalación: es la única forma de que haya DevTools. */
@@ -308,11 +311,11 @@ async function installDebugApk(adb, adbArgs) {
   await runStep([adb, ...adbArgs, 'install', '-r', DEBUG_APK]);
 }
 
-function resolveAdb() {
+export function resolveAdb() {
   return process.env.ADB ?? DEFAULT_ADB;
 }
 
-async function sh(command, args, timeoutMs = 20_000) {
+export async function sh(command, args, timeoutMs = 20_000) {
   const proc = Bun.spawn([command, ...args], { stdout: 'pipe', stderr: 'pipe' });
   const timer = setTimeout(() => proc.kill(), timeoutMs);
   const [stdout, stderr, exitCode] = await Promise.all([
@@ -324,7 +327,7 @@ async function sh(command, args, timeoutMs = 20_000) {
   return { stdout, stderr, exitCode };
 }
 
-class Devtools {
+export class Devtools {
   constructor(socket, tab) {
     this.socket = socket;
     this.tab = tab;
@@ -382,6 +385,20 @@ class Devtools {
     });
   }
 
+  /** Cualquier método del protocolo, por ejemplo `Input.dispatchTouchEvent`. */
+  send(method, params = {}) {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.socket.send(JSON.stringify({ id, method, params }));
+    }).then((result) => {
+      if (result?.exceptionDetails) {
+        throw new Error(result.exceptionDetails.exception?.description ?? 'excepción en la app');
+      }
+      return result;
+    });
+  }
+
   close() {
     try {
       this.socket.close();
@@ -391,7 +408,7 @@ class Devtools {
   }
 }
 
-async function waitFor(label, probe, { timeoutMs = 30_000, intervalMs = 700 } = {}) {
+export async function waitFor(label, probe, { timeoutMs = 30_000, intervalMs = 700 } = {}) {
   const deadline = Date.now() + timeoutMs;
   let last;
   while (Date.now() < deadline) {
@@ -402,7 +419,7 @@ async function waitFor(label, probe, { timeoutMs = 30_000, intervalMs = 700 } = 
   throw new Error(`se agotó el tiempo esperando ${label}`);
 }
 
-function printChecks(checks) {
+export function printChecks(checks) {
   let failures = 0;
   for (const item of checks) {
     const mark = item.skipped ? '·' : item.ok ? '✔' : '✖';
