@@ -65,6 +65,10 @@
  * la revisión es la de siempre: mirar el total impreso contra las 344 páginas de
  * referencia y decidir si toca rehacer las tablas.
  *
+ * Los siete casos de esa tolerancia —incluidos los dos corrimientos uniformes—
+ * están fijados en `check-pagination-tolerance.mjs`, que corre dentro de
+ * `verify`: si alguien mueve una regla, ahí se ve qué caso cambió de veredicto.
+ *
  * La página del probe la sirve este mismo verificador
  * (`pagination-probe-server.mjs`) en 127.0.0.1 con un puerto libre: no hace falta
  * tener levantado `bun run dev`.
@@ -72,10 +76,9 @@
 import { compareCounts, runPaginationAudit } from './lib/pagination-audit.mjs';
 import { findBrowser, measureInBrowser, openProbe } from './lib/pagination-browser.mjs';
 import { installFakeCanvas } from './lib/fake-canvas.mjs';
+import { MAX_PAGE_DELTA, evaluateDiffs, toleranceOk } from './lib/pagination-tolerance.mjs';
 
 const MAX_REPORTED = 6;
-/** Tolerancia del cotejo: ver las dos reglas en la cabecera. */
-const MAX_PAGE_DELTA = 1;
 
 const fake = installFakeCanvas({ gutter: 15 });
 let report;
@@ -161,17 +164,13 @@ if (!crossCheck) {
   process.exit(1);
 }
 
-// La tolerancia se aplica acá y no se imprime como advertencia: fuera de las
-// tres reglas de la cabecera, el chequeo falla. Un delta positivo es el falso
-// contando de más (inofensivo si es una página); negativo es el falso cortando
-// antes que el navegador, que es donde un desborde podría quedar tapado.
-const deltas = diffs.map((diff) => ({ ...diff, delta: diff.from - diff.to }));
-const outside = deltas.filter((diff) => Math.abs(diff.delta) > MAX_PAGE_DELTA);
-// Sólo el desvío de una página hacia abajo se informa como «cuenta menos»; los
-// que pasan de una página ya salen en `outside`, y no conviene listarlos dos veces.
-const shortcuts = deltas.filter((diff) => diff.delta < 0 && Math.abs(diff.delta) <= MAX_PAGE_DELTA);
+// La tolerancia se aplica acá y no se imprime como advertencia: fuera de las dos
+// reglas de la cabecera, el chequeo falla. El reparto entre «cuenta menos» y
+// «se aparta» lo hace `evaluateDiffs`, que es también lo que prueban los siete
+// casos de `check-pagination-tolerance.mjs`.
+const { deltas, outside, shortcuts } = evaluateDiffs(diffs);
 
-if (outside.length > 0 || shortcuts.length > 0) {
+if (!toleranceOk({ outside, shortcuts })) {
   console.error(
     `Paginado: el canvas falso se aparta del navegador más de lo tolerado ` +
       `(hasta ${MAX_PAGE_DELTA} página por maquetación y nunca por debajo).`
