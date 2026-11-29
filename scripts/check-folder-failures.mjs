@@ -11,7 +11,8 @@
  */
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {readNativeBooks} from '../src/utils/libraryFolderNative.ts';
+import {importFailureReason, isMemoryFailure, readNativeBooks} from '../src/utils/libraryFolderNative.ts';
+import {ImportError} from '../src/utils/importErrors.ts';
 import {
   fingerprintOf,
   indexKey,
@@ -284,6 +285,54 @@ globalThis.fetch = originalFetch;
   check(
     'reintento: el fallo vuelve a contar si repite',
     /rememberReadFailures\(nativeFolder\.name, refs, failures\)/.test(view)
+  );
+}
+
+// 11. Memoria y archivo roto son cosas distintas: sólo es «dañado» lo que falla
+// por el archivo. Antes cualquier error que no fuera `ImportError('memory')` se
+// informaba como dañado, y una copia válida del EPUB salió marcada así.
+{
+  const view = fs.readFileSync(new URL('../src/components/LibraryView.tsx', import.meta.url), 'utf8');
+  const oom = Object.assign(new Error('Array buffer allocation failed'), {name: 'RangeError'});
+  const named = Object.assign(new Error('sin memoria'), {name: 'OutOfMemoryError'});
+  const notReadable = Object.assign(new Error('no se pudo leer'), {name: 'NotReadableError'});
+
+  check(
+    'motivo: el rechazo propio por memoria sigue siendo «memory»',
+    importFailureReason(new ImportError('memory', 'no entra en memoria')) === 'memory'
+  );
+  check(
+    'motivo: el motor sin memoria (RangeError) también es «memory»',
+    importFailureReason(oom) === 'memory' &&
+      importFailureReason(named) === 'memory' &&
+      isMemoryFailure(oom) &&
+      !isMemoryFailure(new ImportError('corrupt', 'roto'))
+  );
+  check(
+    'motivo: un archivo roto sí es «damaged»',
+    importFailureReason(new ImportError('corrupt', 'roto')) === 'damaged' &&
+      importFailureReason(new ImportError('not-epub', 'no es EPUB')) === 'damaged' &&
+      importFailureReason(new ImportError('drm', 'con DRM')) === 'damaged'
+  );
+  check(
+    'motivo: un límite del importador no es un archivo dañado',
+    importFailureReason(new ImportError('too-large', 'demasiado grande')) === 'unknown'
+  );
+  check(
+    'motivo: un archivo válido que falla sin clasificar no es «damaged»',
+    importFailureReason(new Error('falló la lectura del blob')) === 'unknown' &&
+      importFailureReason(notReadable) === 'unreadable'
+  );
+  check(
+    'motivo: los códigos del plugin se siguen respetando',
+    importFailureReason(rejected('READ_FAILED')) === 'unreadable' &&
+      importFailureReason(rejected('NO_PERMISSION')) === 'no-permission'
+  );
+  check(
+    'pantalla: la relectura usa el clasificador, no un ternario binario',
+    /const reason = importFailureReason\(error\);/.test(view) &&
+      !/error\.code === 'memory' \? 'memory' : 'damaged'/.test(view) &&
+      /recordImportFailure\(nextIndex, folderName, fingerprint\(path, file\), reason\)/.test(view)
   );
 }
 

@@ -99,6 +99,7 @@ import {
   pickNativeDeviceBooks,
   pickNativeLibraryFolder,
   nativeContentBookId,
+  importFailureReason,
   needsDiskPages,
   readNativeBooks,
   restoreNativeCbzPages,
@@ -1765,13 +1766,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           fingerprintOf(folderName, fingerprint(path, file), imported.id),
         ]);
       } catch (error) {
-        // Un archivo dañado no debe impedir los demás de la carpeta, y el que no
-        // entra en memoria se informa como tal, no como dañado.
-        const memory =
-          error instanceof ImportError && error.code === 'memory' ? 'memory' : 'damaged';
-        failures.push({name: file.name, path, reason: memory});
+        // Un archivo que falla no debe impedir los demás de la carpeta. El motivo
+        // lo decide `importFailureReason`: sólo es «dañado» si el problema es del
+        // archivo; la falta de memoria o una lectura cortada no lo son.
+        const reason = importFailureReason(error);
+        failures.push({name: file.name, path, reason});
         // Queda anotado para no volver a copiarlo entero en cada relectura.
-        nextIndex = recordImportFailure(nextIndex, folderName, fingerprint(path, file), memory);
+        nextIndex = recordImportFailure(nextIndex, folderName, fingerprint(path, file), reason);
       }
     }
     saveFolderIndex(nextIndex);

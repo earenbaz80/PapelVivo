@@ -10,6 +10,7 @@
 
 import {Capacitor, registerPlugin} from '@capacitor/core';
 import type {BookItem} from '../types/reader';
+import {ImportError} from './importErrors';
 import {contentBookIdFromBase64} from './bookIdentity';
 import {nativePathOfUrl} from './nativePaths';
 
@@ -494,6 +495,52 @@ export interface ImportFailure {
   name: string;
   path: string;
   reason: ImportFailureReason;
+}
+
+/** Textos con los que el motor avisa que se quedó sin memoria. */
+const MEMORY_HINTS =
+  /out of memory|memory allocation|allocation failed|invalid string length|array buffer|not enough memory|heap/i;
+
+/** Códigos de `ImportError` que hablan del archivo, no del teléfono. */
+const FILE_PROBLEM_CODES: ReadonlySet<string> = new Set([
+  'corrupt',
+  'not-zip',
+  'not-epub',
+  'drm',
+  'empty',
+  'no-text',
+]);
+
+/**
+ * ¿El fallo es por falta de memoria del WebView? Cubre el rechazo propio
+ * (`ImportError('memory')`) y los errores que lanza el motor al reservar
+ * (`RangeError: Array buffer allocation failed`, `OutOfMemoryError`), que no
+ * pasan por `ImportError` y antes se confundían con un archivo dañado.
+ */
+export function isMemoryFailure(error: unknown): boolean {
+  if (error instanceof ImportError) return error.code === 'memory';
+  const name = String((error as {name?: string} | null)?.name ?? '');
+  const message = String((error as {message?: string} | null)?.message ?? '');
+  if (name === 'OutOfMemoryError') return true;
+  if (name === 'RangeError') return MEMORY_HINTS.test(message);
+  return /out of memory|not enough memory|memory allocation/i.test(message);
+}
+
+/**
+ * Motivo mostrable de un fallo de importación. Sólo se dice «dañado» cuando el
+ * problema es del archivo; si falló por memoria, por una lectura cortada o por
+ * algo sin clasificar, se informa eso y el archivo se reintenta.
+ */
+export function importFailureReason(error: unknown): ImportFailureReason {
+  if (isMemoryFailure(error)) return 'memory';
+  if (error instanceof ImportError) {
+    return FILE_PROBLEM_CODES.has(error.code) ? 'damaged' : 'unknown';
+  }
+  const plugin = failureReason(error);
+  if (plugin !== 'unknown') return plugin;
+  const name = String((error as {name?: string} | null)?.name ?? '');
+  if (name === 'NotReadableError' || name === 'NotFoundError') return 'unreadable';
+  return 'unknown';
 }
 
 /** Código con el que rechaza el plugin → motivo mostrable. */
