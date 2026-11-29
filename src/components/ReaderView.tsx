@@ -65,8 +65,23 @@ import {
   nativeTtsSpeak,
   nativeTtsStop,
   nativeTtsVoices,
+  voiceIndexFromKey,
   webSpeechAvailable,
 } from '../utils/nativeTts';
+import {
+  addSpeechListener,
+  appendSpeechSegments,
+  nextSpeechSegment,
+  pauseSpeechService,
+  previousSpeechSegment,
+  requestSpeechNotifications,
+  resumeSpeechService,
+  setSpeechServiceRate,
+  speechServiceAvailable,
+  startSpeechService,
+  stopSpeechService,
+  type SpeechServiceState,
+} from '../utils/speechService';
 import {
   FONT_FAMILY_META,
   LINE_HEIGHT_VALUES,
@@ -250,6 +265,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   // Lectura en voz alta: Web Speech API en la web, motor TTS del sistema en
   // las apps nativas (el WebView de Android no tiene speechSynthesis).
   const speechSupported = webSpeechAvailable() || NATIVE_TTS;
+  /** Android: la reproducción vive en un servicio en primer plano. */
+  const SPEECH_SERVICE = speechServiceAvailable();
+  /** Índice global del primer fragmento que tiene el servicio. */
+  const speechQueueBaseRef = useRef(0);
+  /** Índice global donde termina lo que ya se le entregó al servicio. */
+  const speechChunkEndRef = useRef(0);
   const [ttsStatus, setTtsStatus] = useState<'idle' | 'playing' | 'paused'>('idle');
   const [ttsEngineSpeaking, setTtsEngineSpeaking] = useState(false);
   const [ttsError, setTtsError] = useState<string | null>(null);
@@ -1027,7 +1048,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         active = false;
         ttsSessionRef.current += 1;
         clearTtsTimers();
-        void nativeTtsStop();
+        if (SPEECH_SERVICE) void stopSpeechService();
+        else void nativeTtsStop();
       };
     }
 
@@ -1091,26 +1113,51 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     [book, settings.dictionaryLang, settings.uiLanguage]
   );
 
-  const speakSegmentAt = useCallback(
-    (index: number) => {
-      if (!speechSupported || speechSegments.length === 0) return;
-      if (index < 0 || index >= speechSegments.length) {
-        cancelSpeechEngine();
-        setTtsStatus('idle');
-        ttsStatusRef.current = 'idle';
-        setTtsSegmentIndex(0);
-        setTtsFinishedNotice(true);
-        triggerHaptic('success', hapticsEnabled);
-        return;
+  /**
+   * Capítulos como rangos de fragmentos: la cola se entrega de a uno, y el
+   * servicio pide el siguiente cuando le quedan pocos.
+   */
+  const chapterRanges = useMemo(() => {
+    type Range = {start: number; end: number; title: string};
+    if (speechSegments.length === 0) return [] as Range[];
+    const chapterIndexOf = (position: number): number | null => {
+      const segment = speechSegments[position];
+      if (!segment) return null;
+      if (isComic) return 0;
+      if (isVertical) {
+        const match = /^v-ch-(\d+)-/.exec(segment.blockKey);
+        return match ? Number(match[1]) : 0;
       }
+      return pages[segment.pageIndex]?.chapterIndex ?? 0;
+    };
+    const titleOf = (chapterIndex: number | null): string => {
+      if (chapterIndex === null || isComic) return book.title;
+      return book.chapters?.[chapterIndex]?.title || book.title;
+    };
 
+    const ranges: Range[] = [];
+    let start = 0;
+    let current = chapterIndexOf(0);
+    for (let position = 1; position < speechSegments.length; position += 1) {
+      const next = chapterIndexOf(position);
+      if (next !== current) {
+        ranges.push({start, end: position, title: titleOf(current)});
+        start = position;
+        current = next;
+      }
+    }
+    ranges.push({start, end: speechSegments.length, title: titleOf(current)});
+    return ranges;
+  }, [speechSegments, isComic, isVertical, pages, book]);
+
+  /**
+   * Sigue el fragmento que suena: cambia de página o hace scroll hasta él. Lo
+   * comparten la cadena de la web y los eventos del servicio.
+   */
+  const focusSegment = useCallback(
+    (index: number) => {
       const segment = speechSegments[index];
-      setTtsFinishedNotice(false);
-      setTtsError(null);
-      setTtsSegmentIndex(index);
-      ttsSegmentIndexRef.current = index;
-
-      // Sync page / scroll position with spoken segment
+      if (!segment) return;
       if (!isVertical) {
         const visiblePageIdx = pageIndexRef.current;
         const isOnVisibleSpread =
@@ -1137,6 +1184,140 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           }
         });
       }
+    },
+    [
+      speechSegments,
+      isVertical,
+      effectiveColumns,
+      totalPages,
+      triggerPageRefresh,
+    ]
+  );
+
+  /**
+   * Entrega al servicio el capítulo del fragmento pedido. El servicio arranca
+   * en `startIndex` dentro de ese bloque y sigue solo.
+   */
+  const startSpeechAt = useCallback(
+    (globalIndex: number) => {
+      if (!SPEECH_SERVICE || speechSegments.length === 0) return;
+      const clamped = Math.max(
+        0,
+        Math.min(speechSegments.length - 1, globalIndex)
+      );
+      const range =
+        chapterRanges.find((item) => clamped < item.end) ??
+        chapterRanges[chapterRanges.length - 1];
+      const base = range ? range.start : 0;
+      const end = range ? range.end : speechSegments.length;
+      speechQueueBaseRef.current = base;
+      speechChunkEndRef.current = end;
+      void requestSpeechNotifications();
+      void startSpeechService({
+        segments: speechSegments.slice(base, end).map((item) => item.text),
+        startIndex: clamped - base,
+        lang: inferredSpeechLang,
+        rate: speechRateRef.current,
+        voice: voiceIndexFromKey(selectedVoiceRef.current),
+        title: book.title,
+        chapter: range?.title ?? '',
+      });
+    },
+    [SPEECH_SERVICE, speechSegments, chapterRanges, inferredSpeechLang, book.title]
+  );
+
+  // Eventos del servicio: qué fragmento suena, si sigue o paró, si quiere más
+  // texto y si el motor falló.
+  useEffect(() => {
+    if (!SPEECH_SERVICE) return;
+    let disposed = false;
+    const handles: {remove: () => Promise<void>}[] = [];
+    const track = (handle: {remove: () => Promise<void>}) => {
+      if (disposed) void handle.remove();
+      else handles.push(handle);
+    };
+    void (async () => {
+      track(
+        await addSpeechListener<{index: number}>('segment', ({index}) => {
+          const global = speechQueueBaseRef.current + index;
+          setTtsSegmentIndex(global);
+          ttsSegmentIndexRef.current = global;
+          focusSegment(global);
+        })
+      );
+      track(
+        await addSpeechListener<SpeechServiceState>('state', ({state}) => {
+          if (state === 'playing') {
+            setTtsStatus('playing');
+            ttsStatusRef.current = 'playing';
+            setTtsEngineSpeaking(true);
+            setTtsError(null);
+            return;
+          }
+          setTtsEngineSpeaking(false);
+          if (state === 'paused') {
+            setTtsStatus('paused');
+            ttsStatusRef.current = 'paused';
+            return;
+          }
+          setTtsStatus('idle');
+          ttsStatusRef.current = 'idle';
+          if (state === 'ended') {
+            setTtsFinishedNotice(true);
+            triggerHaptic('success', hapticsEnabled);
+          }
+        })
+      );
+      track(
+        await addSpeechListener<{index: number}>('needSegments', () => {
+          const from = speechChunkEndRef.current;
+          if (from >= speechSegments.length) return;
+          const range =
+            chapterRanges.find((item) => item.start >= from) ??
+            chapterRanges[chapterRanges.length - 1];
+          const end = range ? range.end : speechSegments.length;
+          speechChunkEndRef.current = end;
+          void appendSpeechSegments(
+            speechSegments.slice(from, end).map((item) => item.text)
+          );
+        })
+      );
+      track(
+        await addSpeechListener<{message: string}>('error', () => {
+          setTtsEngineSpeaking(false);
+          setTtsStatus('idle');
+          ttsStatusRef.current = 'idle';
+          setTtsError(ui.rdrTtsDeviceError);
+        })
+      );
+    })();
+    return () => {
+      disposed = true;
+      handles.forEach((handle) => void handle.remove());
+    };
+  }, [SPEECH_SERVICE, focusSegment, speechSegments, chapterRanges, hapticsEnabled]);
+
+  const speakSegmentAt = useCallback(
+    (index: number) => {
+      if (!speechSupported || speechSegments.length === 0) return;
+      if (index < 0 || index >= speechSegments.length) {
+        cancelSpeechEngine();
+        setTtsStatus('idle');
+        ttsStatusRef.current = 'idle';
+        setTtsSegmentIndex(0);
+        setTtsFinishedNotice(true);
+        triggerHaptic('success', hapticsEnabled);
+        return;
+      }
+
+      const segment = speechSegments[index];
+      setTtsFinishedNotice(false);
+      setTtsError(null);
+      setTtsSegmentIndex(index);
+      ttsSegmentIndexRef.current = index;
+
+      // El fragmento que suena manda: página o scroll hasta él.
+      focusSegment(index);
 
       // En nativo no existe speechSynthesis: el motor del sistema se corta solo
       // con el stop() que hace cancelSpeechEngine().
@@ -1150,9 +1331,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       ttsStatusRef.current = 'playing';
       setTtsEngineSpeaking(false);
 
+      if (SPEECH_SERVICE) {
+        // Android: la cola y la reproducción las lleva el servicio.
+        startSpeechAt(index);
+        return;
+      }
+
       if (NATIVE_TTS) {
-        // App empaquetada: el plugin resuelve cuando el motor terminó el
-        // fragmento, así que encadenamos el siguiente aquí mismo.
+        // iOS: el plugin resuelve cuando el motor terminó el fragmento, así que
+        // encadenamos el siguiente aquí mismo.
         setTtsEngineSpeaking(true);
         void nativeTtsSpeak({
           text: segment.text,
@@ -1333,6 +1520,34 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     if (!speechSupported || speechSegments.length === 0) return;
     triggerHaptic('tap', hapticsEnabled);
 
+    if (SPEECH_SERVICE) {
+      if (ttsStatus === 'playing') {
+        // Pausa: el servicio detiene el motor y recuerda el fragmento.
+        void pauseSpeechService();
+        setTtsStatus('paused');
+        ttsStatusRef.current = 'paused';
+        setTtsEngineSpeaking(false);
+        return;
+      }
+      if (ttsStatus === 'paused') {
+        // Reanudar repite el fragmento donde se pausó.
+        void resumeSpeechService();
+        setTtsStatus('playing');
+        ttsStatusRef.current = 'playing';
+        setTtsEngineSpeaking(true);
+        return;
+      }
+      const startIdx = speechSegments.findIndex((s) => s.pageIndex >= pageIndex);
+      const from = startIdx >= 0 ? startIdx : 0;
+      setTtsSegmentIndex(from);
+      ttsSegmentIndexRef.current = from;
+      setTtsFinishedNotice(false);
+      setTtsError(null);
+      focusSegment(from);
+      startSpeechAt(from);
+      return;
+    }
+
     if (ttsStatus === 'playing') {
       cancelSpeechEngine();
       setTtsStatus('paused');
@@ -1356,22 +1571,32 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     speakSegmentAt,
     pageIndex,
     hapticsEnabled,
+    SPEECH_SERVICE,
+    focusSegment,
+    startSpeechAt,
   ]);
 
   const handleTtsStop = useCallback(() => {
     triggerHaptic('tap', hapticsEnabled);
+    if (SPEECH_SERVICE) void stopSpeechService();
     cancelSpeechEngine();
     setTtsStatus('idle');
     ttsStatusRef.current = 'idle';
     setTtsSegmentIndex(0);
     setTtsFinishedNotice(false);
     setTtsError(null);
-  }, [cancelSpeechEngine, hapticsEnabled]);
+  }, [cancelSpeechEngine, hapticsEnabled, SPEECH_SERVICE]);
 
   const handleTtsSkip = useCallback(
     (delta: number) => {
       if (speechSegments.length === 0) return;
       triggerHaptic('tap', hapticsEnabled);
+      if (SPEECH_SERVICE && ttsStatus !== 'idle') {
+        // El servicio mueve el fragmento y avisa cuál quedó.
+        if (delta > 0) void nextSpeechSegment();
+        else void previousSpeechSegment();
+        return;
+      }
       const baseIdx =
         ttsStatus === 'idle'
           ? Math.max(
@@ -1401,10 +1626,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       speechRateRef.current = clamped;
       onUpdateSettings({ speechRate: clamped });
       if (ttsStatusRef.current === 'playing') {
-        speakSegmentAt(ttsSegmentIndexRef.current);
+        if (SPEECH_SERVICE) void setSpeechServiceRate(clamped);
+        else speakSegmentAt(ttsSegmentIndexRef.current);
       }
     },
-    [onUpdateSettings, speakSegmentAt, hapticsEnabled]
+    [onUpdateSettings, speakSegmentAt, hapticsEnabled, SPEECH_SERVICE]
   );
 
   const handleVoiceChange = useCallback(
@@ -1413,7 +1639,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       setSelectedVoiceURI(uri);
       selectedVoiceRef.current = uri;
       if (ttsStatusRef.current === 'playing') {
-        speakSegmentAt(ttsSegmentIndexRef.current);
+        if (SPEECH_SERVICE) startSpeechAt(ttsSegmentIndexRef.current);
+        else speakSegmentAt(ttsSegmentIndexRef.current);
       }
     },
     [speakSegmentAt, hapticsEnabled]

@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
         // Los plugins propios se registran antes de crear el puente.
         registerPlugin(LibraryFolderPlugin.class);
         registerPlugin(SystemTextPlugin.class);
+        registerPlugin(SpeechServicePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

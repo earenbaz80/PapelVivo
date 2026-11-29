@@ -32,6 +32,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Lectura en voz alta: sigue con la pantalla apagada, con controles en
+             la notificación y en los botones del auricular. -->
+        <service
+            android:name=".SpeechService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -44,4 +51,11 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Reproducir con la pantalla apagada exige un servicio en primer plano de
+         reproducción de medios; la notificación de Android 13 en adelante es un
+         permiso aparte y opcional: sin él se lee igual, sin controles visibles. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 </manifest>
