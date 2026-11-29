@@ -48,6 +48,8 @@ import type {
   ReaderSettings,
 } from '../types/reader';
 import { useAdaptiveLayout } from '../hooks/useAdaptiveLayout';
+import { useBackHandler } from '../hooks/useBackHandler';
+import { readerBackAction } from '../utils/readerBack';
 import {
   COMIC_MAX_ZOOM,
   FONT_MAX_SIZE,
@@ -957,6 +959,68 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }
   };
 
+  /** Cierra lo que esté abierto encima de la página; `false` si no había nada. */
+  const closeReaderOverlays = useCallback((): boolean => {
+    const action = readerBackAction({
+      highlightPopover: highlightPopover !== null,
+      selectionMenu: selectionMenu !== null,
+      dictionary: dictLookup !== null,
+      panel:
+        typographyOpen ||
+        quickAaOpen ||
+        tocOpen ||
+        brightnessPopoverOpen ||
+        ttsBarOpen ||
+        searchBarOpen ||
+        dictManagerOpen,
+    });
+    if (action === 'close-highlight') {
+      setHighlightPopover(null);
+      return true;
+    }
+    if (action === 'close-selection') {
+      setSelectionMenu(null);
+      window.getSelection()?.removeAllRanges();
+      return true;
+    }
+    if (action === 'close-dictionary') {
+      setDictLookup(null);
+      return true;
+    }
+    if (action === 'close-panels') {
+      setTypographyOpen(false);
+      setQuickAaOpen(false);
+      setTocOpen(false);
+      setBrightnessPopoverOpen(false);
+      setTtsBarOpen(false);
+      setSearchBarOpen(false);
+      setDictManagerOpen(false);
+      return true;
+    }
+    return false;
+  }, [
+    highlightPopover,
+    selectionMenu,
+    dictLookup,
+    typographyOpen,
+    quickAaOpen,
+    tocOpen,
+    brightnessPopoverOpen,
+    ttsBarOpen,
+    searchBarOpen,
+    dictManagerOpen,
+  ]);
+
+  // El gesto de volver se atiende desde el lector y no desde App: los efectos
+  // del hijo corren antes que los del padre, así que un manejador montado en App
+  // quedaría por encima del de las hojas y el gesto saldría a la biblioteca con
+  // la hoja abierta. Acá cierra primero la hoja y, sin nada encima, vuelve.
+  useBackHandler(() => {
+    if (closeReaderOverlays()) return true;
+    onBackToLibrary();
+    return true;
+  });
+
   // Keyboard navigation + Ctrl/Cmd+F search shortcut
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -972,39 +1036,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         }, 40);
         return;
       }
-      if (highlightPopover) {
-        if (e.key === 'Escape') setHighlightPopover(null);
-        return;
-      }
-      if (selectionMenu) {
-        if (e.key === 'Escape') {
-          setSelectionMenu(null);
-          window.getSelection()?.removeAllRanges();
-        }
-        return;
-      }
-      if (dictLookup) {
-        if (e.key === 'Escape') setDictLookup(null);
-        return;
-      }
-      if (
-        typographyOpen ||
-        quickAaOpen ||
-        tocOpen ||
-        brightnessPopoverOpen ||
-        ttsBarOpen ||
-        searchBarOpen ||
-        dictManagerOpen
-      ) {
-        if (e.key === 'Escape') {
-          setTypographyOpen(false);
-          setQuickAaOpen(false);
-          setTocOpen(false);
-          setBrightnessPopoverOpen(false);
-          setTtsBarOpen(false);
-          setSearchBarOpen(false);
-          setDictManagerOpen(false);
-        }
+      // Lo abierto encima de la página se cierra con Escape o con el gesto de volver.
+      if (closeReaderOverlays()) {
+        if (e.key === 'Escape') e.preventDefault();
         return;
       }
       const target = e.target as HTMLElement | null;
@@ -1047,6 +1081,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     dictLookup,
     selectionMenu,
     highlightPopover,
+    closeReaderOverlays,
   ]);
 
   // Load browser Web Speech API voices

@@ -34,7 +34,9 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { DownloadedPackRecord } from '../data/dictionaryCatalog';
+import { useBackHandler } from '../hooks/useBackHandler';
 import { ImportError, type ImportErrorCode } from '../utils/importErrors';
+import { SHELF_SECTION, leavesSection } from '../utils/libraryBack';
 import {
   fill,
   getUIStrings,
@@ -1207,6 +1209,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     triggerHaptic('tap', hapticsEnabled);
     onSelectSection(section);
   };
+
+  // Gesto de volver del teléfono: desde una sección vuelve a la estantería, no a
+  // segundo plano. En la estantería no atiende y el gesto sigue su curso.
+  useBackHandler(() => {
+    if (!leavesSection(activeSection)) return false;
+    selectSectionWithHaptic(SHELF_SECTION);
+    return true;
+  });
 
   const openBookWithHaptic = (book: BookItem) => {
     triggerHaptic('tap', hapticsEnabled);

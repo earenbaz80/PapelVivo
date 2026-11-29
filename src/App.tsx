@@ -12,6 +12,8 @@ import { localeForLanguage } from './utils/speechSegments';
 import { detectInitialLanguage } from './i18n/detectLanguage';
 import { LibraryView, type LibrarySection } from './components/LibraryView';
 import { ReaderView } from './components/ReaderView';
+import { useAndroidBack } from './hooks/useAndroidBack';
+import { useBackHandler } from './hooks/useBackHandler';
 import { PrivacyView } from './components/PrivacyView';
 import {WelcomeFlow} from './components/WelcomeFlow';
 import {
@@ -230,6 +232,37 @@ export default function App() {
     () => onPrivacyRouteChange(() => setPrivacyOpen(isPrivacyRoute())),
     []
   );
+
+  const activeBookMetadata = books.find((b) => b.id === activeBookId) ?? null;
+  const activeBook = useMemo(() => {
+    if (!activeBookMetadata) return null;
+    // Los libros de ejemplo y los recién importados traen el contenido puesto.
+    if (activeBookMetadata.chapters || activeBookMetadata.comicPages) {
+      return activeBookMetadata;
+    }
+    // El catálogo no lo tiene: hasta que llega de IndexedDB no hay libro abierto.
+    if (!openedContent || openedContent.bookId !== activeBookMetadata.id) return null;
+    return {
+      ...activeBookMetadata,
+      chapters: openedContent.content?.chapters,
+      comicPages: openedContent.content?.comicPages,
+    };
+  }, [activeBookMetadata, openedContent]);
+
+  // Gesto de volver del teléfono: cierra lo que está encima en vez de cerrar la
+  // app. La política vuelve a la app y el lector se atiende en `ReaderView`,
+  // que es quien sabe qué hojas tiene abiertas.
+  useAndroidBack();
+  useBackHandler(() => {
+    closePrivacyRoute();
+    return true;
+  }, privacyOpen);
+  // Mientras el libro se abre (catálogo e IndexedDB) todavía no hay `ReaderView`
+  // que atienda el gesto, pero el libro ya está abierto: se vuelve desde acá.
+  useBackHandler(() => {
+    setActiveBookId(null);
+    return true;
+  }, activeBookId !== null && !activeBook);
 
   // Estantería del catálogo: lo que está en la carpeta sin importar. Las
   // portadas llegan sólo cuando la tarjeta se dibuja.
@@ -1276,22 +1309,6 @@ export default function App() {
       };
     });
   }, []);
-
-  const activeBookMetadata = books.find((b) => b.id === activeBookId) ?? null;
-  const activeBook = useMemo(() => {
-    if (!activeBookMetadata) return null;
-    // Los libros de ejemplo y los recién importados traen el contenido puesto.
-    if (activeBookMetadata.chapters || activeBookMetadata.comicPages) {
-      return activeBookMetadata;
-    }
-    // El catálogo no lo tiene: hasta que llega de IndexedDB no hay libro abierto.
-    if (!openedContent || openedContent.bookId !== activeBookMetadata.id) return null;
-    return {
-      ...activeBookMetadata,
-      chapters: openedContent.content?.chapters,
-      comicPages: openedContent.content?.comicPages,
-    };
-  }, [activeBookMetadata, openedContent]);
 
   if (privacyOpen) {
     return <PrivacyView onBack={closePrivacyRoute} language={settings.uiLanguage} />;
