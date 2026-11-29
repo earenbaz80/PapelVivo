@@ -1174,10 +1174,14 @@ export default function App() {
       delete nextAssignments[bookId];
       return { ...prev, assignments: nextAssignments };
     });
-    void deleteBookFromIndexedDB(bookId);
-    // Los cómics importados en Android tienen sus páginas en disco: sin esto
-    // quedarían cientos de MB huérfanos hasta desinstalar la app.
-    if (target) void deleteNativeBookPages(target);
+    // Primero el registro y después las páginas, sin esperar a que el lector se
+    // cierre: al revés, un guardado tardío dejaría el libro apuntando a un
+    // directorio que ya no existe. Los cómics importados en Android tienen sus
+    // páginas en disco y sin esto quedarían cientos de MB huérfanos.
+    void (async () => {
+      await deleteBookFromIndexedDB(bookId);
+      if (target) await deleteNativeBookPages(target);
+    })();
     if (urlsToRevoke.length > 0) {
       window.setTimeout(() => {
         urlsToRevoke.forEach((url) => URL.revokeObjectURL(url));

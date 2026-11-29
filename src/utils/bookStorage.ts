@@ -257,23 +257,56 @@ function hydrateContentRecord(record: StoredContentRecord): BookContent {
   return { chapters: record.chapters, comicPages };
 }
 
+/**
+ * Escrituras por libro, una detrás de otra.
+ *
+ * Sin esto, un guardado pedido antes y el borrado corren a la vez y puede ganar
+ * el guardado: el libro vuelve a IndexedDB apuntando a un directorio de páginas
+ * que ya se borró. Cada libro tiene su cola y su generación; el borrado sube la
+ * generación, así que el guardado que quedó viejo se descarta en vez de
+ * resucitar el libro. Nada de esto mira al lector: el borrado no espera a que
+ * se cierre.
+ */
+const writeQueues = new Map<string, Promise<void>>();
+const generations = new Map<string, number>();
+
+function generationOf(bookId: string): number {
+  return generations.get(bookId) ?? 0;
+}
+
+function inWritingOrder(bookId: string, task: () => Promise<void>): Promise<void> {
+  const previous = writeQueues.get(bookId) ?? Promise.resolve();
+  const next = previous.then(task, task);
+  writeQueues.set(
+    bookId,
+    next.catch(() => undefined)
+  );
+  return next;
+}
+
 export async function saveBookToIndexedDB(book: BookItem): Promise<void> {
-  try {
-    const record = await serializeBookForDb(book);
-    const { catalog, content } = splitStoredBookRecord(record);
-    const db = await openLibraryDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction([STORE_BOOKS, CONTENT_STORE], 'readwrite');
-      tx.objectStore(STORE_BOOKS).put(catalog);
-      // Sin contenido en el libro no se toca el que ya está guardado.
-      if (content) tx.objectStore(CONTENT_STORE).put(content);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('Failed to save book'));
-    });
-    db.close();
-  } catch {
-    // Ignore storage errors gracefully if browser blocks IndexedDB
-  }
+  const issuedAt = generationOf(book.id);
+  await inWritingOrder(book.id, async () => {
+    // Se borró después de pedir este guardado: escribirlo lo resucitaría con un
+    // directorio de páginas que ya no está.
+    if (generationOf(book.id) !== issuedAt) return;
+    try {
+      const record = await serializeBookForDb(book);
+      const { catalog, content } = splitStoredBookRecord(record);
+      const db = await openLibraryDb();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction([STORE_BOOKS, CONTENT_STORE], 'readwrite');
+        tx.objectStore(STORE_BOOKS).put(catalog);
+        // Sin contenido en el libro no se toca el que ya está guardado.
+        if (content) tx.objectStore(CONTENT_STORE).put(content);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error('Failed to save book'));
+      });
+      db.close();
+    } catch {
+      // Ignore storage errors gracefully if browser blocks IndexedDB
+    }
+  });
 }
 
 /**
@@ -305,19 +338,24 @@ export function releaseBookContent(content: BookContent | null): void {
 }
 
 export async function deleteBookFromIndexedDB(bookId: string): Promise<void> {
-  try {
-    const db = await openLibraryDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction([STORE_BOOKS, CONTENT_STORE], 'readwrite');
-      tx.objectStore(STORE_BOOKS).delete(bookId);
-      tx.objectStore(CONTENT_STORE).delete(bookId);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('Failed to delete book'));
-    });
-    db.close();
-  } catch {
-    // Ignore storage errors gracefully
-  }
+  // La generación sube ya, antes de encolar: lo que estaba pedido antes de este
+  // borrado queda viejo y, al llegarle el turno, no escribe.
+  generations.set(bookId, generationOf(bookId) + 1);
+  await inWritingOrder(bookId, async () => {
+    try {
+      const db = await openLibraryDb();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction([STORE_BOOKS, CONTENT_STORE], 'readwrite');
+        tx.objectStore(STORE_BOOKS).delete(bookId);
+        tx.objectStore(CONTENT_STORE).delete(bookId);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error('Failed to delete book'));
+      });
+      db.close();
+    } catch {
+      // Ignore storage errors gracefully
+    }
+  });
 }
 
 /**
