@@ -611,7 +611,7 @@ const LibraryCarousel: React.FC<LibraryCarouselProps> = ({
                   aria-label={isCurrent ? `${ui.openBook}: ${book.title}` : book.title}
                   aria-current={isCurrent ? 'true' : undefined}
                   tabIndex={isCurrent ? 0 : -1}
-                  className="size-full overflow-hidden rounded-2xl bg-transparent pv-float cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]"
+                  className="size-full overflow-hidden rounded-2xl bg-current/5 pv-float cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B45309]"
                 >
                   <BookCoverImage
                     src={book.coverUrl}
@@ -820,7 +820,7 @@ const HomeBookRail: React.FC<HomeBookRailProps> = ({
               aria-label={`${ui.openBook}: ${book.title}`}
               className="group flex w-36 shrink-0 snap-start flex-col items-start justify-start rounded-xl bg-transparent text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/30 sm:w-40 lg:w-44"
             >
-              <span className="relative block aspect-[3/4] overflow-hidden rounded-xl bg-transparent pv-float transition-transform duration-200 group-hover:-translate-y-0.5">
+              <span className="relative block aspect-[3/4] overflow-hidden rounded-xl bg-current/5 pv-float transition-transform duration-200 group-hover:-translate-y-0.5">
                 <BookCoverImage
                   src={book.coverUrl}
                   alt={book.title}
@@ -2425,7 +2425,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     <button
                       type="button"
                       onClick={() => openBookWithHaptic(featuredBook)}
-                      className="w-56 sm:w-64 md:w-full aspect-[3/4] rounded-xl overflow-hidden bg-transparent pv-float cursor-pointer transition-transform duration-200 hover:-translate-y-0.5"
+                      className="w-56 sm:w-64 md:w-full aspect-[3/4] rounded-xl overflow-hidden bg-current/5 pv-float cursor-pointer transition-transform duration-200 hover:-translate-y-0.5"
                     >
                       <BookCoverImage
                         src={featuredBook.coverUrl}
@@ -2856,7 +2856,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                           <button
                             type="button"
                             onClick={() => openBookWithHaptic(book)}
-                            className="block w-full aspect-[3/4] rounded-xl overflow-hidden bg-transparent pv-float cursor-pointer transition-transform duration-200 group-hover:-translate-y-0.5"
+                            className="block w-full aspect-[3/4] rounded-xl overflow-hidden bg-current/5 pv-float cursor-pointer transition-transform duration-200 group-hover:-translate-y-0.5"
                           >
                             <BookCoverImage
                               src={book.coverUrl}

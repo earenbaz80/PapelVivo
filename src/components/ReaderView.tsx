@@ -3906,17 +3906,17 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       {/* Subtle always-on footer progress line when HUD hidden (hidden completely in Focus Mode) */}
       {!hudVisible && !focusMode && (
         <div
-          className={`fixed bottom-[max(0.4rem,env(safe-area-inset-bottom))] left-0 right-0 px-6 safe-x flex items-center gap-2 text-[11px] leading-tight tabular-nums ${themeToken.mutedClass} pointer-events-none`}
+          className={`fixed bottom-[max(0.4rem,env(safe-area-inset-bottom))] left-0 right-0 px-6 safe-x text-[11px] leading-tight tabular-nums ${themeToken.mutedClass} pointer-events-none`}
         >
-          <span className="min-w-0 flex-1 truncate">{currentChapterLabel}</span>
-          <span className="flex shrink-0 items-center gap-x-1 whitespace-nowrap text-right">
+          <span className="truncate">{currentChapterLabel}</span>
+          <span className="flex min-w-0 items-center justify-end gap-x-1 whitespace-nowrap">
             <span>
               {pageIndex + 1} / {totalPages}
             </span>
             <span aria-hidden="true">·</span>
             <span>{progressPct}%</span>
             <span aria-hidden="true">·</span>
-            <span>{timeLeftLabel}</span>
+            <span className="min-w-0 truncate">{timeLeftLabel}</span>
           </span>
         </div>
       )}
@@ -3970,11 +3970,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           </div>
 
           <div
-            className={`flex items-center gap-2 px-1 text-[11px] leading-tight tabular-nums sm:text-xs ${themeToken.mutedClass}`}
+            className={`px-1 text-[11px] leading-tight tabular-nums ${themeToken.mutedClass}`}
           >
-            <span className="min-w-0 flex-1 truncate">{currentChapterLabel}</span>
-            <span className="flex shrink-0 items-center gap-x-1 whitespace-nowrap text-right">
-              {isVertical && <span>{ui.rdrVerticalShort}</span>}
+            <span className="block truncate">{currentChapterLabel}</span>
+            <span className="flex min-w-0 items-center justify-end gap-x-1 whitespace-nowrap">
               <span>
                 {fill(ui.rdrPageRange, {
                   from: pageIndex + 1,
@@ -3988,7 +3987,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               <span aria-hidden="true">·</span>
               <span>{progressPct}%</span>
               <span aria-hidden="true">·</span>
-              <span>{timeLeftLabel}</span>
+              <span className="min-w-0 truncate">{timeLeftLabel}</span>
             </span>
           </div>
 
