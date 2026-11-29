@@ -424,6 +424,38 @@ globalThis.fetch = originalFetch;
   );
 }
 
+// 14. La copia no vacía la caché compartida. Antes cada `copyToCache` borraba
+// la carpeta entera; con dos copias en vuelo la segunda se llevaba el archivo
+// de la primera y la lectura fallaba con READ_FAILED sin abrir el libro.
+{
+  const pluginSource = fs.readFileSync(PLUGIN_SOURCE, 'utf8');
+  const start = pluginSource.indexOf('public void copyToCache');
+  const copy = start < 0 ? '' : pluginSource.slice(start, pluginSource.indexOf('/**', start));
+  check(
+    'copiar: no vacía la carpeta de caché compartida',
+    copy.length > 0 && !/deleteTree\(/.test(copy),
+    `${(copy.match(/deleteTree\(/g) ?? []).length} borrados de árbol`
+  );
+  check(
+    'copiar: prepara la carpeta y sólo tira las copias viejas',
+    /mkdirs\(\)/.test(copy) && /pruneStaleCopies\(directory\);/.test(copy)
+  );
+  check(
+    'copiar: la limpieza es por antigüedad',
+    /STALE_COPY_MS/.test(pluginSource) &&
+      /now - child\.lastModified\(\) <= STALE_COPY_MS/.test(pluginSource)
+  );
+  check(
+    'copiar: cada copia lleva nombre propio (dos pasadas no se truncan)',
+    /UUID\.randomUUID\(\)/.test(copy) && /unique \+ "_" \+ safeFileName/.test(copy)
+  );
+  check(
+    'copiar: el archivo de cada lectura se borra al terminar',
+    /public void deleteCachedBook/.test(pluginSource) &&
+      /if \(isInsideCache\(file\)\)/.test(pluginSource)
+  );
+}
+
 if (problems.length > 0) {
   console.error(`\n${problems.length} comprobación(es) fallida(s):`);
   for (const problem of problems) console.error(`  ✖ ${problem}`);

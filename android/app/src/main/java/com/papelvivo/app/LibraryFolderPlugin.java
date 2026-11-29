@@ -38,6 +38,7 @@ import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.util.UUID;
 import java.util.Arrays;
 import java.util.Locale;
 
@@ -191,14 +192,20 @@ public class LibraryFolderPlugin extends Plugin {
         String relativePath = call.getString("relativePath");
         if (relativePath == null || relativePath.isEmpty()) relativePath = name;
         File directory = new File(getContext().getCacheDir(), CACHE_DIR);
-        // Cada importación empieza limpia: no se acumulan copias de intentos previos.
-        deleteTree(directory);
         if (!directory.mkdirs() && !directory.isDirectory()) {
             call.reject("No se pudo preparar la caché", "CACHE_FAILED");
             return;
         }
-        // La ruta relativa también separa las copias de dos libros homónimos.
-        File target = new File(directory, safeFileName(relativePath.replace('/', '_')));
+        // Sólo se tiran las copias que quedaron de lecturas que nunca cerraron.
+        pruneStaleCopies(directory);
+        // La ruta relativa separa los homónimos y el sufijo separa dos copias
+        // del mismo libro: si dos pasadas importan a la vez, cada una escribe
+        // su archivo en lugar de truncar el de la otra mientras se lee.
+        String unique = UUID.randomUUID().toString().substring(0, 8);
+        File target = new File(
+            directory,
+            unique + "_" + safeFileName(relativePath.replace('/', '_'))
+        );
 
         // Sin tope por libro: se copia en bloques a disco, así que el archivo no
         // se carga entero en memoria acá.
@@ -1068,6 +1075,33 @@ public class LibraryFolderPlugin extends Plugin {
             cleaned = cleaned.substring(0, 80 - extension.length()) + extension;
         }
         return cleaned;
+    }
+
+    /**
+     * Antigüedad a partir de la cual una copia se considera abandonada: la
+     * lectura normal vive segundos, no minutos.
+     */
+    private static final long STALE_COPY_MS = 15 * 60 * 1000L;
+
+    /**
+     * Borra las copias dejadas por intentos que no llegaron a borrar la suya.
+     *
+     * Antes esto era `deleteTree(carpeta entera)` en cada `copyToCache`
+     * ("cada importación empieza limpia"), y con dos copias en vuelo —dos
+     * libros de la misma relectura o la recuperación de portadas a la vez— la
+     * segunda se llevaba el archivo de la primera: la web lo leía como
+     * `READ_FAILED` sin haber abierto el libro. El archivo propio ya se borra
+     * en `deleteCachedBook` cuando la lectura termina.
+     */
+    private static void pruneStaleCopies(File directory) {
+        File[] children = directory.listFiles();
+        if (children == null) return;
+        long now = System.currentTimeMillis();
+        for (File child : children) {
+            if (now - child.lastModified() <= STALE_COPY_MS) continue;
+            if (child.isDirectory()) deleteTree(child);
+            else child.delete();
+        }
     }
 
     private static void deleteTree(File directory) {
