@@ -164,14 +164,33 @@ const book = (name, path) => ({name, path, uri: `content://tree/${path}`});
   check('bloque atascado: cuenta como omitido', skipped === 1, `${skipped}`);
 }
 
-// 6. Sin tope de tamaño en la fuente del plugin, y la copia sigue por bloques.
+// 6. Sin tope por libro al copiar, y los mismos techos del importador web
+//    cuando un CBZ se descomprime a disco.
 {
   const source = fs.readFileSync(PLUGIN_SOURCE, 'utf8');
   check('plugin: no queda tope por libro', !/MAX_BOOK_BYTES/.test(source));
-  check('plugin: no rechaza nada por tamaño', !/TOO_LARGE/.test(source));
+  const copyToCache = source.slice(
+    source.indexOf('public void copyToCache'),
+    source.indexOf('public void readCachedChunk')
+  );
+  check(
+    'plugin: la copia no rechaza por tamaño',
+    copyToCache.length > 0 && !/TOO_LARGE|MAX_BOOK/.test(copyToCache)
+  );
   check(
     'plugin: la copia sigue yendo por bloques de 64 KB',
     /byte\[\] buffer = new byte\[64 \* 1024\]/.test(source)
+  );
+  check('plugin: descomprime el CBZ por libro', /public void extractCbzPages/.test(source));
+  check('plugin: borra las páginas del libro', /public void deleteBookPages/.test(source));
+  check(
+    'plugin: la descompresión usa los techos del importador web',
+    /MAX_PAGE_BYTES = 60L \* 1024 \* 1024/.test(source) &&
+      /MAX_TOTAL_BYTES = 500L \* 1024 \* 1024/.test(source)
+  );
+  check(
+    'plugin: las páginas van a filesDir y no a la caché',
+    /new File\(getContext\(\)\.getFilesDir\(\), BOOKS_DIR\)/.test(source)
   );
 }
 

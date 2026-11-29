@@ -36,6 +36,7 @@ import {
   loadBooksFromIndexedDB,
   saveBookToIndexedDB,
 } from './utils/bookStorage';
+import { deleteNativeBookPages } from './utils/libraryFolderNative';
 // `#default-stats` trae la semana de ejemplo en web y estadísticas vacías en la
 // build de tienda (ver `src/data/defaultStats.empty.ts`).
 import { buildDefaultStats } from '#default-stats';
@@ -861,6 +862,9 @@ export default function App() {
       return { ...prev, assignments: nextAssignments };
     });
     void deleteBookFromIndexedDB(bookId);
+    // Los cómics importados en Android tienen sus páginas en disco: sin esto
+    // quedarían cientos de MB huérfanos hasta desinstalar la app.
+    if (target) void deleteNativeBookPages(target);
     if (urlsToRevoke.length > 0) {
       window.setTimeout(() => {
         urlsToRevoke.forEach((url) => URL.revokeObjectURL(url));

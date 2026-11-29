@@ -6,6 +6,14 @@ import {
   hasZipSignature,
 } from './importErrors';
 import { assertFitsMemory } from './importMemory';
+import {
+  extractNativeCbzPages,
+  nativeFileUrl,
+  nativeSourceOf,
+  supportsNativeLibraryFolder,
+  type NativeCbzPages,
+} from './libraryFolderNative';
+import { folderBookId } from './libraryFolder';
 import type { PDFPageProxy } from 'pdfjs-dist';
 
 /**
@@ -437,6 +445,79 @@ async function importEpub(file: File, ui: UIStrings): Promise<BookItem> {
   };
 }
 
+/**
+ * Páginas de un CBZ leídas de disco en vez de la memoria.
+ *
+ * El plugin nativo descomprime a un directorio por libro y devuelve las rutas;
+ * la web las convierte en URLs con `convertFileSrc`. El lector no se entera:
+ * sigue viendo un `imageUrl` por página. La portada sí se copia a un blob, que
+ * es una sola imagen y mantiene la grilla y el respaldo como estaban.
+ */
+async function importCbzFromDisk(
+  file: File,
+  key: string,
+  uri: string,
+  ui: UIStrings
+): Promise<BookItem> {
+  let extracted: NativeCbzPages;
+  try {
+    extracted = await extractNativeCbzPages(key, uri);
+  } catch (error) {
+    const code = (error as {code?: string} | null)?.code;
+    if (code === 'TOO_LARGE') {
+      throw new ImportError(
+        'too-large',
+        'El CBZ ocupa demasiado al descomprimirse: reduce las imágenes o divídelo en tomos más chicos.'
+      );
+    }
+    // Permiso o lectura: que decida el camino en memoria, que ya sabe avisar.
+    throw error;
+  }
+
+  // El orden de lectura lo define el nombre de la entrada, no el del ZIP.
+  const pages = [...extracted.pages].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, {numeric: true})
+  );
+  if (pages.length === 0) {
+    throw new Error('El archivo CBZ no contiene páginas de imagen válidas.');
+  }
+
+  const comicPages: ComicPage[] = pages.map((page, index) => ({
+    id: `cbz-p-${index + 1}`,
+    imageUrl: nativeFileUrl(page.path),
+    title: fill(ui.impPage, {number: index + 1}),
+    bytes: page.size,
+  }));
+
+  const coverUrl =
+    (await blobUrlFromFileUrl(comicPages[0].imageUrl)) ?? DEFAULT_COVER_URL;
+
+  return {
+    id: `imported-cbz-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: file.name.replace(/\.cbz$/i, ''),
+    author: ui.impLocalCbz,
+    category: 'comic',
+    formatLabel: ui.impCbzFormat,
+    coverUrl,
+    synopsis: fill(ui.impSynopsisCbz, {count: comicPages.length}),
+    preferredTheme: 'color',
+    comicPages,
+    isUserImported: true,
+  };
+}
+
+/** Copia a un blob una imagen servida por el WebView (una sola página). */
+async function blobUrlFromFileUrl(url: string): Promise<string | null> {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    return blob.size > 0 ? URL.createObjectURL(blob) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function importCbz(file: File, ui: UIStrings): Promise<BookItem> {
   // Mismas guardas que el EPUB antes de descomprimir una sola página: memoria,
   // firma ZIP, cantidad de entradas y suma declarada.
@@ -448,6 +529,19 @@ async function importCbz(file: File, ui: UIStrings): Promise<BookItem> {
     throw new Error(
       'El archivo no es un CBZ válido: no tiene la firma ZIP. Puede ser una descarga incompleta o un archivo renombrado.'
     );
+  }
+
+  // Android: el plugin descomprime a disco y el WebView carga cada página por
+  // ruta, así que sólo vive una página en memoria. Sin uri nativa (navegador) o
+  // si el plugin no puede con el archivo, se sigue con el camino de blobs.
+  const relativePath = file.webkitRelativePath || file.name;
+  const sourceUri = supportsNativeLibraryFolder() ? nativeSourceOf(relativePath) : null;
+  if (sourceUri) {
+    try {
+      return await importCbzFromDisk(file, folderBookId(relativePath), sourceUri, ui);
+    } catch (error) {
+      if (error instanceof ImportError) throw error;
+    }
   }
 
   const JSZip = await loadJSZip();
@@ -477,6 +571,7 @@ async function importCbz(file: File, ui: UIStrings): Promise<BookItem> {
       id: `cbz-p-${i + 1}`,
       imageUrl: url,
       title: fill(ui.impPage, { number: i + 1 }),
+      bytes: blob.size,
     });
   }
 

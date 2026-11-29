@@ -191,23 +191,68 @@ async function recordToBackupBook(
     coverUrl = path;
   }
 
-  const comicPages = record.book.comicPages?.map((page, index) => {
-    const key = `comic-${index}`;
-    const blob = blobs[key];
-    if (!(blob instanceof Blob) || blob.size === 0) return { ...page, imageUrl: '' };
+  // De a una: en Android las páginas de un cómic están en disco y leerlas todas
+  // juntas para armar el respaldo sería justo el pico de memoria que se evitó.
+  const comicPages: NonNullable<BookItem['comicPages']> = [];
+  for (let index = 0; index < (record.book.comicPages?.length ?? 0); index += 1) {
+    const page = record.book.comicPages![index];
+    const blob = blobs[`comic-${index}`] ?? (await fetchPageFromDisk(page.imageUrl));
+    if (!(blob instanceof Blob) || blob.size === 0) {
+      comicPages.push({ ...page, imageUrl: '' });
+      continue;
+    }
     const path = `${folder}page-${String(index + 1).padStart(2, '0')}${imageExtension(blob.type)}`;
     files.push({ path, blob });
-    return { ...page, imageUrl: path };
-  });
+    comicPages.push({ ...page, imageUrl: path });
+  }
 
   return {
     entry: {
       id: record.id,
       savedAt: record.savedAt ?? 0,
-      book: { ...record.book, coverUrl, comicPages, isUserImported: true },
+      book: {
+        ...record.book,
+        coverUrl,
+        comicPages: record.book.comicPages ? comicPages : undefined,
+        isUserImported: true,
+      },
     },
     files,
   };
+}
+
+/** Página que vive en disco (Android): se lee para incluirla en el respaldo. */
+async function fetchPageFromDisk(url: string): Promise<Blob | null> {
+  if (!url || url.startsWith(BLOB_PREFIX)) return null;
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    return blob.size > 0 ? blob : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Peso de las imágenes de un registro, sin leer nada.
+ *
+ * Las páginas de cómic se cuentan por su `bytes` anotado al importar; en los
+ * registros viejos, que no lo tienen, se cae al tamaño de los blobs guardados.
+ * La portada y el resto salen siempre de los blobs.
+ */
+function recordImageBytes(record: StoredBookRecord): number {
+  let otherBytes = 0;
+  let storedPageBytes = 0;
+  for (const [key, image] of Object.entries(record.blobs ?? {})) {
+    if (key.startsWith('comic-')) storedPageBytes += image.size;
+    else otherBytes += image.size;
+  }
+  const pages = record.book.comicPages ?? [];
+  const knownPageBytes = pages.every((page) => typeof page.bytes === 'number')
+    ? pages.reduce((sum, page) => sum + (page.bytes ?? 0), 0)
+    : storedPageBytes;
+  return otherBytes + knownPageBytes;
 }
 
 export function backupFileName(date = new Date()): string {
@@ -268,11 +313,7 @@ export async function exportBackup(
   // cabeceras, así que esa suma es una cota inferior: si ya la pasa, no hay
   // archivo que valga la pena empezar.
   const records = options.includeBooks === true ? await readStoredBookRecords() : [];
-  const imageBytes = records.reduce(
-    (total, record) =>
-      total + Object.values(record.blobs ?? {}).reduce((sum, image) => sum + image.size, 0),
-    0
-  );
+  const imageBytes = records.reduce((total, record) => total + recordImageBytes(record), 0);
   const projectedBytes = manifestBytes(state) + imageBytes;
   if (projectedBytes > limit) throw tooBig(projectedBytes);
 

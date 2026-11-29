@@ -45,6 +45,8 @@ export interface ComicPage {
   imageUrl: string;
   title: string;
   caption?: string;
+  /** Peso de la página en bytes, para estimar el respaldo sin leerla. */
+  bytes?: number;
 }
 
 export interface BookItem {

@@ -48,6 +48,16 @@ public class LibraryFolderPlugin extends Plugin {
     private static final int MAX_FILES = 250;
     private static final int MAX_DEPTH = 6;
     private static final String CACHE_DIR = "library-import";
+    /**
+     * Páginas de cómic descomprimidas. Va en `filesDir` y no en la caché: el
+     * sistema puede vaciar `cacheDir` y el libro quedaría con las páginas en
+     * blanco. Un subdirectorio por libro permite borrarlo entero.
+     */
+    private static final String BOOKS_DIR = "library-books";
+    /** Mismos techos que el importador web (`EPUB_LIMITS`). */
+    private static final long MAX_PAGE_BYTES = 60L * 1024 * 1024;
+    private static final long MAX_TOTAL_BYTES = 500L * 1024 * 1024;
+    private static final int MAX_PAGES = 5000;
     /** Bloque del respaldo: 1 MB en base64 son ~1,4 MB de cadena, sin riesgo. */
     private static final int CHUNK_BYTES = 1024 * 1024;
 
@@ -262,6 +272,164 @@ public class LibraryFolderPlugin extends Plugin {
             }
         }
         call.resolve();
+    }
+
+    /**
+     * Descomprime las páginas de un CBZ a `library-books/<clave>`, sin pasar un
+     * solo byte por el puente: la web recibe las rutas y las usa con
+     * `convertFileSrc`. Escribe en `<clave>.tmp` y recién al final renombra, así
+     * una importación fallida no deja páginas a medio escribir ni mezcladas con
+     * las de la versión anterior.
+     */
+    @PluginMethod
+    public void extractCbzPages(PluginCall call) {
+        String uriString = call.getString("uri");
+        String key = call.getString("key");
+        if (uriString == null || uriString.isEmpty() || key == null || key.isEmpty()) {
+            call.reject("Falta el archivo o el identificador del libro", "EMPTY_URI");
+            return;
+        }
+        File root = booksRoot();
+        if (root == null) {
+            call.reject("No se pudo preparar la carpeta de páginas", "STORE_FAILED");
+            return;
+        }
+        File staging = new File(root, safeKey(key) + ".tmp");
+        File target = new File(root, safeKey(key));
+        deleteTree(staging);
+        if (!staging.mkdirs() && !staging.isDirectory()) {
+            call.reject("No se pudo preparar la carpeta de páginas", "STORE_FAILED");
+            return;
+        }
+
+        JSArray pages = new JSArray();
+        int count = 0;
+        long total = 0;
+        Uri uri = Uri.parse(uriString);
+        ContentResolver resolver = getContext().getContentResolver();
+        try (InputStream raw = resolver.openInputStream(uri)) {
+            if (raw == null) {
+                deleteTree(staging);
+                call.reject("No se pudo abrir el archivo", "OPEN_FAILED");
+                return;
+            }
+            java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(raw);
+            java.util.zip.ZipEntry entry;
+            byte[] buffer = new byte[64 * 1024];
+            while ((entry = zip.getNextEntry()) != null) {
+                if (entry.isDirectory() || !isPage(entry.getName())) continue;
+                count += 1;
+                if (count > MAX_PAGES) {
+                    deleteTree(staging);
+                    call.reject("El CBZ tiene demasiadas páginas", "TOO_LARGE");
+                    return;
+                }
+                String pageName = pageFileName(count, entry.getName());
+                File page = new File(staging, pageName);
+                long written = 0;
+                try (OutputStream output = new FileOutputStream(page)) {
+                    int read;
+                    while ((read = zip.read(buffer)) != -1) {
+                        written += read;
+                        total += read;
+                        // Se corta con el byte de más, no después de escribirlo.
+                        if (written > MAX_PAGE_BYTES) {
+                            deleteTree(staging);
+                            call.reject("Una página pasa del tope por archivo", "TOO_LARGE");
+                            return;
+                        }
+                        if (total > MAX_TOTAL_BYTES) {
+                            deleteTree(staging);
+                            call.reject("El CBZ ocupa demasiado al descomprimirse", "TOO_LARGE");
+                            return;
+                        }
+                        output.write(buffer, 0, read);
+                    }
+                }
+                JSObject item = new JSObject();
+                item.put("name", entry.getName());
+                item.put("path", new File(target, pageName).getAbsolutePath());
+                item.put("size", written);
+                pages.put(item);
+            }
+        } catch (SecurityException error) {
+            deleteTree(staging);
+            call.reject("Sin permiso para leer el archivo", "NO_PERMISSION", error);
+            return;
+        } catch (Exception error) {
+            deleteTree(staging);
+            call.reject("No se pudo descomprimir el CBZ", "READ_FAILED", error);
+            return;
+        }
+
+        if (pages.length() == 0) {
+            deleteTree(staging);
+            JSObject empty = new JSObject();
+            empty.put("pages", pages);
+            empty.put("dir", "");
+            call.resolve(empty);
+            return;
+        }
+
+        deleteTree(target);
+        if (!staging.renameTo(target)) {
+            deleteTree(staging);
+            call.reject("No se pudieron guardar las páginas", "STORE_FAILED");
+            return;
+        }
+        JSObject ret = new JSObject();
+        ret.put("pages", pages);
+        ret.put("dir", target.getAbsolutePath());
+        call.resolve(ret);
+    }
+
+    /** Borra las páginas de un libro. Idempotente: sin directorio, no hay nada que hacer. */
+    @PluginMethod
+    public void deleteBookPages(PluginCall call) {
+        String dir = call.getString("dir");
+        if (dir != null && !dir.isEmpty()) {
+            File directory = new File(dir);
+            if (isInsideBooks(directory)) deleteTree(directory);
+        }
+        call.resolve();
+    }
+
+    /** Sólo se escribe o se borra dentro de `library-books`. */
+    private boolean isInsideBooks(File file) {
+        File directory = new File(getContext().getFilesDir(), BOOKS_DIR);
+        try {
+            return file.getCanonicalPath().startsWith(directory.getCanonicalPath() + File.separator);
+        } catch (Exception error) {
+            return false;
+        }
+    }
+
+    private File booksRoot() {
+        File directory = new File(getContext().getFilesDir(), BOOKS_DIR);
+        if (!directory.mkdirs() && !directory.isDirectory()) return null;
+        return directory;
+    }
+
+    /** La clave viene de la web, pero nunca se usa tal cual como ruta. */
+    private static String safeKey(String key) {
+        String clean = key.replaceAll("[^A-Za-z0-9_-]", "_");
+        return clean.isEmpty() ? "book" : clean.substring(0, Math.min(clean.length(), 48));
+    }
+
+    private static boolean isPage(String name) {
+        String lower = name.toLowerCase(Locale.US);
+        return lower.endsWith(".jpg")
+            || lower.endsWith(".jpeg")
+            || lower.endsWith(".png")
+            || lower.endsWith(".webp")
+            || lower.endsWith(".gif");
+    }
+
+    private static String pageFileName(int index, String entryName) {
+        String lower = entryName.toLowerCase(Locale.US);
+        int dot = lower.lastIndexOf('.');
+        String extension = dot >= 0 ? lower.substring(dot) : ".jpg";
+        return String.format(Locale.US, "p-%04d%s", index, extension);
     }
 
     /** Sólo se lee o se borra dentro de la carpeta de importación. */

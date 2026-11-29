@@ -9,6 +9,7 @@
  */
 
 import {Capacitor, registerPlugin} from '@capacitor/core';
+import type {BookItem} from '../types/reader';
 
 export interface NativeFolderRef {
   name: string;
@@ -37,6 +38,19 @@ interface CachedChunk {
   done: boolean;
 }
 
+export interface NativeCbzPage {
+  /** Nombre de la entrada dentro del CBZ: define el orden de lectura. */
+  name: string;
+  /** Ruta absoluta en `filesDir/library-books/<clave>/`. */
+  path: string;
+  size: number;
+}
+
+export interface NativeCbzPages {
+  pages: NativeCbzPage[];
+  dir: string;
+}
+
 export interface LibraryFolderPlugin {
   pickDirectory(): Promise<NativeFolderRef | {canceled: true}>;
   pickBooks(): Promise<{books: NativeBookRef[]} | {canceled: true}>;
@@ -44,11 +58,35 @@ export interface LibraryFolderPlugin {
   copyToCache(options: {uri: string; relativePath: string}): Promise<CachedBook>;
   readCachedChunk(options: {path: string; offset: number}): Promise<CachedChunk>;
   deleteCachedBook(options: {path: string}): Promise<void>;
+  extractCbzPages(options: {uri: string; key: string}): Promise<NativeCbzPages>;
+  deleteBookPages(options: {dir: string}): Promise<void>;
 }
 
 const LibraryFolder = registerPlugin<LibraryFolderPlugin>('LibraryFolder');
 
 const STORAGE_KEY = 'papelvivo_library_folder_native_v1';
+
+/**
+ * De qué archivo del dispositivo salió cada libro leído del selector.
+ *
+ * El importador recibe un `File` (sin uri), pero descomprimir el CBZ a disco
+ * necesita la uri original: se anota acá al leer, con la ruta relativa como
+ * clave, y se olvida cuando la importación termina.
+ */
+const nativeSources = new Map<string, string>();
+
+export function rememberNativeSource(relativePath: string, uri: string): void {
+  nativeSources.set(relativePath, uri);
+  // Un listado de 300 libros no justifica guardar todos para siempre.
+  if (nativeSources.size > 500) {
+    const oldest = nativeSources.keys().next().value;
+    if (oldest !== undefined) nativeSources.delete(oldest);
+  }
+}
+
+export function nativeSourceOf(relativePath: string): string | null {
+  return nativeSources.get(relativePath) ?? null;
+}
 
 /** Android: hay selector de carpetas del sistema; el navegador usa FSA. */
 export function supportsNativeLibraryFolder(): boolean {
@@ -80,6 +118,57 @@ export async function pickNativeLibraryFolder(): Promise<NativeFolderRef | null>
   const result = await LibraryFolder.pickDirectory();
   if ('canceled' in result) return null;
   return result;
+}
+
+/**
+ * Descomprime un CBZ a disco y devuelve las páginas ya escritas. Las rutas se
+ * usan con `convertFileSrc`: el contenido nunca pasa por el puente.
+ */
+export async function extractNativeCbzPages(
+  key: string,
+  uri: string
+): Promise<NativeCbzPages> {
+  return LibraryFolder.extractCbzPages({uri, key});
+}
+
+/** URL que el WebView puede cargar en un `<img>` para una ruta local. */
+export function nativeFileUrl(path: string): string {
+  return Capacitor.convertFileSrc(path);
+}
+
+/** Vuelta atrás de `convertFileSrc`: la ruta local de una URL servida. */
+export function nativePathOfUrl(url: string): string | null {
+  const marker = '/_capacitor_file_/';
+  const at = url.indexOf(marker);
+  if (at < 0) return null;
+  try {
+    return decodeURIComponent(url.slice(at + marker.length));
+  } catch {
+    return null;
+  }
+}
+
+/** Directorio de páginas de un libro en disco, o `null` si sus páginas son blobs. */
+export function nativePagesDirOf(book: BookItem): string | null {
+  for (const page of book.comicPages ?? []) {
+    const path = nativePathOfUrl(page.imageUrl);
+    if (path) return path.slice(0, path.lastIndexOf('/'));
+  }
+  return null;
+}
+
+/**
+ * Borra las páginas que un libro tiene en disco. Se llama al quitar el libro:
+ * sin esto quedarían cientos de MB huérfanos hasta desinstalar la app.
+ */
+export async function deleteNativeBookPages(book: BookItem): Promise<void> {
+  const dir = nativePagesDirOf(book);
+  if (!dir) return;
+  try {
+    await LibraryFolder.deleteBookPages({dir});
+  } catch {
+    // El barrido de la próxima importación lo vuelve a intentar.
+  }
 }
 
 export async function pickNativeDeviceBooks(): Promise<NativeBookRef[] | null> {
@@ -153,10 +242,13 @@ async function readNativeBook(
     const file = new File([blob], book.name);
     // El id de la biblioteca sale de aquí: `comics/01.cbz` y `novelas/01.cbz`
     // son dos libros distintos.
+    const relativePath = cached.relativePath || book.path || book.name;
     Object.defineProperty(file, 'webkitRelativePath', {
-      value: cached.relativePath || book.path || book.name,
+      value: relativePath,
       configurable: true,
     });
+    // El importador de CBZ necesita la uri para descomprimir a disco.
+    rememberNativeSource(relativePath, book.uri);
     return file;
   } finally {
     void client.deleteCachedBook({path: cached.path}).catch(() => {
