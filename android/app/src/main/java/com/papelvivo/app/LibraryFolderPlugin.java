@@ -47,8 +47,6 @@ public class LibraryFolderPlugin extends Plugin {
     private static final String[] BOOK_EXTENSIONS = {".epub", ".cbz", ".fb2", ".pdf", ".txt", ".md"};
     private static final int MAX_FILES = 250;
     private static final int MAX_DEPTH = 6;
-    // No hay tope de tamaño por libro: la copia va en bloques a disco y el
-    // archivo nunca se carga entero en memoria acá.
     private static final String CACHE_DIR = "library-import";
     /** Bloque del respaldo: 1 MB en base64 son ~1,4 MB de cadena, sin riesgo. */
     private static final int CHUNK_BYTES = 1024 * 1024;
@@ -176,6 +174,8 @@ public class LibraryFolderPlugin extends Plugin {
         // La ruta relativa también separa las copias de dos libros homónimos.
         File target = new File(directory, safeFileName(relativePath.replace('/', '_')));
 
+        // Sin tope por libro: se copia en bloques a disco, así que el archivo no
+        // se carga entero en memoria acá.
         try (
             InputStream input = resolver.openInputStream(uri);
             OutputStream output = new FileOutputStream(target)

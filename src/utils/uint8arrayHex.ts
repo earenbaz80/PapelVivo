@@ -4,8 +4,8 @@
  * worker al calcular `fingerprints` del documento, así que en esos dispositivos
  * importar un PDF fallaba con «a.toHex is not a function».
  *
- * El polyfill se instala en el worker de pdf.js (src/workers/pdf.worker.ts),
- * que es donde se llama, y no hace nada donde la API ya existe.
+ * Se instala junto al resto de los polyfills de pdf.js, en la página y en el
+ * worker (src/utils/pdfjs.bootstrap.ts), y no hace nada donde la API ya existe.
  */
 type Uint8ArrayWithHex = Uint8Array & { toHex?: () => string };
 

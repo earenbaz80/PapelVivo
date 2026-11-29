@@ -6,6 +6,7 @@ import {
   hasZipSignature,
 } from './importErrors';
 import { assertFitsMemory } from './importMemory';
+import type { PDFPageProxy } from 'pdfjs-dist';
 
 /**
  * Tapa de reemplazo para libros importados sin portada. Es un SVG propio del
@@ -43,10 +44,12 @@ async function loadJSZip(): Promise<JSZipConstructor> {
 async function loadPdfJs(): Promise<PdfJsModule> {
   if (!pdfJsPromise) {
     pdfJsPromise = (async () => {
+      // Los polyfills van antes que la librería: pdf.js 6 usa APIs que un WebView
+      // viejo no trae y sin ellas no se abre ni se pinta ninguna página.
+      await import('./pdfjs.bootstrap');
       const pdfjsLib = await import('pdfjs-dist');
       // Worker propio (src/workers/pdf.worker.ts) en vez del de la librería:
-      // ahí se instala el polyfill de Uint8Array.prototype.toHex que falta en
-      // WebViews con Chromium < 133.
+      // ahí se instalan los mismos polyfills, que el worker necesita por su lado.
       const worker = new Worker(new URL('../workers/pdf.worker.ts', import.meta.url), {
         type: 'module',
       });
@@ -95,15 +98,13 @@ function stripHtmlToBlocks(html: string): ContentBlock[] {
   return blocks;
 }
 
+/**
+ * Ruta de una entrada a partir de un `href` relativo al paquete. No decodifica
+ * acá: `zipCandidates` prueba la forma tal cual y la decodificada, así entran
+ * tanto los ZIP que guardan `%20` en el nombre como los que guardan el espacio.
+ */
 function resolveZipPath(baseDir: string, href: string): string {
-  const withoutFragment = href.split('#')[0];
-  let decoded = withoutFragment;
-  try {
-    decoded = decodeURIComponent(withoutFragment);
-  } catch {
-    // Keep raw href if percent-encoding is malformed
-  }
-  const parts = `${baseDir}${decoded}`.split('/');
+  const parts = `${baseDir}${href.split('#')[0]}`.split('/');
   const stack: string[] = [];
   for (const part of parts) {
     if (!part || part === '.') continue;
@@ -124,34 +125,45 @@ function decodePath(path: string): string {
   }
 }
 
+/** Una entrada del ZIP, con lo justo para leerla como texto o como binario. */
+interface ZipEntry {
+  /** Tamaño declarado al descomprimir; lo trae JSZip y evita descomprimir de más. */
+  _data?: { uncompressedSize?: number };
+  async(type: 'string'): Promise<string>;
+  async(type: 'blob'): Promise<Blob>;
+}
+
 /** Busca una entrada tolerando rutas con espacios, %20 y barras iniciales. */
 function findZipEntry(
   zip: { file: (path: string) => unknown },
   candidates: string[]
-): { async: (type: 'string') => Promise<string> } | null {
+): ZipEntry | null {
   const seen = new Set<string>();
   for (const candidate of candidates) {
     if (!candidate || seen.has(candidate)) continue;
     seen.add(candidate);
-    const entry = zip.file(candidate) as { async: (type: 'string') => Promise<string> } | null;
+    const entry = zip.file(candidate) as ZipEntry | null;
     if (entry) return entry;
   }
   return null;
 }
 
-/** La misma búsqueda, pero para leer la entrada como binario (portadas). */
-function findZipEntryBlob(
-  zip: { file: (path: string) => unknown },
-  candidates: string[]
-): { async: (type: 'blob') => Promise<Blob> } | null {
-  const seen = new Set<string>();
-  for (const candidate of candidates) {
-    if (!candidate || seen.has(candidate)) continue;
-    seen.add(candidate);
-    const entry = zip.file(candidate) as { async: (type: 'blob') => Promise<Blob> } | null;
-    if (entry) return entry;
+/**
+ * Variantes con las que puede estar guardada una ruta: tal cual, decodificada
+ * (`%20` → espacio) y sin la barra inicial. Se prueban todas, en ese orden.
+ */
+function zipCandidates(...paths: string[]): string[] {
+  const variants: string[] = [];
+  for (const path of paths) {
+    const trimmed = path.replace(/^\//, '');
+    variants.push(path, decodePath(path), trimmed, decodePath(trimmed));
   }
-  return null;
+  return variants;
+}
+
+/** Elementos del paquete por nombre local: tolera `<opf:item>` igual que `<item>`. */
+function opfElements(doc: Document, localName: string): Element[] {
+  return Array.from(doc.getElementsByTagNameNS('*', localName));
 }
 
 /** Formatos que se aceptan como portada: raster conocidos, nunca SVG ajeno. */
@@ -167,12 +179,6 @@ const COVER_MIME_BY_EXTENSION: Record<string, string> = {
 /** Una portada no justifica cargar decenas de MB: pasado este punto se omite. */
 const COVER_MAX_BYTES = 12 * 1024 * 1024;
 
-/** Variantes de una ruta del ZIP: tal cual, decodificada y sin barra inicial. */
-function zipCandidates(path: string): string[] {
-  const trimmed = path.replace(/^\//, '');
-  return [path, decodePath(path), trimmed, decodePath(trimmed)];
-}
-
 /** Portada a partir de una entrada de imagen del ZIP, o `null` si no sirve. */
 async function coverUrlFromZip(
   zip: { file: (path: string) => unknown },
@@ -181,8 +187,11 @@ async function coverUrlFromZip(
   const extension = imagePath.split('.').pop()?.toLowerCase() ?? '';
   const mime = COVER_MIME_BY_EXTENSION[extension];
   if (!mime) return null;
-  const entry = findZipEntryBlob(zip, zipCandidates(imagePath));
+  const entry = findZipEntry(zip, zipCandidates(imagePath));
   if (!entry) return null;
+  // El tamaño declarado se mira antes de descomprimir: una portada de 40 MB no
+  // se toca, y así no se paga su pico de memoria sólo para descartarla.
+  if ((entry._data?.uncompressedSize ?? 0) > COVER_MAX_BYTES) return null;
   try {
     const blob = await entry.async('blob');
     if (blob.size === 0 || blob.size > COVER_MAX_BYTES) return null;
@@ -203,7 +212,7 @@ async function extractEpubCover(
   opfDoc: Document,
   opfDir: string
 ): Promise<string | null> {
-  const items = Array.from(opfDoc.getElementsByTagName('item'));
+  const items = opfElements(opfDoc, 'item');
   const hrefOf = (item: Element | undefined) => item?.getAttribute('href') ?? '';
 
   const coverImageItem = items.find((item) =>
@@ -212,7 +221,7 @@ async function extractEpubCover(
   let coverHref = hrefOf(coverImageItem);
 
   if (!coverHref) {
-    const metaCoverId = Array.from(opfDoc.getElementsByTagName('meta'))
+    const metaCoverId = opfElements(opfDoc, 'meta')
       .find((meta) => (meta.getAttribute('name') ?? '').toLowerCase() === 'cover')
       ?.getAttribute('content');
     if (metaCoverId) {
@@ -227,7 +236,7 @@ async function extractEpubCover(
 
   // Guía de EPUB 2: la portada es una página; la imagen real está dentro.
   const coverPageHref =
-    Array.from(opfDoc.getElementsByTagName('reference')).find(
+    opfElements(opfDoc, 'reference').find(
       (reference) => (reference.getAttribute('type') ?? '').toLowerCase() === 'cover'
     )?.getAttribute('href') ?? '';
   if (!coverPageHref) return null;
@@ -360,13 +369,13 @@ async function importEpub(file: File, ui: UIStrings): Promise<BookItem> {
       }
 
       const manifestMap = new Map<string, string>();
-      Array.from(opfDoc.getElementsByTagName('item')).forEach((item) => {
+      opfElements(opfDoc, 'item').forEach((item) => {
         const id = item.getAttribute('id');
         const href = item.getAttribute('href');
         if (id && href) manifestMap.set(id, href);
       });
 
-      const spineItems = Array.from(opfDoc.getElementsByTagName('itemref'));
+      const spineItems = opfElements(opfDoc, 'itemref');
       if (spineItems.length === 0) {
         throw new ImportError(
           'empty',
@@ -380,7 +389,7 @@ async function importEpub(file: File, ui: UIStrings): Promise<BookItem> {
         if (!href) continue;
         const fullPath = resolveZipPath(opfDir, href);
         const fallbackPath = href.split('#')[0].replace(/^\//, '');
-        const entry = findZipEntry(zip, [fullPath, fallbackPath, decodePath(fullPath), decodePath(fallbackPath)]);
+        const entry = findZipEntry(zip, zipCandidates(fullPath, fallbackPath));
         if (!entry) continue;
         const html = await entry.async('string');
         const blocks = stripHtmlToBlocks(html);
@@ -617,6 +626,58 @@ async function importFb2(file: File, ui: UIStrings): Promise<BookItem> {
   };
 }
 
+/** Espera máxima por la tapa de un PDF antes de seguir sin ella. */
+const PDF_COVER_TIMEOUT_MS = 8000;
+
+/**
+ * Pinta una página del PDF como JPEG y libera el lienzo. La usan tanto la tapa
+ * de un PDF de texto como las páginas de un PDF escaneado: son el mismo trabajo
+ * con distinta escala y calidad.
+ */
+async function renderPdfPageBlob(
+  page: PDFPageProxy,
+  scale: number,
+  quality: number,
+  timeoutMs?: number
+): Promise<Blob | null> {
+  const canvas = document.createElement('canvas');
+  try {
+    const viewport = page.getViewport({ scale });
+    canvas.width = Math.round(viewport.width);
+    canvas.height = Math.round(viewport.height);
+    const context = canvas.getContext('2d');
+    if (!context) return null;
+    const task = page.render({ canvasContext: context, viewport, canvas });
+    if (timeoutMs) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          // Cancelar la tarea es lo que evita que la página quede «rendering» y
+          // que el `cleanup()` del documento falle después.
+          task.cancel();
+          reject(new Error('render timeout'));
+        }, timeoutMs);
+      });
+      // La cancelación rechaza la tarea: sin este catch queda sin manejar.
+      void task.promise.catch(() => {});
+      try {
+        await Promise.race([task.promise, timeout]);
+      } finally {
+        clearTimeout(timer);
+      }
+    } else {
+      await task.promise;
+    }
+    return await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', quality)
+    );
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+    page.cleanup();
+  }
+}
+
 async function importPdf(file: File, ui: UIStrings): Promise<BookItem> {
   assertFitsMemory(file.size, 'PDF');
   const pdfjsLib = await loadPdfJs();
@@ -638,6 +699,25 @@ async function importPdf(file: File, ui: UIStrings): Promise<BookItem> {
       }
     } catch {
       // Keep filename fallback metadata
+    }
+
+    // La tapa es la primera página. Se pinta ahora y no al final: el recorrido de
+    // abajo libera cada página con `cleanup()` y, después de eso, `render` se
+    // queda esperando para siempre. En un PDF escaneado se pinta una vez de más
+    // —después se rehace a escala 1,5 para el cómic—, y aun así compensa.
+    // Con tope de espera: en motores donde pdf.js no completa el pintado, la tapa
+    // no puede dejar la importación colgada; queda la de reemplazo.
+    let coverUrl = DEFAULT_COVER_URL;
+    try {
+      const coverBlob = await renderPdfPageBlob(
+        await pdf.getPage(1),
+        1,
+        0.82,
+        PDF_COVER_TIMEOUT_MS
+      );
+      if (coverBlob) coverUrl = URL.createObjectURL(coverBlob);
+    } catch {
+      // Si la primera página no se puede pintar queda la tapa de reemplazo.
     }
 
     const pageBlocksList: { pageNum: number; blocks: ContentBlock[] }[] = [];
@@ -729,44 +809,13 @@ async function importPdf(file: File, ui: UIStrings): Promise<BookItem> {
         });
       }
 
-      // La tapa de un PDF de texto es su primera página: sin esto quedaba el
-      // marcador genérico aunque el archivo trajera portada propia.
-      let pdfCoverUrl = DEFAULT_COVER_URL;
-      try {
-        const coverPage = await pdf.getPage(1);
-        const coverCanvas = document.createElement('canvas');
-        try {
-          const coverViewport = coverPage.getViewport({ scale: 1 });
-          coverCanvas.width = Math.round(coverViewport.width);
-          coverCanvas.height = Math.round(coverViewport.height);
-          const coverContext = coverCanvas.getContext('2d');
-          if (coverContext) {
-            await coverPage.render({
-              canvasContext: coverContext,
-              viewport: coverViewport,
-              canvas: coverCanvas,
-            }).promise;
-            const coverBlob = await new Promise<Blob | null>((resolve) =>
-              coverCanvas.toBlob(resolve, 'image/jpeg', 0.82)
-            );
-            if (coverBlob) pdfCoverUrl = URL.createObjectURL(coverBlob);
-          }
-        } finally {
-          coverCanvas.width = 0;
-          coverCanvas.height = 0;
-          coverPage.cleanup();
-        }
-      } catch {
-        // Si la primera página no se puede pintar queda la tapa de reemplazo.
-      }
-
       return {
         id: `imported-pdf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         title,
         author,
         category: 'novel',
         formatLabel: fill(ui.impPdfPagesFormat, { count: pdf.numPages }),
-        coverUrl: pdfCoverUrl,
+        coverUrl,
         synopsis: fill(ui.impSynopsisPdfText, { count: pdf.numPages }),
         preferredTheme: 'eink',
         chapters,
@@ -778,29 +827,13 @@ async function importPdf(file: File, ui: UIStrings): Promise<BookItem> {
     const maxScannedPages = Math.min(pdf.numPages, 60);
     const comicPages: ComicPage[] = [];
     for (let p = 1; p <= maxScannedPages; p++) {
-      const page = await pdf.getPage(p);
-      const canvas = document.createElement('canvas');
-      try {
-        const viewport = page.getViewport({ scale: 1.5 });
-        canvas.width = Math.round(viewport.width);
-        canvas.height = Math.round(viewport.height);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) continue;
-        await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-        const blob = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob(resolve, 'image/jpeg', 0.86)
-        );
-        if (blob) {
-          comicPages.push({
-            id: `pdf-img-${p}`,
-            imageUrl: URL.createObjectURL(blob),
-            title: fill(ui.impPage, { number: p }),
-          });
-        }
-      } finally {
-        canvas.width = 0;
-        canvas.height = 0;
-        page.cleanup();
+      const blob = await renderPdfPageBlob(await pdf.getPage(p), 1.5, 0.86);
+      if (blob) {
+        comicPages.push({
+          id: `pdf-img-${p}`,
+          imageUrl: URL.createObjectURL(blob),
+          title: fill(ui.impPage, { number: p }),
+        });
       }
     }
 
