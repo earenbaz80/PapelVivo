@@ -2,7 +2,7 @@
 /**
  * Compila el APK universal firmado (`app-release.apk`) y lo valida.
  *
- *   bun scripts/build-apk.mjs             # build de tienda + copy + assembleRelease + validación
+ *   bun scripts/build-apk.mjs             # build de tienda + sync + assembleRelease + validación
  *   bun scripts/build-apk.mjs --no-build  # valida el APK que ya está en disco
  *   bun scripts/build-apk.mjs --copy=dist/papelvivo.apk  # además deja una copia con otro nombre
  *
