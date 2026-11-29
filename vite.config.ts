@@ -5,6 +5,7 @@ import path from 'path';
 import {fileURLToPath} from 'url';
 import {defineConfig, type Plugin} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+import {BUILD_INPUTS_FILE, buildInputsOf} from './build/buildInputs';
 import {storeBundleGuard} from './build/storeBundleGuard';
 import {
   DEMO_IMAGE_FILES,
@@ -15,6 +16,30 @@ import {
 
 // ESM-safe project root (avoids __dirname, which Vite's native config loader drops)
 const projectRoot = fileURLToPath(new URL('.', import.meta.url));
+
+/**
+ * Deja en `dist/` el recorte de `package.json` con el que se compiló, para que
+ * `check:artifacts` compare contenido en vez de fecha: tocar `scripts` no
+ * cambia ningún artefacto y no debería obligar a reconstruir los cuatro.
+ */
+const writeBuildInputs: Plugin = {
+  name: 'write-build-inputs',
+  apply: 'build',
+  closeBundle(): void {
+    const dist = path.resolve(projectRoot, 'dist');
+    if (!fs.existsSync(dist)) return;
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.resolve(projectRoot, 'package.json'), 'utf8'));
+      fs.writeFileSync(
+        path.join(dist, BUILD_INPUTS_FILE),
+        `${JSON.stringify({package: buildInputsOf(pkg)}, null, 2)}\n`
+      );
+    } catch {
+      // Sin registro, el chequeo avisa que no puede comparar esta parte. No se
+      // aborta un build entero por un archivo de metadatos.
+    }
+  },
+};
 
 /**
  * La build de tienda es una app nativa: no necesita el fallback de rutas del
@@ -135,6 +160,9 @@ export default defineConfig(({mode}) => {
           }
         },
       },
+      // El registro de `package.json` va antes de los guards del modo tienda:
+      // tiene que sobrevivir al recorte para llegar al AAB y al IPA.
+      writeBuildInputs,
       // Build de tienda: aborta si sobrevive algún portal de descarga o acceso
       // precargado en el bundle. Sólo se activa con `vite build --mode store`.
       ...(isStoreMode ? [storeBundleGuard()] : []),

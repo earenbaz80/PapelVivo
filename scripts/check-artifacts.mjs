@@ -14,19 +14,29 @@
  *
  * Además comprueba que el bundle referenciado desde index.html exista, para
  * detectar copias incompletas.
+ *
+ * `package.json` no se compara por fecha: el build deja en `dist/` el recorte de
+ * los campos que sí pueden cambiar un artefacto (`build/buildInputs.ts`) y acá
+ * se compara ese contenido con el de ahora. Tocar sólo `scripts` no marca nada
+ * como viejo; cambiar la versión o una dependencia sí, y el aviso dice cuál.
+ * Un artefacto sin ese registro no se puede comparar por contenido: se avisa y
+ * deja de mirar la fecha de `package.json`, que era el falso positivo.
  */
 import { readdir, stat, readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
+import { BUILD_INPUTS_FILE, buildInputsOf, changedInputs } from '../build/buildInputs.ts';
 
 const ROOT = process.cwd();
 const SOURCE_DIRS = ['src', 'public', 'build'];
+// `package.json` no está acá a propósito: se compara por contenido, campo por
+// campo, más abajo. Su fecha cambia cuando se toca un script, y eso no entra en
+// ningún artefacto.
 const SOURCE_FILES = [
   'index.html',
   'vite.config.ts',
   'tsconfig.json',
-  'package.json',
   'capacitor.config.ts',
 ];
 const ARTIFACTS = [
@@ -115,7 +125,21 @@ function assetRefs(html) {
   return [...refs];
 }
 
-async function checkArtifact(artifact, source) {
+/** Recorte de `package.json` que dejó el build, o null si el artefacto no lo trae. */
+async function readBuiltInputs(dir) {
+  const file = path.join(dir, BUILD_INPUTS_FILE);
+  if (!existsSync(file)) return null;
+  try {
+    const parsed = JSON.parse(await readFile(file, 'utf8'));
+    return parsed && typeof parsed.package === 'object' && parsed.package !== null
+      ? parsed.package
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function checkArtifact(artifact, source, currentInputs) {
   const dir = path.join(ROOT, artifact.dir);
   const indexPath = path.join(dir, 'index.html');
   const result = { label: artifact.label, dir: artifact.dir, state: 'absent' };
@@ -125,6 +149,16 @@ async function checkArtifact(artifact, source) {
   const index = await stat(indexPath);
   result.mtime = new Date(index.mtimeMs).toISOString();
   result.state = 'current';
+
+  const built = await readBuiltInputs(dir);
+  result.inputs = built ? 'checked' : 'unknown';
+  if (built) {
+    const changed = changedInputs(built, currentInputs);
+    if (changed.length > 0) {
+      result.state = 'stale';
+      result.inputsChanged = changed;
+    }
+  }
 
   const stale = source.mtime > index.mtimeMs + SLACK_MS;
   if (stale) {
@@ -213,10 +247,13 @@ async function checkDeployCopy() {
   return { label: `${DEPLOY_DIR} listo para publicar`, problems, bytes };
 }
 
+const pkg = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8'));
+const currentInputs = buildInputsOf(pkg);
+
 const source = await newestSource();
 const artifacts = [];
 for (const artifact of ARTIFACTS) {
-  artifacts.push(await checkArtifact(artifact, source));
+  artifacts.push(await checkArtifact(artifact, source, currentInputs));
 }
 
 const deploy = await checkDeployCopy();
@@ -251,20 +288,31 @@ if (asJson) {
     if (artifact.state === 'absent') {
       console.log(`· ${artifact.label}: no existe, se omite`);
     } else if (artifact.state === 'stale') {
-      const list = artifact.newer.join(', ');
-      const rest =
-        artifact.newerCount > MAX_LISTED
-          ? ` (+${artifact.newerCount - MAX_LISTED} más)`
-          : '';
-      console.log(
-        `✗ ${artifact.label}: más viejo que ${list}${rest}; reconstruye antes de publicar`
-      );
+      if (artifact.inputsChanged) {
+        console.log(
+          `✗ ${artifact.label}: package.json cambió en ${artifact.inputsChanged.join(', ')} desde el build; reconstruye antes de publicar`
+        );
+      }
+      if (artifact.newer) {
+        const list = artifact.newer.join(', ');
+        const rest =
+          artifact.newerCount > MAX_LISTED
+            ? ` (+${artifact.newerCount - MAX_LISTED} más)`
+            : '';
+        console.log(
+          `✗ ${artifact.label}: más viejo que ${list}${rest}; reconstruye antes de publicar`
+        );
+      }
     } else if (artifact.state === 'broken') {
       console.log(
         `✗ ${artifact.label}: falta ${artifact.missing.join(', ')} referenciado en index.html`
       );
     } else {
-      console.log(`✓ ${artifact.label}: al día (${artifact.mtime})`);
+      const note =
+        artifact.inputs === 'unknown'
+          ? ' — sin registro de package.json: reconstruí una vez para compararlo'
+          : '';
+      console.log(`✓ ${artifact.label}: al día (${artifact.mtime})${note}`);
     }
   }
   if (deploy) {
