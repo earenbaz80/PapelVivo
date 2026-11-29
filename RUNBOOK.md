@@ -15,7 +15,7 @@ Lo que **no** está acá, porque ya está en el README:
 bun run --bun verify                       # tiene que terminar en "Artefactos al día…"
 git status --porcelain                     # vacío
 git describe --tags --exact-match main     # el tag que vas a empujar
-git rev-parse v1.0.1^{commit} main         # dos líneas con el mismo SHA
+git rev-parse v1.0.2^{commit} main         # dos líneas con el mismo SHA
 git merge-base --is-ancestor origin/main main && echo "fast-forward ok"
 ssh -T git@github.com && git ls-remote origin   # ver «Verificar antes de empujar»
 ```
