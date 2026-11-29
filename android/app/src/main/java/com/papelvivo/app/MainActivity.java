@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // Los plugins propios se registran antes de crear el puente.
         registerPlugin(LibraryFolderPlugin.class);
+        registerPlugin(SystemTextPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

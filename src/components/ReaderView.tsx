@@ -17,6 +17,7 @@ import {
   Minimize2,
   Minus,
   Moon,
+  Languages,
   MoveHorizontal,
   MoveVertical,
   Palette,
@@ -47,6 +48,11 @@ import type {
   ReaderSettings,
 } from '../types/reader';
 import { useAdaptiveLayout } from '../hooks/useAdaptiveLayout';
+import {
+  openWebTranslatedText,
+  processTextWithSystem,
+  supportsSystemProcessText,
+} from '../utils/systemText';
 import { triggerHaptic } from '../utils/haptics';
 import { paginateChapters } from '../utils/pagination';
 import { captureReadingAnchor, findPageByAnchor, type ReadingAnchor } from '../utils/readingAnchor';
@@ -208,6 +214,16 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [bookSearchQuery, setBookSearchQuery] = useState('');
   const [activeMatchIdx, setActiveMatchIdx] = useState(0);
   const [selectionMenu, setSelectionMenu] = useState<SelectionMenuState | null>(null);
+  /**
+   * Traducción delegada: `confirm` muestra el aviso de privacidad, `result` el
+   * texto que devolvió la app (o el motivo por el que no hay nada).
+   */
+  const [translateDialog, setTranslateDialog] = useState<{
+    text: string;
+    phase: 'confirm' | 'result';
+    translated?: string;
+    error?: 'empty' | 'failed';
+  } | null>(null);
   const [highlightPopover, setHighlightPopover] = useState<HighlightPopoverState | null>(null);
   const [tocOpen, setTocOpen] = useState(false);
   const [dictManagerOpen, setDictManagerOpen] = useState(false);
@@ -353,6 +369,37 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     };
   }, [clearLongPressTimer, clearTtsTimers]);
 
+  /**
+   * Ejecuta la traducción ya confirmada: en Android la hace la app elegida en
+   * el menú del sistema; en web e iOS se abre un traductor con el texto.
+   */
+  const runTranslate = useCallback(async () => {
+    const text = translateDialog?.text ?? '';
+    if (!text) {
+      setTranslateDialog(null);
+      return;
+    }
+    if (supportsSystemProcessText()) {
+      try {
+        const result = await processTextWithSystem(text);
+        if (result.status === 'canceled') {
+          setTranslateDialog(null);
+          return;
+        }
+        setTranslateDialog(
+          result.status === 'ok'
+            ? {text, phase: 'result', translated: result.text}
+            : {text, phase: 'result', error: 'empty'}
+        );
+      } catch {
+        setTranslateDialog({text, phase: 'result', error: 'failed'});
+      }
+      return;
+    }
+    const opened = openWebTranslatedText(text, settings.uiLanguage ?? 'en');
+    setTranslateDialog(opened ? null : {text, phase: 'result', error: 'failed'});
+  }, [translateDialog, settings.uiLanguage]);
+
   const anyReaderOverlayOpen =
     typographyOpen ||
     quickAaOpen ||
@@ -363,6 +410,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     dictManagerOpen ||
     Boolean(dictLookup) ||
     Boolean(selectionMenu) ||
+    Boolean(translateDialog) ||
     Boolean(highlightPopover);
 
   const hideHudForFocusMode = useCallback(() => {
@@ -3744,6 +3792,73 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         ui={ui}
       />
 
+      {/* Aviso de privacidad y resultado de la traducción delegada */}
+      {translateDialog && (
+        <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/40 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="translate-title"
+            className={`w-full max-w-md rounded-2xl border ${themeToken.borderClass} ${themeToken.bgClass} shadow-2xl p-4 space-y-3`}
+          >
+            {translateDialog.phase === 'confirm' ? (
+              <>
+                <div className="flex items-start gap-2">
+                  <Languages className="w-4 h-4 mt-0.5 opacity-70 shrink-0" />
+                  <div className="space-y-1">
+                    <h2 id="translate-title" className="text-sm font-semibold">
+                      {ui.rdrTranslatePrivacy}
+                    </h2>
+                    <p className="text-xs opacity-70">{ui.rdrTranslatePrivacyBody}</p>
+                  </div>
+                </div>
+                <div className="flex justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setTranslateDialog(null)}
+                    className={`min-h-[36px] px-3 rounded-lg text-xs border ${themeToken.borderClass} cursor-pointer`}
+                  >
+                    {ui.cancel}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap', hapticsEnabled);
+                      void runTranslate();
+                    }}
+                    className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold cursor-pointer ${themeToken.accentBgClass}`}
+                  >
+                    {ui.rdrTranslate}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h2 id="translate-title" className="text-sm font-semibold">
+                  {ui.rdrTranslate}
+                </h2>
+                <p className="text-sm whitespace-pre-wrap max-h-[40vh] overflow-y-auto">
+                  {translateDialog.error
+                    ? translateDialog.error === 'empty'
+                      ? ui.rdrTranslateEmpty
+                      : ui.rdrTranslateFailed
+                    : translateDialog.translated}
+                </p>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setTranslateDialog(null)}
+                    className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold cursor-pointer ${themeToken.accentBgClass}`}
+                  >
+                    {ui.rdrCloseSelection}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Text Selection Floating Highlight & Note Toolbar */}
       {selectionMenu && (
         <div
@@ -3811,7 +3926,24 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               })}
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 flex-wrap justify-end">
+              <button
+                type="button"
+                aria-label={ui.rdrTranslate}
+                onClick={() => {
+                  triggerHaptic('tap', hapticsEnabled);
+                  setTranslateDialog({ text: selectionMenu.text, phase: 'confirm' });
+                  setSelectionMenu(null);
+                  window.getSelection()?.removeAllRanges();
+                }}
+                className={`min-h-[32px] px-2 rounded-lg text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+                  themeToken.surfaceClass
+                } hover:bg-current/5`}
+              >
+                <Languages className="w-3.5 h-3.5" />
+                <span>{ui.rdrTranslate}</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => {

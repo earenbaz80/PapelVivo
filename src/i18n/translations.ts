@@ -278,6 +278,11 @@ export interface UIStrings {
   rdrColorRose: string;
   rdrNote: string;
   rdrDefine: string;
+  rdrTranslate: string;
+  rdrTranslatePrivacy: string;
+  rdrTranslatePrivacyBody: string;
+  rdrTranslateFailed: string;
+  rdrTranslateEmpty: string;
   rdrCloseSelection: string;
   rdrNotePlaceholder: string;
   rdrSaveNote: string;
@@ -886,6 +891,12 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     rdrColorRose: 'Rosa',
     rdrNote: 'Nota',
     rdrDefine: 'Definir',
+    rdrTranslate: 'Traducir',
+    rdrTranslatePrivacy: 'El texto sale del dispositivo',
+    rdrTranslatePrivacyBody:
+      'El pasaje seleccionado se envía a la app de traducción que elijas. PapelVivo no tiene servidor ni claves: ese texto no pasa por aquí.',
+    rdrTranslateFailed: 'No hay ninguna app de traducción disponible.',
+    rdrTranslateEmpty: 'La app de traducción no devolvió texto.',
     rdrCloseSelection: 'Cerrar selección',
     rdrNotePlaceholder: 'Escribe tu nota personal sobre este pasaje...',
     rdrSaveNote: 'Guardar nota',
@@ -1487,6 +1498,12 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     rdrColorRose: 'Rose',
     rdrNote: 'Note',
     rdrDefine: 'Define',
+    rdrTranslate: 'Translate',
+    rdrTranslatePrivacy: 'The text leaves the device',
+    rdrTranslatePrivacyBody:
+      'The selected passage goes to the translation app you choose. PapelVivo has no server and no keys: that text never passes through it.',
+    rdrTranslateFailed: 'No translation app is available.',
+    rdrTranslateEmpty: 'The translation app returned no text.',
     rdrCloseSelection: 'Close selection',
     rdrNotePlaceholder: 'Write your personal note about this passage…',
     rdrSaveNote: 'Save note',
@@ -2089,6 +2106,12 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     rdrColorRose: 'Rosé',
     rdrNote: 'Notiz',
     rdrDefine: 'Definieren',
+    rdrTranslate: 'Übersetzen',
+    rdrTranslatePrivacy: 'Der Text verlässt das Gerät',
+    rdrTranslatePrivacyBody:
+      'Die Auswahl geht an die Übersetzungs-App deiner Wahl. PapelVivo hat keinen Server und keine Schlüssel: dieser Text läuft nicht darüber.',
+    rdrTranslateFailed: 'Es ist keine Übersetzungs-App verfügbar.',
+    rdrTranslateEmpty: 'Die Übersetzungs-App hat keinen Text zurückgegeben.',
     rdrCloseSelection: 'Auswahl schließen',
     rdrNotePlaceholder: 'Schreibe deine persönliche Notiz zu dieser Stelle…',
     rdrSaveNote: 'Notiz speichern',
@@ -2693,6 +2716,12 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     rdrColorRose: 'Rose',
     rdrNote: 'Note',
     rdrDefine: 'Définir',
+    rdrTranslate: 'Traduire',
+    rdrTranslatePrivacy: 'Le texte quitte l’appareil',
+    rdrTranslatePrivacyBody:
+      'Le passage sélectionné part vers l’application de traduction que vous choisissez. PapelVivo n’a ni serveur ni clés : ce texte ne passe pas par ici.',
+    rdrTranslateFailed: 'Aucune application de traduction n’est disponible.',
+    rdrTranslateEmpty: 'L’application de traduction n’a renvoyé aucun texte.',
     rdrCloseSelection: 'Fermer la sélection',
     rdrNotePlaceholder: 'Écrivez votre note personnelle sur ce passage…',
     rdrSaveNote: 'Enregistrer la note',
@@ -3296,6 +3325,12 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     rdrColorRose: 'Rosa',
     rdrNote: 'Nota',
     rdrDefine: 'Definisci',
+    rdrTranslate: 'Traduci',
+    rdrTranslatePrivacy: 'Il testo esce dal dispositivo',
+    rdrTranslatePrivacyBody:
+      'Il passaggio selezionato va all’app di traduzione che scegli. PapelVivo non ha server né chiavi: quel testo non passa da qui.',
+    rdrTranslateFailed: 'Nessuna app di traduzione disponibile.',
+    rdrTranslateEmpty: 'L’app di traduzione non ha restituito testo.',
     rdrCloseSelection: 'Chiudi selezione',
     rdrNotePlaceholder: 'Scrivi la tua nota personale su questo passaggio…',
     rdrSaveNote: 'Salva nota',
@@ -3899,6 +3934,12 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     rdrColorRose: 'Rosa',
     rdrNote: 'Nota',
     rdrDefine: 'Definir',
+    rdrTranslate: 'Traduzir',
+    rdrTranslatePrivacy: 'O texto sai do dispositivo',
+    rdrTranslatePrivacyBody:
+      'O trecho selecionado vai para o app de tradução que você escolher. O PapelVivo não tem servidor nem chaves: esse texto não passa por aqui.',
+    rdrTranslateFailed: 'Nenhum app de tradução disponível.',
+    rdrTranslateEmpty: 'O app de tradução não devolveu texto.',
     rdrCloseSelection: 'Fechar seleção',
     rdrNotePlaceholder: 'Escreva a sua nota pessoal sobre esta passagem…',
     rdrSaveNote: 'Guardar nota',
