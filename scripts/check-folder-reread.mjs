@@ -15,6 +15,7 @@ import {
   fingerprintOf,
   forgetBooks,
   indexKey,
+  MAX_IMPORT_ATTEMPTS,
   isImportBlocked,
   isUnchanged,
   pendingBooks,
@@ -164,11 +165,12 @@ check('relectura: los sin cambios se cuentan', rescan.length - pending.length ==
   );
 }
 
-// 7. Un archivo que ya falló no se vuelve a copiar en cada relectura.
+// 7. Un archivo que falla se reintenta hasta agotar los intentos; el permiso
+//    revocado no lo bloquea porque es transitorio.
 {
   const huge = book('pdfs/enorme.pdf', 200 * 1024 * 1024, 1_700_000_300_000);
-  const withFailure = recordImportFailure(index, FOLDER, huge, 'memory');
-  const saved = withFailure[indexKey(FOLDER, huge.path)];
+  const once = recordImportFailure(index, FOLDER, huge, 'memory');
+  const saved = once[indexKey(FOLDER, huge.path)];
   check(
     'fallo: se guarda el motivo y los intentos',
     saved?.failure?.reason === 'memory' && saved?.failure?.attempts === 1,
@@ -179,23 +181,47 @@ check('relectura: los sin cambios se cuentan', rescan.length - pending.length ==
     saved?.failure?.size === huge.size && saved?.failure?.modified === huge.modified
   );
   check(
-    'fallo: con el fallo anotado ya no está pendiente',
-    pendingBooks(FOLDER, [huge], withFailure).length === 0
+    'fallo: un fallo todavía se reintenta',
+    !isImportBlocked(saved, huge) && pendingBooks(FOLDER, [huge], once).length === 1,
+    `${saved?.failure?.attempts} de ${MAX_IMPORT_ATTEMPTS} intento(s)`
   );
-  check('fallo: la entrada queda bloqueada', isImportBlocked(saved, huge));
+  const twice = recordImportFailure(once, FOLDER, huge, 'memory');
+  const done = twice[indexKey(FOLDER, huge.path)];
+  check(
+    'fallo: agotados los intentos ya no está pendiente',
+    done?.failure?.attempts === MAX_IMPORT_ATTEMPTS &&
+      isImportBlocked(done, huge) &&
+      pendingBooks(FOLDER, [huge], twice).length === 0,
+    `${done?.failure?.attempts} intento(s)`
+  );
   check(
     'fallo: si el archivo cambia de tamaño se reintenta',
-    !isImportBlocked(saved, {...huge, size: huge.size + 1}) &&
-      pendingBooks(FOLDER, [{...huge, size: huge.size + 1}], withFailure).length === 1
+    !isImportBlocked(done, {...huge, size: huge.size + 1}) &&
+      pendingBooks(FOLDER, [{...huge, size: huge.size + 1}], twice).length === 1
   );
   check(
     'fallo: si se reescribe con otra fecha se reintenta',
-    !isImportBlocked(saved, {...huge, modified: huge.modified + 1})
+    !isImportBlocked(done, {...huge, modified: huge.modified + 1})
   );
+  // Un proveedor SAF que no informa tiempo: sin tamaño atarse sólo a él dejaba
+  // el archivo reintentándose entero para siempre.
+  const noSize = book('pdfs/sin-tamano.pdf', -1, 0);
+  const noSizeOnce = recordImportFailure(index, FOLDER, noSize, 'unreadable');
   check(
-    'fallo: sin tamaño informado nunca se bloquea',
-    !isImportBlocked(saved, {...huge, size: -1}) &&
-      pendingBooks(FOLDER, [{...huge, size: -1}], withFailure).length === 1
+    'fallo: sin tamaño el primer intento se reintenta',
+    !isImportBlocked(noSizeOnce[indexKey(FOLDER, noSize.path)], noSize) &&
+      pendingBooks(FOLDER, [noSize], noSizeOnce).length === 1
+  );
+  const noSizeTwice = recordImportFailure(noSizeOnce, FOLDER, noSize, 'unreadable');
+  check(
+    'fallo: sin tamaño, agotados los intentos igual se deja de leer',
+    isImportBlocked(noSizeTwice[indexKey(FOLDER, noSize.path)], noSize) &&
+      pendingBooks(FOLDER, [noSize], noSizeTwice).length === 0
+  );
+  const permission = recordImportFailure(index, FOLDER, huge, 'no-permission');
+  check(
+    'fallo: el permiso revocado no se anota ni bloquea',
+    permission === index && pendingBooks(FOLDER, [huge], permission).length === 1
   );
   check(
     'fallo: el motivo no pisa el resto de la entrada',
@@ -206,13 +232,13 @@ check('relectura: los sin cambios se cuentan', rescan.length - pending.length ==
       'damaged'
     )[indexKey(FOLDER, huge.path)].bookId === 'book-abc'
   );
-  const imported = rememberBooks(withFailure, [
+  const imported = rememberBooks(twice, [
     fingerprintOf(FOLDER, huge, 'book-abc'),
   ])[indexKey(FOLDER, huge.path)];
   check('fallo: al importarse, la marca se borra', imported.failure === undefined);
   check(
     'fallo: los bloqueados no se copian',
-    (await readNativeBooks(pendingBooks(FOLDER, [huge], withFailure), {copyToCache: async () => { throw new Error('no debería copiarse'); }})).skipped === 0
+    (await readNativeBooks(pendingBooks(FOLDER, [huge], twice), {copyToCache: async () => { throw new Error('no debería copiarse'); }})).skipped === 0
   );
 }
 
@@ -225,6 +251,12 @@ check('relectura: los sin cambios se cuentan', rescan.length - pending.length ==
   check(
     'pantalla: el fallo se anota en el índice',
     /nextIndex = recordImportFailure\(nextIndex, folderName, fingerprint\(path, file\), memory\)/.test(
+      view
+    )
+  );
+  check(
+    'pantalla: el permiso revocado no se anota',
+    /const before = index;\n\s*index = recordImportFailure\(index, folderName, ref, failure\.reason\);/.test(
       view
     )
   );

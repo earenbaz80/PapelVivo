@@ -1461,8 +1461,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     for (const failure of failures) {
       const ref = refByPath.get(failure.path);
       if (!ref) continue;
+      // El permiso revocado no se anota (el índice lo ignora): se reintenta en
+      // la próxima relectura en vez de bloquear el archivo por algo ajeno a él.
+      const before = index;
       index = recordImportFailure(index, folderName, ref, failure.reason);
-      changed = true;
+      if (index !== before) changed = true;
     }
     if (changed) saveFolderIndex(index);
   };

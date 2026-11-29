@@ -157,7 +157,8 @@ globalThis.fetch = originalFetch;
   }
 }
 
-// 7. El índice recuerda el fallo con su huella y su motivo, y deja de copiarlo.
+// 7. El índice recuerda el fallo con su huella y su motivo, se reintenta hasta
+//    agotar los intentos y después deja de copiarlo.
 {
   const folder = 'Biblioteca';
   const huge = {
@@ -166,32 +167,52 @@ globalThis.fetch = originalFetch;
     size: 200 * 1024 * 1024,
     modified: 1_700_000_300_000,
   };
-  const index = recordImportFailure({}, folder, huge, 'memory');
-  const saved = index[indexKey(folder, huge.path)];
+  const first = recordImportFailure({}, folder, huge, 'memory');
+  const saved = first[indexKey(folder, huge.path)];
   check('índice: guarda el motivo', saved?.failure?.reason === 'memory', saved?.failure?.reason);
   check(
     'índice: guarda la huella del archivo (tamaño y fecha)',
     saved?.failure?.size === huge.size && saved?.failure?.modified === huge.modified
   );
   check(
-    'índice: un solo fallo alcanza para no copiarlo otra vez',
-    isImportBlocked(saved, huge) && pendingBooks(folder, [huge], index).length === 0,
+    'índice: el primer fallo se reintenta',
+    !isImportBlocked(saved, huge) && pendingBooks(folder, [huge], first).length === 1,
     `${saved?.failure?.attempts} intento(s)`
   );
+  const second = recordImportFailure(first, folder, huge, 'memory');
+  const done = second[indexKey(folder, huge.path)];
+  check(
+    'índice: agotados los intentos no se copia otra vez',
+    done?.failure?.attempts === 2 &&
+      isImportBlocked(done, huge) &&
+      pendingBooks(folder, [huge], second).length === 0,
+    `${done?.failure?.attempts} intento(s)`
+  );
   check('índice: un fallo no cuenta como importado', !isUnchanged(saved, huge));
-  const roundTrip = JSON.parse(JSON.stringify(index));
+  const roundTrip = JSON.parse(JSON.stringify(second));
   check(
     'índice: el motivo y la huella sobreviven a guardarse',
     isImportBlocked(roundTrip[indexKey(folder, huge.path)], huge)
   );
   check(
     'índice: si el archivo cambia de tamaño o fecha se reintenta',
-    pendingBooks(folder, [{...huge, size: huge.size + 1}], index).length === 1 &&
-      pendingBooks(folder, [{...huge, modified: huge.modified + 1}], index).length === 1
+    pendingBooks(folder, [{...huge, size: huge.size + 1}], second).length === 1 &&
+      pendingBooks(folder, [{...huge, modified: huge.modified + 1}], second).length === 1
+  );
+  // Sin tamaño informado (proveedores SAF) la huella no alcanza: agotados los
+  // intentos se deja de leer igual, si no se reintenta entero para siempre.
+  const noSize = {path: 'pdfs/sin-tamano.pdf', name: 'sin-tamano.pdf', size: -1, modified: 0};
+  const noSizeOnce = recordImportFailure({}, folder, noSize, 'unreadable');
+  const noSizeTwice = recordImportFailure(noSizeOnce, folder, noSize, 'unreadable');
+  check(
+    'índice: sin tamaño, agotados los intentos deja de leerse',
+    isImportBlocked(noSizeTwice[indexKey(folder, noSize.path)], noSize) &&
+      pendingBooks(folder, [noSize], noSizeTwice).length === 0
   );
   check(
-    'índice: sin tamaño informado nunca se bloquea',
-    pendingBooks(folder, [{...huge, size: -1}], index).length === 1
+    'índice: el permiso revocado no se anota (es transitorio)',
+    recordImportFailure({}, folder, huge, 'no-permission') &&
+      Object.keys(recordImportFailure({}, folder, huge, 'no-permission')).length === 0
   );
   check(
     'índice: el fallo no pisa el id ni la portada',
@@ -207,6 +228,10 @@ globalThis.fetch = originalFetch;
 // 8. Lo que falla al copiarse también queda anotado, no sólo lo que falla al abrirse.
 {
   const view = fs.readFileSync(new URL('../src/components/LibraryView.tsx', import.meta.url), 'utf8');
+  const indexSource = fs.readFileSync(
+    new URL('../src/utils/libraryIndex.ts', import.meta.url),
+    'utf8'
+  );
   check('pantalla: hay un lugar que anota los fallos de copia', /const rememberReadFailures = \(/.test(view));
   check(
     'pantalla: se anotan al elegir la carpeta y al releerla',
@@ -218,8 +243,14 @@ globalThis.fetch = originalFetch;
     /index = recordImportFailure\(index, folderName, ref, failure\.reason\)/.test(view)
   );
   check(
-    'pantalla: no se esperan varios intentos para dejar de copiar',
-    !/MAX_IMPORT_ATTEMPTS/.test(view)
+    'índice: los intentos se limitan, no alcanza uno',
+    /export const MAX_IMPORT_ATTEMPTS = \d+;/.test(indexSource) &&
+      /failure\.attempts < MAX_IMPORT_ATTEMPTS/.test(indexSource)
+  );
+  check(
+    'índice: el permiso revocado vuelve sin anotarse',
+    /if \(isTransientFailure\(reason\)\) return index;/.test(indexSource) &&
+      /return reason === 'no-permission';/.test(indexSource)
   );
 }
 

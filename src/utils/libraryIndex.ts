@@ -54,8 +54,50 @@ export interface RecordedFailure {
   size: number;
   /** Fecha del archivo que falló; 0 si el proveedor no la informa. */
   modified: number;
-  /** Cuántas veces falló con esta huella. Informativo: no hace esperar. */
+  /** Cuántas veces falló con esta huella; ver `MAX_IMPORT_ATTEMPTS`. */
   attempts: number;
+}
+
+/**
+ * Intentos antes de dejar de copiar un archivo que falla.
+ *
+ * Copiar cientos de MB para volver a fallar cuesta caro, pero un fallo de
+ * copia puede ser pasajero —otra app con el archivo abierto, el proveedor
+ * ocupado—: un segundo intento lo cubre y, agotado, el archivo deja de
+ * leerse. El permiso revocado no cuenta: es transitorio (ver
+ * `recordImportFailure`).
+ */
+export const MAX_IMPORT_ATTEMPTS = 2;
+
+/** El permiso revocado no es un defecto del archivo: se reintenta sin contar. */
+function isTransientFailure(reason: ImportFailureReason): boolean {
+  return reason === 'no-permission';
+}
+
+/** La fecha coincide, o falta en alguno de los dos lados (0 = sin fecha). */
+function sameDate(failed: number, book?: number): boolean {
+  const left = typeof failed === 'number' ? failed : 0;
+  const right = typeof book === 'number' ? book : 0;
+  return !(left > 0 && right > 0) || left === right;
+}
+
+/**
+ * ¿El fallo anotado es de este mismo archivo?
+ *
+ * Con tamaño de los dos lados manda la huella completa. Muchos proveedores SAF
+ * no informan tamaño, y atarse sólo a él dejaba esos archivos reintentándose
+ * enteros para siempre: sin tamaño alcanza la fecha y, si tampoco la hay, la
+ * ruta (el fallo está guardado por ruta). El archivo que cambia se reintenta.
+ */
+function sameFailedFile(
+  failure: RecordedFailure,
+  book: BookFingerprint
+): boolean {
+  const bookSize = typeof book.size === 'number' ? book.size : -1;
+  if (failure.size >= 0 && bookSize >= 0 && failure.size !== bookSize) {
+    return false;
+  }
+  return sameDate(failure.modified, book.modified);
 }
 
 export type FolderIndex = Record<string, FolderIndexEntry>;
@@ -239,6 +281,10 @@ export function duplicateImportOf(
 /**
  * Deja anotado que un libro falló, con el motivo y la huella del intento.
  * Mantiene el resto de la entrada: el id y la portada no se pierden.
+ *
+ * El permiso revocado no se anota: no dice nada del archivo y bloquearlo por
+ * eso lo dejaría fuera hasta que cambie de tamaño. Vuelve a probarse en la
+ * próxima relectura, que es cuando la persona puede haberlo vuelto a otorgar.
  */
 export function recordImportFailure(
   index: FolderIndex,
@@ -246,6 +292,7 @@ export function recordImportFailure(
   book: BookFingerprint,
   reason: ImportFailureReason
 ): FolderIndex {
+  if (isTransientFailure(reason)) return index;
   const key = indexKey(folder, book.path);
   const entry = index[key] ?? fingerprintOf(folder, book);
   const attempts = (entry.failure?.attempts ?? 0) + 1;
@@ -264,12 +311,13 @@ export function recordImportFailure(
 }
 
 /**
- * Este archivo ya falló y sigue siendo el mismo: no se copia de nuevo.
+ * Este archivo ya falló las veces justas y sigue siendo el mismo: no se copia
+ * de nuevo.
  *
- * Basta un fallo anotado: copiar enteros cientos de MB para volver a fallar es
- * justo lo que se quiere evitar. Con otra huella se reintenta, y sin tamaño
- * informado también —es la única señal que siempre está—. El motivo queda
- * guardado para seguir diciéndolo en pantalla.
+ * Sin agotar los intentos se reintenta —un fallo de copia puede ser pasajero—,
+ * y agotados se deja de leer hasta que el archivo cambie. El motivo queda
+ * guardado para seguir diciéndolo en pantalla. El permiso revocado nunca llega
+ * acá porque no se anota.
  */
 export function isImportBlocked(
   entry: FolderIndexEntry | undefined,
@@ -277,7 +325,8 @@ export function isImportBlocked(
 ): boolean {
   const failure = entry?.failure;
   if (!failure) return false;
-  return sameFingerprint(failure.size, failure.modified, book);
+  if (failure.attempts < MAX_IMPORT_ATTEMPTS) return false;
+  return sameFailedFile(failure, book);
 }
 
 /** Libros de la carpeta que hay que volver a copiar y parsear. */
