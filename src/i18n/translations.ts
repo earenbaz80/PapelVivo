@@ -245,8 +245,6 @@ export interface UIStrings {
   rdrZoomIn: string;
   rdrToHorizontal: string;
   rdrToVertical: string;
-  rdrScrollVertical: string;
-  rdrScrollHorizontal: string;
   rdrVerticalShort: string;
   rdrHorizontalShort: string;
   rdrSearchInBook: string;
@@ -889,8 +887,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     rdrZoomIn: 'Acercar página',
     rdrToHorizontal: 'Cambiar a desplazamiento horizontal',
     rdrToVertical: 'Cambiar a desplazamiento vertical',
-    rdrScrollVertical: 'Desplazamiento vertical',
-    rdrScrollHorizontal: 'Desplazamiento horizontal',
     rdrVerticalShort: 'Vertical',
     rdrHorizontalShort: 'Horizontal',
     rdrSearchInBook: 'Buscar dentro del libro',
@@ -1531,8 +1527,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     rdrZoomIn: 'Zoom in',
     rdrToHorizontal: 'Switch to horizontal scrolling',
     rdrToVertical: 'Switch to vertical scrolling',
-    rdrScrollVertical: 'Vertical scrolling',
-    rdrScrollHorizontal: 'Horizontal scrolling',
     rdrVerticalShort: 'Vertical',
     rdrHorizontalShort: 'Horizontal',
     rdrSearchInBook: 'Search inside the book',
@@ -2172,8 +2166,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     rdrZoomIn: 'Vergrößern',
     rdrToHorizontal: 'Zu horizontalem Scrollen wechseln',
     rdrToVertical: 'Zu vertikalem Scrollen wechseln',
-    rdrScrollVertical: 'Vertikales Scrollen',
-    rdrScrollHorizontal: 'Horizontales Scrollen',
     rdrVerticalShort: 'Vertikal',
     rdrHorizontalShort: 'Horizontal',
     rdrSearchInBook: 'Im Buch suchen',
@@ -2816,8 +2808,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     rdrZoomIn: 'Zoom avant',
     rdrToHorizontal: 'Passer au défilement horizontal',
     rdrToVertical: 'Passer au défilement vertical',
-    rdrScrollVertical: 'Défilement vertical',
-    rdrScrollHorizontal: 'Défilement horizontal',
     rdrVerticalShort: 'Vertical',
     rdrHorizontalShort: 'Horizontal',
     rdrSearchInBook: 'Rechercher dans le livre',
@@ -3459,8 +3449,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     rdrZoomIn: 'Aumenta zoom',
     rdrToHorizontal: 'Passa allo scorrimento orizzontale',
     rdrToVertical: 'Passa allo scorrimento verticale',
-    rdrScrollVertical: 'Scorrimento verticale',
-    rdrScrollHorizontal: 'Scorrimento orizzontale',
     rdrVerticalShort: 'Verticale',
     rdrHorizontalShort: 'Orizzontale',
     rdrSearchInBook: 'Cerca nel libro',
@@ -4102,8 +4090,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     rdrZoomIn: 'Aumentar zoom',
     rdrToHorizontal: 'Mudar para deslocamento horizontal',
     rdrToVertical: 'Mudar para deslocamento vertical',
-    rdrScrollVertical: 'Deslocamento vertical',
-    rdrScrollHorizontal: 'Deslocamento horizontal',
     rdrVerticalShort: 'Vertical',
     rdrHorizontalShort: 'Horizontal',
     rdrSearchInBook: 'Procurar no livro',

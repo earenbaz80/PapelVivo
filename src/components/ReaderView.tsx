@@ -239,6 +239,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const focusMode = settings.focusMode ?? false;
 
   const [hudVisible, setHudVisible] = useState(() => !focusMode);
+  const [quickLookupNotice, setQuickLookupNotice] = useState<string | null>(null);
   const [typographyOpen, setTypographyOpen] = useState(false);
   const [quickAaOpen, setQuickAaOpen] = useState(false);
   const [brightnessPopoverOpen, setBrightnessPopoverOpen] = useState(false);
@@ -339,6 +340,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const lastVerticalScrollTopRef = useRef<number>(0);
   const programmaticScrollUntilRef = useRef<number>(0);
   const focusAutoHideTimerRef = useRef<number | null>(null);
+  const quickLookupNoticeTimerRef = useRef<number | null>(null);
   const prevFocusModeRef = useRef<boolean>(focusMode);
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
@@ -2996,16 +2998,17 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               aria-label={
                 isVertical ? ui.rdrToHorizontal : ui.rdrToVertical
               }
-              title={isVertical ? ui.rdrScrollVertical : ui.rdrScrollHorizontal}
+              title={isVertical ? ui.rdrToHorizontal : ui.rdrToVertical}
               className="hidden sm:flex min-w-[44px] min-h-[44px] px-2 items-center justify-center gap-1 rounded-xl hover:bg-current/5 cursor-pointer text-xs font-medium"
             >
+              {/* Muestra el modo al que lleva el toque, no el actual. */}
               {isVertical ? (
-                <MoveVertical className="w-4 h-4 shrink-0" />
-              ) : (
                 <MoveHorizontal className="w-4 h-4 shrink-0" />
+              ) : (
+                <MoveVertical className="w-4 h-4 shrink-0" />
               )}
               <span className="hidden lg:inline whitespace-nowrap">
-                {isVertical ? ui.rdrVerticalShort : ui.rdrHorizontalShort}
+                {isVertical ? ui.rdrHorizontalShort : ui.rdrVerticalShort}
               </span>
             </button>
 
@@ -3053,6 +3056,16 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   const next = !settings.quickLookup;
                   if (!next) setDictLookup(null);
                   onUpdateSettings({ quickLookup: next });
+                  // En el teléfono no caben la etiqueta ni el interruptor: un
+                  // aviso breve dice en qué estado quedó.
+                  setQuickLookupNotice(next ? ui.rdrQuickLookupOn : ui.rdrQuickLookupOff);
+                  if (quickLookupNoticeTimerRef.current !== null) {
+                    window.clearTimeout(quickLookupNoticeTimerRef.current);
+                  }
+                  quickLookupNoticeTimerRef.current = window.setTimeout(() => {
+                    quickLookupNoticeTimerRef.current = null;
+                    setQuickLookupNotice(null);
+                  }, 2800);
                 }}
                 className={`min-w-[36px] sm:min-w-[44px] min-h-[44px] px-1.5 sm:px-2 flex items-center justify-center gap-1.5 rounded-xl border cursor-pointer text-xs font-medium transition-colors ${
                   settings.quickLookup
@@ -3540,6 +3553,18 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           </div>
         )}
       </header>
+
+      {/* Estado de «Consulta rápida» donde no caben etiqueta ni interruptor. */}
+      {quickLookupNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`sm:hidden fixed left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-2rem)] px-3 py-2 rounded-xl border ${themeToken.borderClass} ${themeToken.bgClass} shadow-lg text-[11px] leading-snug text-center pointer-events-none`}
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 3.6rem)' }}
+        >
+          {quickLookupNotice}
+        </div>
+      )}
 
       {/* Panel Aa rápido: tamaño de letra y tema sin abrir toda la hoja. */}
       {quickAaOpen && hudVisible && (
@@ -4040,14 +4065,17 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   scrollDirection: isVertical ? 'horizontal' : 'vertical',
                 });
               }}
+              aria-label={isVertical ? ui.rdrToHorizontal : ui.rdrToVertical}
+              title={isVertical ? ui.rdrToHorizontal : ui.rdrToVertical}
               className="min-h-[38px] px-2.5 rounded-lg hover:bg-current/5 flex items-center gap-1.5 text-[11px] font-medium cursor-pointer whitespace-nowrap"
             >
+              {/* Muestra el modo al que lleva el toque, no el actual. */}
               {isVertical ? (
-                <MoveVertical className="w-3.5 h-3.5 shrink-0" />
-              ) : (
                 <MoveHorizontal className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <MoveVertical className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span>{isVertical ? ui.rdrVerticalShort : ui.rdrHorizontalShort}</span>
+              <span>{isVertical ? ui.rdrHorizontalShort : ui.rdrVerticalShort}</span>
             </button>
 
             {isComic && !isVertical && (
