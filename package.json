@@ -53,6 +53,7 @@
     "check:library-split": "bun scripts/check-library-split.mjs",
     "measure:startup": "bun scripts/measure-startup.mjs",
     "measure:device": "bun scripts/measure-device-ui.mjs",
+    "measure:copy-race": "bun scripts/measure-copy-race.mjs",
     "check:delete-race": "bun scripts/check-delete-race.mjs",
     "check:reader-zoom": "bun scripts/check-reader-zoom.mjs",
     "check:phone-gestures": "bun scripts/check-phone-gestures.mjs"
