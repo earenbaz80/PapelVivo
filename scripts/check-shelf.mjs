@@ -208,7 +208,13 @@ check(
 );
 check(
   'la portada se pide sólo para lo dibujado',
-  /if \(book\.catalogPath\) onCatalogCoverNeeded\(book\.id\);/.test(LIBRARY_SOURCE)
+  /for \(const book of filteredBooks\) \{[\s\S]*?onCatalogCoverNeeded\(book\.id\);/.test(LIBRARY_SOURCE)
+);
+check(
+  'la relectura no pide portada de lo que está leyendo y las pide al terminar',
+  /pendingPassPathsRef\.current = new Set\(\s*pendingBooks\(/.test(LIBRARY_SOURCE) &&
+    /if \(pending\.has\(book\.catalogPath\)\) continue;/.test(LIBRARY_SOURCE) &&
+    /pendingPassPathsRef\.current = new Set\(\);\s*setCoverRequestEpoch\(/.test(LIBRARY_SOURCE)
 );
 check(
   'la tarjeta avisa que está en la carpeta o que es copia',

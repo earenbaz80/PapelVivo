@@ -1046,8 +1046,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [creatingCollection, setCreatingCollection] = useState(false);
   const [newCollectionName, setNewCollectionName] = useState('');
   const [shelvesMenuOpen, setShelvesMenuOpen] = useState(false);
+  const [coverRequestEpoch, setCoverRequestEpoch] = useState(0);
   const shelvesTriggerRef = useRef<HTMLButtonElement | null>(null);
   const shelvesMenuRef = useRef<HTMLDivElement | null>(null);
+  /** Archivos que la relectura está leyendo: su portada de catálogo espera. */
+  const pendingPassPathsRef = useRef<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<'grid' | 'carousel'>(() => {
     try {
       return localStorage.getItem('papelvivo_library_view_v1') === 'carousel'
@@ -1313,10 +1316,22 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   // Portada bajo demanda: sólo de lo que la grilla está dibujando.
   useEffect(() => {
+    const pending = pendingPassPathsRef.current;
+    const index = nativeFolder ? loadFolderIndex() : null;
+    const libraryIds = new Set(books.map((item) => item.id));
     for (const book of filteredBooks) {
-      if (book.catalogPath) onCatalogCoverNeeded(book.id);
+      if (!book.catalogPath) continue;
+      // La relectura lo está leyendo ahora mismo: pedir la portada copiaría el
+      // mismo archivo por segunda vez. Al terminar se vuelve a pasar por acá
+      // (el epoch cambia) y se piden los que sigan sin importar.
+      if (pending.has(book.catalogPath)) continue;
+      // Un instante después de importar, el catálogo todavía dibuja la tarjeta:
+      // si el índice ya la tiene con su libro, no hay portada que pedir.
+      const known = nativeFolder ? index?.[indexKey(nativeFolder.name, book.catalogPath)] : null;
+      if (known?.bookId && libraryIds.has(known.bookId)) continue;
+      onCatalogCoverNeeded(book.id);
     }
-  }, [filteredBooks, onCatalogCoverNeeded]);
+  }, [filteredBooks, onCatalogCoverNeeded, coverRequestEpoch, books, nativeFolder]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -1898,6 +1913,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       setFolderMessage(ui.importing);
       try {
         const listed = await listNativeLibraryBooks(nativeFolder.uri);
+        // Se marcan antes de publicar el catálogo: el render que dispara
+        // `onCatalogChanged` pide portadas y no debe copiar lo que esta pasada
+        // está a punto de leer.
+        pendingPassPathsRef.current = new Set(
+          pendingBooks(nativeFolder.name, listed, loadFolderIndex()).map((ref) => ref.path)
+        );
         // El catálogo se refresca con el listado, sin abrir ningún libro.
         await syncCatalogFolder(nativeFolder, listed, loadFolderIndex(), libraryBooks);
         onCatalogChanged();
@@ -1934,6 +1955,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       } catch {
         setFolderMessage(ui.libraryFolderCopyFailed);
       } finally {
+        pendingPassPathsRef.current = new Set();
+        setCoverRequestEpoch((value) => value + 1);
         setIsImportingFolder(false);
       }
       return;
