@@ -205,6 +205,8 @@ const HIGHLIGHT_COLOR_MAP = Object.fromEntries(
 ) as Record<HighlightColor, (typeof HIGHLIGHT_COLOR_META)[number]>;
 
 const CUSTOM_GLOSSARY_KEY = 'papelvivo_custom_glossary_v1';
+/** Ventana del doble toque: dentro de ella el toque no pasa de página. */
+const DOUBLE_TAP_WINDOW_MS = 320;
 
 /** Distancia entre los dos dedos de un pellizco. */
 function touchDistance(touches: React.TouchList): number {
@@ -343,6 +345,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const touchStartTime = useRef<number>(0);
   const lastTouchEndTime = useRef<number>(0);
   const lastCenterTap = useRef<{ time: number; x: number; y: number } | null>(null);
+  const pendingPageTurnRef = useRef<number | null>(null);
 
   // Margin vertical brightness swipe state (both left & right edges, touch + mouse)
   const brightnessDragRef = useRef<{
@@ -819,6 +822,45 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       return next;
     });
   }, [hideHudForFocusMode, isVertical, stepSize, triggerPageRefresh, hapticsEnabled]);
+
+  const cancelPendingPageTurn = useCallback(() => {
+    if (pendingPageTurnRef.current !== null) {
+      window.clearTimeout(pendingPageTurnRef.current);
+      pendingPageTurnRef.current = null;
+    }
+  }, []);
+
+  const toggleReadingControls = useCallback(() => {
+    triggerHaptic('toggle', hapticsEnabled);
+    setBrightnessPopoverOpen(false);
+    setHudVisible((v) => !v);
+  }, [hapticsEnabled]);
+
+  // Un toque lateral cambia de página, pero espera la ventana del doble toque:
+  // si llega el segundo, el gesto era mostrar u ocultar las barras y el cambio
+  // no se hace. Antes, el primer toque del doble gesto ya pasaba de página.
+  const schedulePageTurn = useCallback(
+    (turn: () => void) => {
+      cancelPendingPageTurn();
+      pendingPageTurnRef.current = window.setTimeout(() => {
+        pendingPageTurnRef.current = null;
+        lastCenterTap.current = null;
+        turn();
+      }, DOUBLE_TAP_WINDOW_MS);
+    },
+    [cancelPendingPageTurn]
+  );
+
+  const matchesPreviousTap = useCallback((x: number, y: number) => {
+    const prev = lastCenterTap.current;
+    return (
+      prev !== null &&
+      Date.now() - prev.time <= DOUBLE_TAP_WINDOW_MS &&
+      Math.hypot(x - prev.x, y - prev.y) <= 48
+    );
+  }, []);
+
+  useEffect(() => cancelPendingPageTurn, [cancelPendingPageTurn]);
 
   const normalizedSearchQuery = bookSearchQuery.trim();
 
@@ -1849,24 +1891,22 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           return;
         }
       }
+      const now = Date.now();
+      const doubled = matchesPreviousTap(clientX, clientY);
       if (!isVertical && comicZoom <= 1) {
-        lastCenterTap.current = null;
-        if (side === 'left') goPrev();
-        else goNext();
+        if (doubled) {
+          lastCenterTap.current = null;
+          toggleReadingControls();
+          return;
+        }
+        lastCenterTap.current = { time: now, x: clientX, y: clientY };
+        schedulePageTurn(() => (side === 'left' ? goPrev() : goNext()));
         return;
       }
       // Vertical mode tap on margin: double-tap toggles reading controls HUD
-      const now = Date.now();
-      const prevTap = lastCenterTap.current;
-      if (
-        prevTap &&
-        now - prevTap.time <= 320 &&
-        Math.hypot(clientX - prevTap.x, clientY - prevTap.y) <= 48
-      ) {
+      if (doubled) {
         lastCenterTap.current = null;
-        triggerHaptic('toggle', hapticsEnabled);
-        setBrightnessPopoverOpen(false);
-        setHudVisible((v) => !v);
+        toggleReadingControls();
       } else {
         lastCenterTap.current = { time: now, x: clientX, y: clientY };
       }
@@ -1883,6 +1923,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       goPrev,
       goNext,
       hapticsEnabled,
+      matchesPreviousTap,
+      schedulePageTurn,
+      toggleReadingControls,
     ]
   );
 
@@ -1890,6 +1933,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     side: 'left' | 'right',
     e: React.TouchEvent<HTMLDivElement>
   ) => {
+    cancelPendingPageTurn();
     // Un pellizco que empieza en el margen también es del lienzo: no se corta.
     if (e.touches.length !== 1) return;
     e.stopPropagation();
@@ -2078,6 +2122,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   }, []);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    // El segundo toque cancela el cambio de página que esperaba el primero.
+    cancelPendingPageTurn();
     if (e.touches.length === 2) {
       clearLongPressTimer();
       brightnessDragRef.current = null;
@@ -2171,6 +2217,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   };
 
   const handleTouchCancel = () => {
+    cancelPendingPageTurn();
     clearLongPressTimer();
     pinchRef.current = null;
     if (brightnessDragRef.current?.active) {
@@ -2384,15 +2431,17 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
       const rect = e.currentTarget.getBoundingClientRect();
       const xRatio = (endX - rect.left) / rect.width;
+      const now = Date.now();
+      const doubled = matchesPreviousTap(endX, endY);
 
-      if (!isVertical && comicZoom <= 1 && xRatio < 0.24) {
-        lastCenterTap.current = null;
-        goPrev();
-        return;
-      }
-      if (!isVertical && comicZoom <= 1 && xRatio > 0.76) {
-        lastCenterTap.current = null;
-        goNext();
+      if (!isVertical && comicZoom <= 1 && (xRatio < 0.24 || xRatio > 0.76)) {
+        if (doubled) {
+          lastCenterTap.current = null;
+          toggleReadingControls();
+          return;
+        }
+        lastCenterTap.current = { time: now, x: endX, y: endY };
+        schedulePageTurn(() => (xRatio < 0.24 ? goPrev() : goNext()));
         return;
       }
 
@@ -2400,24 +2449,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       if (focusMode) {
         if (xRatio >= 0.2 && xRatio <= 0.8) {
           lastCenterTap.current = null;
-          triggerHaptic('toggle', hapticsEnabled);
-          setBrightnessPopoverOpen(false);
-          setHudVisible((v) => !v);
+          toggleReadingControls();
         }
         return;
       }
 
-      const now = Date.now();
-      const prevTap = lastCenterTap.current;
-      if (
-        prevTap &&
-        now - prevTap.time <= 320 &&
-        Math.hypot(endX - prevTap.x, endY - prevTap.y) <= 48
-      ) {
+      if (doubled) {
         lastCenterTap.current = null;
-        triggerHaptic('toggle', hapticsEnabled);
-        setBrightnessPopoverOpen(false);
-        setHudVisible((v) => !v);
+        toggleReadingControls();
       } else {
         lastCenterTap.current = { time: now, x: endX, y: endY };
       }
@@ -2562,9 +2601,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }
 
     if (xRatio < 0.24) {
-      goPrev();
+      schedulePageTurn(goPrev);
     } else if (xRatio > 0.76) {
-      goNext();
+      schedulePageTurn(goNext);
     } else if (focusMode) {
       triggerHaptic('toggle', hapticsEnabled);
       setBrightnessPopoverOpen(false);
@@ -2572,17 +2611,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }
   };
 
-  const handleCanvasDoubleClick = (e: React.MouseEvent<HTMLElement>) => {
+  const handleCanvasDoubleClick = () => {
     if (focusMode) return;
     if (suppressNextClickRef.current) return;
     if (Date.now() - lastTouchEndTime.current < 450) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const xRatio = (e.clientX - rect.left) / rect.width;
-    if (isVertical || comicZoom > 1 || (xRatio >= 0.24 && xRatio <= 0.76)) {
-      triggerHaptic('toggle', hapticsEnabled);
-      setBrightnessPopoverOpen(false);
-      setHudVisible((v) => !v);
-    }
+    // El doble clic siempre muestra u oculta las barras; si el primer clic
+    // había dejado un cambio de página en espera, se descarta.
+    cancelPendingPageTurn();
+    toggleReadingControls();
   };
 
   const handleSaveCustomDefinition = useCallback((key: string, entry: DictionaryEntry) => {
@@ -3909,13 +3945,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           className={`fixed bottom-[max(0.4rem,env(safe-area-inset-bottom))] left-0 right-0 px-6 safe-x text-[11px] leading-tight tabular-nums ${themeToken.mutedClass} pointer-events-none`}
         >
           <span className="truncate">{currentChapterLabel}</span>
-          <span className="flex min-w-0 items-center justify-end gap-x-1 whitespace-nowrap">
-            <span>
-              {pageIndex + 1} / {totalPages}
+          <span className="flex min-w-0 items-center justify-between gap-x-2 whitespace-nowrap">
+            <span className="flex min-w-0 items-center gap-x-1">
+              <span>
+                {pageIndex + 1} / {totalPages}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{progressPct}%</span>
             </span>
-            <span aria-hidden="true">·</span>
-            <span>{progressPct}%</span>
-            <span aria-hidden="true">·</span>
             <span className="min-w-0 truncate">{timeLeftLabel}</span>
           </span>
         </div>
@@ -3973,20 +4010,21 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             className={`px-1 text-[11px] leading-tight tabular-nums ${themeToken.mutedClass}`}
           >
             <span className="block truncate">{currentChapterLabel}</span>
-            <span className="flex min-w-0 items-center justify-end gap-x-1 whitespace-nowrap">
-              <span>
-                {fill(ui.rdrPageRange, {
-                  from: pageIndex + 1,
-                  to:
-                    !isVertical && effectiveColumns === 2 && pageIndex + 2 <= totalPages
-                      ? pageIndex + 2
-                      : pageIndex + 1,
-                  total: totalPages,
-                })}
+            <span className="flex min-w-0 items-center justify-between gap-x-2 whitespace-nowrap">
+              <span className="flex min-w-0 items-center gap-x-1">
+                <span>
+                  {fill(ui.rdrPageRange, {
+                    from: pageIndex + 1,
+                    to:
+                      !isVertical && effectiveColumns === 2 && pageIndex + 2 <= totalPages
+                        ? pageIndex + 2
+                        : pageIndex + 1,
+                    total: totalPages,
+                  })}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{progressPct}%</span>
               </span>
-              <span aria-hidden="true">·</span>
-              <span>{progressPct}%</span>
-              <span aria-hidden="true">·</span>
               <span className="min-w-0 truncate">{timeLeftLabel}</span>
             </span>
           </div>
