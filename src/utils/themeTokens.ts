@@ -13,6 +13,8 @@ export interface ThemeStyleTokens {
   label: string;
   shortDesc: string;
   bgClass: string;
+  /** Barra de cabecera/pie translúcida: deja ver el contenido con desenfoque. */
+  barClass: string;
   surfaceClass: string;
   inkClass: string;
   mutedClass: string;
@@ -31,6 +33,7 @@ export const THEME_TOKENS: Record<ReadingTheme, ThemeStyleTokens> = {
     label: 'Papel Día',
     shortDesc: 'Papel mate monocromo',
     bgClass: 'bg-[#F3F2EC]',
+    barClass: 'bg-[#F3F2EC]/85 backdrop-blur-md',
     surfaceClass: 'bg-[#EAE8E0]',
     inkClass: 'text-[#181816]',
     mutedClass: 'text-[#5C5A52]',
@@ -47,6 +50,7 @@ export const THEME_TOKENS: Record<ReadingTheme, ThemeStyleTokens> = {
     label: 'Cálido',
     shortDesc: 'Luz frontal ámbar suave',
     bgClass: 'bg-[#EFE6D4]',
+    barClass: 'bg-[#EFE6D4]/85 backdrop-blur-md',
     surfaceClass: 'bg-[#E5D9C2]',
     inkClass: 'text-[#2D2318]',
     mutedClass: 'text-[#6B5946]',
@@ -63,6 +67,7 @@ export const THEME_TOKENS: Record<ReadingTheme, ThemeStyleTokens> = {
     label: 'Nocturno',
     shortDesc: 'Oscuro OLED de descanso visual',
     bgClass: 'bg-[#111214]',
+    barClass: 'bg-[#111214]/85 backdrop-blur-md',
     surfaceClass: 'bg-[#1A1C1F]',
     inkClass: 'text-[#D8D4CA] tracking-[0.01em]',
     mutedClass: 'text-[#969288]',
@@ -79,6 +84,7 @@ export const THEME_TOKENS: Record<ReadingTheme, ThemeStyleTokens> = {
     label: 'Modo Color',
     shortDesc: 'Cómics e ilustraciones fieles',
     bgClass: 'bg-[#FAFAF9]',
+    barClass: 'bg-[#FAFAF9]/85 backdrop-blur-md',
     surfaceClass: 'bg-[#F0F0ED]',
     inkClass: 'text-[#141413]',
     mutedClass: 'text-[#575752]',

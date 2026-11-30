@@ -2923,7 +2923,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
       {/* Top Reader HUD */}
       <header
-        className={`fixed top-0 left-0 right-0 z-30 pt-safe safe-x border-b ${themeToken.borderClass} ${themeToken.bgClass} transition-all duration-200 ${
+        className={`fixed top-0 left-0 right-0 z-30 pt-safe safe-x border-b ${themeToken.borderClass} ${themeToken.barClass} transition-all duration-200 ${
           hudVisible ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0 pointer-events-none'
         }`}
       >
@@ -3985,7 +3985,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
       {/* Bottom Reader HUD */}
       <footer
-        className={`fixed bottom-0 left-0 right-0 z-30 pb-safe border-t ${themeToken.borderClass} ${themeToken.bgClass} transition-all duration-200 ${
+        className={`fixed bottom-0 left-0 right-0 z-30 pb-safe border-t ${themeToken.borderClass} ${themeToken.barClass} transition-all duration-200 ${
           hudVisible ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'
         }`}
       >

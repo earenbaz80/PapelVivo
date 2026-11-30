@@ -2285,7 +2285,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
       {/* Top Navigation Bar (Strict 3-Zone Contract on md+, Compact Bar on Mobile) */}
       <header
-        className={`sticky top-0 z-30 pt-safe safe-x border-b ${t.borderClass} ${t.bgClass}`}
+        className={`sticky top-0 z-30 pt-safe safe-x border-b ${t.borderClass} ${t.barClass}`}
       >
         <div className="max-w-7xl mx-auto h-13 md:h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-8">
           {/* Zone 1: Single-line Brand Wordmark */}
@@ -3724,7 +3724,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       {isCompact && (
         <nav
           aria-label={ui.bottomNavLabel}
-          className={`fixed bottom-0 left-0 right-0 z-30 safe-x border-t ${t.borderClass} ${t.bgClass} pb-safe`}
+          className={`fixed bottom-0 left-0 right-0 z-30 safe-x border-t ${t.borderClass} ${t.barClass} pb-safe`}
         >
           <div
             className="grid h-16 items-center"
