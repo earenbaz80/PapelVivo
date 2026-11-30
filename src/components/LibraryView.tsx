@@ -9,7 +9,6 @@ import {
   Download,
   EllipsisVertical,
   EyeOff,
-  FolderHeart,
   FolderOpen,
   FolderPlus,
   GalleryHorizontal,
@@ -459,34 +458,27 @@ const CoverChip: React.FC<CoverChipProps> = ({ t, corner, children, action }) =>
 interface LibraryCarouselProps {
   books: BookItem[];
   progressMap: Record<string, ReadingProgress>;
-  collectionsState: LibraryCollectionsState;
   settings: ReaderSettings;
   t: ThemeStyleTokens;
   ui: UIStrings;
   compact: boolean;
   hapticsEnabled: boolean;
-  assigningBookId: string | null;
-  onAssigningBookId: (bookId: string | null) => void;
   onOpenBook: (book: BookItem) => void;
-  onToggleBookCollection: (bookId: string, collectionName: string) => void;
-  onRequestDeleteBook: (book: BookItem) => void;
+  /** Un solo control por tapa: abre la ficha, como en la cuadrícula. */
+  onOpenSheet: (bookId: string) => void;
 }
 
 /** Vista coverflow: portadas en perspectiva, con la portada activa al frente. */
 const LibraryCarousel: React.FC<LibraryCarouselProps> = ({
   books,
   progressMap,
-  collectionsState,
   settings,
   t,
   ui,
   compact,
   hapticsEnabled,
-  assigningBookId,
-  onAssigningBookId,
   onOpenBook,
-  onToggleBookCollection,
-  onRequestDeleteBook,
+  onOpenSheet,
 }) => {
   const [index, setIndex] = useState(0);
   const currentIndex = Math.min(index, Math.max(0, books.length - 1));
@@ -546,14 +538,6 @@ const LibraryCarousel: React.FC<LibraryCarouselProps> = ({
   const step = compact ? 128 : 200;
   const depth = compact ? 110 : 170;
   const currentProgress = progressMap[current.id];
-  const currentCollections = collectionsState.assignments[current.id] ?? [];
-  const collectionOptions = [
-    { id: 'favorites', label: ui.collectionFavorites },
-    { id: 'wishlist', label: ui.collectionWishlist },
-    { id: 'reading', label: ui.collectionReading },
-    { id: 'completed', label: ui.collectionCompleted },
-    ...collectionsState.customNames.map((name) => ({ id: name, label: name })),
-  ];
 
   return (
     <div className="mx-auto w-full max-w-7xl lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-center lg:gap-x-8 lg:gap-y-3">
@@ -636,78 +620,24 @@ const LibraryCarousel: React.FC<LibraryCarouselProps> = ({
                   )}
                 </button>
 
-                {/* La tapa activa lleva las mismas acciones que en la grilla:
-                    estanterias y, si el libro es importado, borrar. Las vecinas
-                    solo navegan, asi que no se pintan chips sobre ellas. */}
+                {/* La tapa activa lleva un solo control, como en la grilla: el
+                    menú de la esquina abre la ficha con los estantes y el
+                    borrado. Las vecinas solo navegan. */}
                 {isCurrent && (
-                  <CoverChip
-                    t={t}
-                    corner="top-left"
-                    action={{
-                      label: fill(ui.organizeBook, { title: book.title }),
-                      title: ui.addToCollection,
-                      accent: currentCollections.length > 0,
-                      popover: true,
-                      onClick: () => {
-                        triggerHaptic('tap', hapticsEnabled);
-                        onAssigningBookId(assigningBookId === book.id ? null : book.id);
-                      },
-                    }}
-                  >
-                    <FolderHeart className="w-4 h-4" />
-                  </CoverChip>
-                )}
-
-                {isCurrent && book.isUserImported && (
                   <CoverChip
                     t={t}
                     corner="top-right"
                     action={{
-                      label: fill(ui.removeBook, { title: book.title }),
-                      onClick: () => onRequestDeleteBook(book),
+                      label: fill(ui.bookOptions, { title: book.title }),
+                      title: ui.bookDetails,
+                      onClick: () => {
+                        triggerHaptic('tap', hapticsEnabled);
+                        onOpenSheet(book.id);
+                      },
                     }}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <EllipsisVertical className="w-4 h-4" />
                   </CoverChip>
-                )}
-
-                {isCurrent && assigningBookId === current.id && (
-                  <div
-                    data-collection-popover="true"
-                    onClick={(event) => event.stopPropagation()}
-                    className={`absolute top-12 left-2 right-2 z-20 rounded-xl border ${t.borderClass} ${t.bgClass} p-2.5 text-left shadow-xl space-y-1.5`}
-                  >
-                    <div className="flex items-center justify-between gap-1 pb-1 border-b border-current/10">
-                      <span className="text-[11px] font-semibold">{ui.shelves}</span>
-                      <button
-                        type="button"
-                        onClick={() => onAssigningBookId(null)}
-                        aria-label={ui.closeSelector}
-                        className="p-0.5 rounded hover:bg-current/10 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    {collectionOptions.map((option) => {
-                      const checked = currentCollections.includes(option.id);
-                      return (
-                        <button
-                          key={option.id}
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('toggle', hapticsEnabled);
-                            onToggleBookCollection(current.id, option.id);
-                          }}
-                          className={`w-full min-h-[32px] px-2 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
-                            checked ? t.accentBgClass : 'hover:bg-current/5'
-                          }`}
-                        >
-                          <span className="truncate">{option.label}</span>
-                          {checked && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        </button>
-                      );
-                    })}
-                  </div>
                 )}
               </div>
             );
@@ -1115,7 +1045,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [activeCollection, setActiveCollection] = useState<string>('all');
   const [creatingCollection, setCreatingCollection] = useState(false);
   const [newCollectionName, setNewCollectionName] = useState('');
-  const [assigningBookId, setAssigningBookId] = useState<string | null>(null);
   const [shelvesMenuOpen, setShelvesMenuOpen] = useState(false);
   const shelvesTriggerRef = useRef<HTMLButtonElement | null>(null);
   const shelvesMenuRef = useRef<HTMLDivElement | null>(null);
@@ -1165,27 +1094,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         body: fill(ui.confirmDeleteCollectionBody, { name: pendingDeletion.name }),
         action: ui.deleteCollectionAction,
       };
-
-  useEffect(() => {
-    if (!assigningBookId) return;
-    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (!target?.closest('[data-collection-popover="true"]')) {
-        setAssigningBookId(null);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setAssigningBookId(null);
-    };
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('touchstart', handlePointerDown);
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('touchstart', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [assigningBookId]);
 
   useEffect(() => {
     try {
@@ -1246,7 +1154,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   const requestDeleteBook = (book: BookItem) => {
     triggerHaptic('tap', hapticsEnabled);
-    setAssigningBookId(null);
     setPendingDeletion({ kind: 'book', bookId: book.id, title: book.title });
   };
 
@@ -2883,17 +2790,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <LibraryCarousel
                   books={filteredBooks}
                   progressMap={progressMap}
-                  collectionsState={collectionsState}
                   settings={settings}
                   t={t}
                   ui={ui}
                   compact={isCompact}
                   hapticsEnabled={hapticsEnabled}
-                  assigningBookId={assigningBookId}
-                  onAssigningBookId={setAssigningBookId}
                   onOpenBook={openBookWithHaptic}
-                  onToggleBookCollection={onToggleBookCollection}
-                  onRequestDeleteBook={requestDeleteBook}
+                  onOpenSheet={setBookSheetId}
                 />
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">

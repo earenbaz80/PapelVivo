@@ -181,9 +181,6 @@ export interface UIStrings {
   emptyCollectionTitle: string;
   emptyCollectionBody: string;
   seeAllBooks: string;
-  organizeBook: string;
-  addToCollection: string;
-  removeBook: string;
   removeBookAction: string;
   bookOptions: string;
   bookDetails: string;
@@ -193,7 +190,6 @@ export interface UIStrings {
   confirmDeleteCollectionTitle: string;
   confirmDeleteCollectionBody: string;
   shelves: string;
-  closeSelector: string;
   dictPacksOne: string;
   dictPacksMany: string;
   dictionaryLanguages: string;
@@ -827,9 +823,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     emptyCollectionBody:
       'Asigna libros desde el icono de estante en cada portada o cambia de colección.',
     seeAllBooks: 'Ver todos los libros',
-    organizeBook: 'Organizar {title} en colecciones',
-    addToCollection: 'Añadir a colección',
-    removeBook: 'Quitar {title}',
     bookOptions: 'Opciones de «{title}»',
     bookDetails: 'Detalles del libro',
     removeBookAction: 'Quitar libro',
@@ -839,7 +832,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     confirmDeleteCollectionTitle: '¿Eliminar esta colección?',
     confirmDeleteCollectionBody: '«{name}» se eliminará de tus estantes. Los libros seguirán en tu biblioteca.',
     shelves: 'Estantes',
-    closeSelector: 'Cerrar selector',
     dictPacksOne: '{count} diccionario adicional descargado',
     dictPacksMany: '{count} diccionarios adicionales descargados',
     dictionaryLanguages: 'Idiomas: ES, EN, DE, FR, IT, PT, CA, LA, JA, RU',
@@ -1473,9 +1465,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     emptyCollectionBody:
       'Assign books from the shelf icon on each cover or switch collection.',
     seeAllBooks: 'See all books',
-    organizeBook: 'Organize {title} into collections',
-    addToCollection: 'Add to collection',
-    removeBook: 'Remove {title}',
     bookOptions: 'Options for “{title}”',
     bookDetails: 'Book details',
     removeBookAction: 'Remove book',
@@ -1485,7 +1474,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     confirmDeleteCollectionTitle: 'Delete this collection?',
     confirmDeleteCollectionBody: '“{name}” will be removed from your shelves. The books will stay in your library.',
     shelves: 'Shelves',
-    closeSelector: 'Close selector',
     dictPacksOne: '{count} extra dictionary installed',
     dictPacksMany: '{count} extra dictionaries installed',
     dictionaryLanguages: 'Languages: ES, EN, DE, FR, IT, PT, CA, LA, JA, RU',
@@ -2117,9 +2105,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     emptyCollectionBody:
       'Ordne Bücher über das Regal-Symbol auf jedem Cover zu oder wechsle die Sammlung.',
     seeAllBooks: 'Alle Bücher ansehen',
-    organizeBook: '{title} in Sammlungen einsortieren',
-    addToCollection: 'Zu Sammlung hinzufügen',
-    removeBook: '{title} entfernen',
     bookOptions: 'Optionen für „{title}“',
     bookDetails: 'Buchdetails',
     removeBookAction: 'Buch entfernen',
@@ -2129,7 +2114,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     confirmDeleteCollectionTitle: 'Diese Sammlung löschen?',
     confirmDeleteCollectionBody: '„{name}“ wird aus deinen Regalen entfernt. Die Bücher bleiben in deiner Bibliothek.',
     shelves: 'Regale',
-    closeSelector: 'Auswahl schließen',
     dictPacksOne: '{count} zusätzliches Wörterbuch installiert',
     dictPacksMany: '{count} zusätzliche Wörterbücher installiert',
     dictionaryLanguages: 'Sprachen: ES, EN, DE, FR, IT, PT, CA, LA, JA, RU',
@@ -2765,9 +2749,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     emptyCollectionBody:
       'Ajoutez des livres via l’icône d’étagère sur chaque couverture ou changez de collection.',
     seeAllBooks: 'Voir tous les livres',
-    organizeBook: 'Classer {title} dans des collections',
-    addToCollection: 'Ajouter à une collection',
-    removeBook: 'Retirer {title}',
     bookOptions: 'Options pour « {title} »',
     bookDetails: 'Détails du livre',
     removeBookAction: 'Retirer le livre',
@@ -2777,7 +2758,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     confirmDeleteCollectionTitle: 'Supprimer cette collection ?',
     confirmDeleteCollectionBody: '« {name} » sera retirée de vos étagères. Les livres resteront dans votre bibliothèque.',
     shelves: 'Étagères',
-    closeSelector: 'Fermer le sélecteur',
     dictPacksOne: '{count} dictionnaire supplémentaire installé',
     dictPacksMany: '{count} dictionnaires supplémentaires installés',
     dictionaryLanguages: 'Langues : ES, EN, DE, FR, IT, PT, CA, LA, JA, RU',
@@ -3412,9 +3392,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     emptyCollectionBody:
       'Assegna i libri dall’icona scaffale su ogni copertina o cambia raccolta.',
     seeAllBooks: 'Vedi tutti i libri',
-    organizeBook: 'Organizza {title} nelle raccolte',
-    addToCollection: 'Aggiungi a raccolta',
-    removeBook: 'Rimuovi {title}',
     bookOptions: 'Opzioni per «{title}»',
     bookDetails: 'Dettagli del libro',
     removeBookAction: 'Rimuovi libro',
@@ -3424,7 +3401,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     confirmDeleteCollectionTitle: 'Eliminare questa raccolta?',
     confirmDeleteCollectionBody: '«{name}» verrà rimossa dai tuoi scaffali. I libri resteranno nella tua libreria.',
     shelves: 'Scaffali',
-    closeSelector: 'Chiudi selettore',
     dictPacksOne: '{count} dizionario aggiuntivo installato',
     dictPacksMany: '{count} dizionari aggiuntivi installati',
     dictionaryLanguages: 'Lingue: ES, EN, DE, FR, IT, PT, CA, LA, JA, RU',
@@ -4059,9 +4035,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     emptyCollectionBody:
       'Atribua livros pelo ícone de estante em cada capa ou mude de coleção.',
     seeAllBooks: 'Ver todos os livros',
-    organizeBook: 'Organizar {title} em coleções',
-    addToCollection: 'Adicionar à coleção',
-    removeBook: 'Remover {title}',
     bookOptions: 'Opções de «{title}»',
     bookDetails: 'Detalhes do livro',
     removeBookAction: 'Remover livro',
@@ -4071,7 +4044,6 @@ const TRANSLATIONS: Record<AppLanguage, UIStrings> = {
     confirmDeleteCollectionTitle: 'Eliminar esta coleção?',
     confirmDeleteCollectionBody: '«{name}» será removida das tuas estantes. Os livros permanecerão na tua biblioteca.',
     shelves: 'Estantes',
-    closeSelector: 'Fechar seletor',
     dictPacksOne: '{count} dicionário adicional instalado',
     dictPacksMany: '{count} dicionários adicionais instalados',
     dictionaryLanguages: 'Idiomas: ES, EN, DE, FR, IT, PT, CA, LA, JA, RU',
